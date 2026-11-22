@@ -50,7 +50,7 @@ qml=qml.trimEnd().slice(0,-1)+`
       var w = items[0]
       return JSON.stringify({ read: w.layoutsRead, full: w.layoutFull, label: w.layoutLabel,
         keyboard: w.keyboardName, multiple: w.multipleLayouts, visible: w.visible,
-        index: w.layoutIndex, count: w.layoutCount })
+        index: w.layoutIndex, count: w.layoutCount, ferris: w.ferrisMode })
     }
   }
 }
@@ -89,8 +89,8 @@ JS
     printf 'FAIL keyboard state: %s\n' "$(<"$tmp/state.json")"; exit 1
 }
 start
-await_state 's.read && !s.multiple && !s.visible && s.count===1'
-printf 'PASS single us layout is hidden\n'
+await_state 's.read && !s.multiple && s.visible===(s.ferris!=="unavailable") && s.count===1'
+printf 'PASS single us layout is hidden unless Ferris mode is available\n'
 stop
 changed=true
 printf 'Authorized: hyprctl eval setting input.kb_layout to us,es\n'
@@ -110,7 +110,7 @@ printf 'Authorized: hyprctl eval restoring input.kb_layout to us\n'
 hyprctl eval 'hl.config({ input = { kb_layout = "us" } })'
 hyprctl getoption input:kb_layout | grep -qx 'str: us'
 changed=false
-await_state 's.read && !s.multiple && !s.visible && s.index===0 && s.count===1'
+await_state 's.read && !s.multiple && s.visible===(s.ferris!=="unavailable") && s.index===0 && s.count===1'
 hyprctl -j devices | node --input-type=module -e '
 import fs from "node:fs";
 const keyboards=JSON.parse(fs.readFileSync(0,"utf8")).keyboards;

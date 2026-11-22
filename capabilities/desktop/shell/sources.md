@@ -119,6 +119,23 @@ recent inheritance after a new user manager; overall Task 3 delivery closure rem
 See [UPSTREAM.md](UPSTREAM.md#capture-menu-additions-plan-02-40) and the
 [screenshots procedure](../../../docs/procedures/screenshots.md).
 
+## Ferris mode indicator (plan 02-44)
+
+The keyboard layout widget reads Ferris mode from the owned `/usr/share/mirroros/keyboard/keyboard-mode status`
+(system/keyboard, [ADR 0033](../../../docs/adr/0033-session-bound-keyboard-remapping-with-kanata.md)) after every
+device reading; Kanata's virtual keyboard appearing or leaving, including after the emergency exit, is a device
+change that triggers one. Kanata's virtual keyboard holds the session's layout list, so it stays a typed keyboard
+for main-keyboard and multiple-layout detection. The widget also reads the seat again on the Hyprland custom event
+`mirroros-keyboard-mode` that `keyboard-mode` raises on every Ferris change, because leaving Ferris for the `us`
+layout it already selected raises no `activelayout`. In Ferris the label is only the `nf-linux-ferris` glyph,
+U+F323, from the bar's JetBrainsMono Nerd Font at the bar icon size (`Style.bar.iconFont`, as `BarIconButton`);
+native layouts keep the language code at caption size. While Ferris is available a click
+runs `keyboard-mode next`, the same cycle as SUPER+I; otherwise the per-keyboard index switch is unchanged.
+Glyph source: Arch `extra/ttf-jetbrains-mono-nerd 3.5.1-2` (`pkgbase nerd-fonts`, `OFL-1.1-no-RFN`), current
+repository metadata read on 2026-11-22 and the same version installed on the reference VM; Nerd Fonts `v3.5.1`
+(`b894ea7803af6aade63d60a4381e006098ec9c4d`) `glyphnames.json` maps `linux-ferris` to `f323`. The maintainer
+confirmed the rendering on the reference VM during the plan 02-44 acceptance gate.
+
 ## Upstream material
 
 Per-file provenance, licenses and the pinned Omarchy revision are recorded in

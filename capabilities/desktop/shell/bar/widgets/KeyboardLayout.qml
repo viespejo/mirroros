@@ -9,7 +9,8 @@ import "KeyboardLayoutModel.js" as KeyboardLayoutModel
 // Adapted from Omarchy shell/plugins/bar/widgets/KeyboardLayout.qml at
 // 7075b61c6aaa5d8589f6e816867508fc96dc49d9 (MIT, Copyright (c) David Heinemeier
 // Hansson). Changes: no fcitx InputMethodState watcher or input-method cycling;
-// only Hyprland keyboard layouts are represented and switched.
+// only Hyprland keyboard layouts are represented and switched, plus the MirrorOS
+// Ferris mode reported and cycled by keyboard-mode (ADR 0033).
 BarWidget {
   id: root
   moduleName: "omarchy.keyboard-layout"
@@ -53,6 +54,23 @@ BarWidget {
   readonly property var inputState: ({})
   readonly property bool multipleInputs: (inputState.methods || []).length > 1
   readonly property string inputLabel: KeyboardLayoutModel.inputLabel(inputState, layoutLabel)
+
+  // Ferris mode as keyboard-mode reports it: ferris, native or unavailable. It is
+  // read after every device reading, which the layout switch and Kanata's virtual
+  // keyboard appearing or leaving (an emergency exit included) both trigger.
+  readonly property string keyboardMode: "/usr/share/mirroros/keyboard/keyboard-mode"
+  property string ferrisMode: "unavailable"
+  property bool ferrisPending: false
+
+  function refreshFerris() {
+    if (ferrisProc.running) {
+      ferrisPending = true
+      return
+    }
+
+    ferrisPending = false
+    ferrisProc.running = true
+  }
 
   // A query already in flight was started before this event, so it may read the
   // layout the switch replaced. Remember the request and re-run once it lands
@@ -113,6 +131,14 @@ BarWidget {
     refreshTimer.restart()
   }
 
+  // With Ferris available the click walks the same cycle as SUPER+I, and
+  // keyboard-mode owns starting and stopping Kanata with it.
+  function cycleMode() {
+    if (!root.bar) return
+    root.bar.run(Util.shellQuote(root.keyboardMode) + " next")
+    refreshTimer.restart()
+  }
+
   Component.onCompleted: refresh()
 
   Connections {
@@ -131,6 +157,10 @@ BarWidget {
       // shows at all, and leaves every keyboard on the layout it was already
       // reading, so it raises no activelayout to notice it by.
       if (name.indexOf("activelayout") !== -1 || name === "configreloaded") root.refresh()
+
+      // keyboard-mode announces every Ferris change, since leaving it for the us
+      // layout it already selected raises no activelayout (ADR 0033).
+      if (name === "custom" && String(event.data) === "mirroros-keyboard-mode") root.refresh()
     }
   }
 
@@ -144,6 +174,7 @@ BarWidget {
       }
 
       stallTimer.stop()
+      root.refreshFerris()
       if (root.refreshPending) root.refresh()
     }
     stdout: StdioCollector {
@@ -216,6 +247,18 @@ BarWidget {
     }
   }
 
+  Process {
+    id: ferrisProc
+    command: [root.keyboardMode, "status"]
+    onRunningChanged: {
+      if (!running && root.ferrisPending) root.refreshFerris()
+    }
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.ferrisMode = KeyboardLayoutModel.ferrisState(text)
+    }
+  }
+
   Timer {
     id: refreshTimer
     interval: 600
@@ -255,7 +298,7 @@ BarWidget {
     onTriggered: root.refresh()
   }
 
-  visible: inputLabel !== "" && KeyboardLayoutModel.showIndicator(layoutLabel, multipleLayouts, multipleInputs)
+  visible: inputLabel !== "" && KeyboardLayoutModel.showIndicator(layoutLabel, multipleLayouts, multipleInputs, ferrisMode)
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -263,12 +306,15 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.inputLabel
-    fontSize: Style.font.caption
+    text: KeyboardLayoutModel.modeLabel(root.ferrisMode, root.inputLabel)
+    fontSize: root.ferrisMode === "ferris" ? Style.bar.iconFont : Style.font.caption
     horizontalMargin: 6
-    tooltipText: KeyboardLayoutModel.inputTooltip(root.inputState, root.layoutFull, root.multipleLayouts)
+    tooltipText: KeyboardLayoutModel.modeTooltip(root.ferrisMode,
+      KeyboardLayoutModel.inputTooltip(root.inputState, root.layoutFull, root.multipleLayouts || root.ferrisMode !== "unavailable"))
     onPressed: function(button) {
-      if (root.multipleLayouts) {
+      if (root.ferrisMode !== "unavailable") {
+        root.cycleMode()
+      } else if (root.multipleLayouts) {
         root.cycleLayout()
       }
     }

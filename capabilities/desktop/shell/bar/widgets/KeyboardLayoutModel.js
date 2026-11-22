@@ -124,8 +124,28 @@ function inputTooltip(state, layout, multipleLayouts) {
   return name.replace(/^Keyboard - /, "") + " · Super + I"
 }
 
-function showIndicator(layoutLabel, multipleLayouts, multipleInputs) {
-  return multipleInputs || (layoutLabel !== "" && multipleLayouts)
+// Ferris mode (ADR 0033) remaps the built-in keyboard through Kanata rather than an XKB layout, so the owned
+// keyboard-mode command reports it: ferris, native or unavailable. Anything else, including a command that is
+// missing or failed, reads as unavailable. Ferris shows only the nf-linux-ferris glyph (Nerd Fonts U+F323).
+var FERRIS_GLYPH = "\uf323"
+
+function ferrisState(text) {
+  var state = String(text || "").trim()
+  return state === "ferris" || state === "native" ? state : "unavailable"
+}
+
+function modeLabel(ferris, label) {
+  return ferris === "ferris" ? FERRIS_GLYPH : label
+}
+
+function modeTooltip(ferris, tooltip) {
+  return ferris === "ferris" ? "Ferris mode · Super + I" : tooltip
+}
+
+// An available Ferris mode is a second entry of the cycle, so the indicator shows even with one layout.
+function showIndicator(layoutLabel, multipleLayouts, multipleInputs, ferris) {
+  var cycles = multipleLayouts || (ferris !== undefined && ferris !== "unavailable")
+  return multipleInputs || (layoutLabel !== "" && cycles)
 }
 
 function layoutIndex(keyboard) {
@@ -135,8 +155,11 @@ function layoutIndex(keyboard) {
 if (typeof module !== "undefined") {
   module.exports = {
     eventKeyboardName: eventKeyboardName,
+    ferrisState: ferrisState,
     isTypedKeyboard: isTypedKeyboard,
     layoutBriefs: layoutBriefs,
+    modeLabel: modeLabel,
+    modeTooltip: modeTooltip,
     selectKeyboard: selectKeyboard,
     shortLabel: shortLabel,
     inputLabel: inputLabel,
