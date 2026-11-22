@@ -218,7 +218,7 @@ NODE
   ln -s "$CFG_TEST_DIR/bin/npx" "$bin/npx"
 }
 
-@test "the twenty-seven-step configuration converges in the target and reruns without transactions" {
+@test "the twenty-eight-step configuration converges in the target and reruns without transactions" {
   cp "$CFG_SOURCE_ROOT/capabilities/configure-steps" "$CFG_TEST_DIR/code/capabilities/configure-steps"
   chrome_configure_fixture
   mkdir -p "$CFG_TEST_TARGET_ROOT/usr/share/wayland-sessions" "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user" \
@@ -241,25 +241,26 @@ NODE
   cfg_test_boot_fixture btrfs-limine
   run target_run
   [ "$status" -eq 0 ]
-  [[ "$output" == *'== 1/27 visual/theme =='* ]]
-  [[ "$output" == *'== 2/27 visual/gtk4 =='* ]]
-  [[ "$output" == *'== 3/27 visual/gtk3 =='* ]]
-  [[ "$output" == *'== 5/27 desktop/portal =='* ]]
-  [[ "$output" == *'== 6/27 desktop/files =='* ]]
-  [[ "$output" == *'== 7/27 desktop/browser =='* ]]
-  [[ "$output" == *'== 13/27 system/audio =='* ]]
-  [[ "$output" == *'== 14/27 system/bluetooth =='* ]]
-  [[ "$output" == *'== 15/27 system/power =='* ]]
-  [[ "$output" == *'== 16/27 system/fingerprint =='* ]]
-  [[ "$output" == *'== 17/27 system/network =='* ]]
-  [[ "$output" == *'== 18/27 system/vpn =='* ]]
-  [[ "$output" == *'== 20/27 desktop/screenshot =='* ]]
-  [[ "$output" == *'== 21/27 desktop/clipboard =='* ]]
-  [[ "$output" == *'== 22/27 desktop/shell =='* ]]
-  [[ "$output" == *'== 23/27 desktop/reminders =='* ]]
-  [[ "$output" == *'== 25/27 visual/branding =='* ]]
-  [[ "$output" == *'== 26/27 system/boot-splash =='* ]]
-  [[ "$output" == *'== 27/27 desktop/login =='* ]]
+  [[ "$output" == *'== 1/28 visual/theme =='* ]]
+  [[ "$output" == *'== 2/28 visual/gtk4 =='* ]]
+  [[ "$output" == *'== 3/28 visual/gtk3 =='* ]]
+  [[ "$output" == *'== 5/28 desktop/portal =='* ]]
+  [[ "$output" == *'== 6/28 desktop/files =='* ]]
+  [[ "$output" == *'== 7/28 desktop/browser =='* ]]
+  [[ "$output" == *'== 13/28 system/audio =='* ]]
+  [[ "$output" == *'== 14/28 system/bluetooth =='* ]]
+  [[ "$output" == *'== 15/28 system/power =='* ]]
+  [[ "$output" == *'== 16/28 system/fingerprint =='* ]]
+  [[ "$output" == *'== 17/28 system/network =='* ]]
+  [[ "$output" == *'== 18/28 system/vpn =='* ]]
+  [[ "$output" == *'== 19/28 system/keyboard =='* ]]
+  [[ "$output" == *'== 21/28 desktop/screenshot =='* ]]
+  [[ "$output" == *'== 22/28 desktop/clipboard =='* ]]
+  [[ "$output" == *'== 23/28 desktop/shell =='* ]]
+  [[ "$output" == *'== 24/28 desktop/reminders =='* ]]
+  [[ "$output" == *'== 26/28 visual/branding =='* ]]
+  [[ "$output" == *'== 27/28 system/boot-splash =='* ]]
+  [[ "$output" == *'== 28/28 desktop/login =='* ]]
   cmp "$CFG_SOURCE_ROOT/capabilities/system/fingerprint/polkit-1" "$CFG_TEST_TARGET_ROOT/etc/pam.d/polkit-1"
   cmp "$CFG_SOURCE_ROOT/capabilities/visual/gtk3/base.css" \
     "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/gtk3/base.css"
@@ -340,7 +341,7 @@ NODE
   : > "$CFG_TEST_CALLS"
   run target_run
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 26 ]
+  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 28 ]
   cfg_test_no_install
   run grep -qE 'rsvg-convert --width' "$CFG_TEST_CALLS"
   [ "$status" -eq 1 ]

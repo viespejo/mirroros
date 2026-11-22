@@ -4,12 +4,13 @@ printf 'makepkg %s\n' "$*" >> "${CFG_TEST_CALLS:?}"
 # The recipe must be the one staged by the build script, inside the user's own cache, and nothing may leave it.
 # Each reviewed recipe builds in ~/.cache/mirroros/<recipe> with its declared package name.
 recipe="$(basename -- "$(dirname -- "$PWD")")"
-[[ "$recipe" == sesh || "$recipe" == strata || "$recipe" == hyprlock || "$recipe" == kanata ]] || exit 97
+[[ "$recipe" == sesh || "$recipe" == strata || "$recipe" == hyprlock || "$recipe" == kanata || "$recipe" == omasnap ]] || exit 97
 name="$recipe-bin"
 if [[ "$recipe" == hyprlock ]]; then
   name=hyprlock-mirroros
   [[ $(find . -maxdepth 1 -name '*.patch' | wc -l) -eq 5 ]] || exit 97
 fi
+if [[ "$recipe" == omasnap ]]; then name=omasnap; fi
 if [[ "$recipe" == kanata ]]; then
   name=mirroros-kanata
   grep -q '^install=mirroros-kanata.install$' PKGBUILD && [[ -f mirroros-kanata.install ]] || exit 97

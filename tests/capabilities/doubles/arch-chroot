@@ -22,6 +22,16 @@ if [[ "$1" == runuser ]]; then
   export CFG_TEST_HOME="$root$home"
 fi
 if [[ "$1" == usermod ]]; then export CFG_TEST_PASSWD_ROOT="$root"; fi
+# The browser theme helper runs inside the target; emulate its idempotent policy result in the fake target.
+if [[ "$1" == env && " $* " == *' bash -p /usr/share/mirroros/browser/browser-theme-color --user '* ]]; then
+  for arg in "$@"; do [[ "$arg" != MIRROROS_BROWSER_OFFLINE=* ]] || offline=${arg#*=}; done
+  printf 'chrome color offline=%s\n' "${offline:-}" >> "$CFG_TEST_CALLS"
+  color="$root/etc/opt/chrome/policies/managed/color.json"
+  if [[ -f "$color" ]]; then printf 'unchanged\n'; exit 0; fi
+  printf '{"BrowserThemeColor":"#000000"}\n' > "$color"
+  printf 'changed\n'
+  exit 0
+fi
 if [[ "$1" == timeout ]]; then
   shift
   exec "$CFG_TEST_DIR/bin/network-tool" timeout "$@"
