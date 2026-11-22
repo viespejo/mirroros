@@ -134,11 +134,12 @@ MirrorOSKeys.bind("help.keybindings", "SUPER + K", "Keybindings", menu("keybindi
 MirrorOSKeys.bind("style.background", "SUPER + CTRL + SPACE", "Background switcher", shell_ipc("wallpaper", "open"))
 
 -- Keyboard layouts (Omarchy input-method.lua:19-20, on XKB layouts instead of fcitx). Not active while locked:
--- the lock screen always uses the configured layout (ADR 0015).
+-- the lock screen always uses the configured layout (ADR 0015). keyboard-mode cycles the native layouts followed by
+-- Ferris (US) when the built-in keyboard has it (ADR 0033).
 MirrorOSKeys.bind("input.layout-next", "SUPER + I", "Switch input language",
-  hl.dsp.exec_cmd("hyprctl switchxkblayout all next"))
+  hl.dsp.exec_cmd("/usr/share/mirroros/keyboard/keyboard-mode next"))
 MirrorOSKeys.bind("input.layout-prev", "SUPER + SHIFT + I", "Switch input language back",
-  hl.dsp.exec_cmd("hyprctl switchxkblayout all prev"))
+  hl.dsp.exec_cmd("/usr/share/mirroros/keyboard/keyboard-mode prev"))
 
 -- Notifications (Omarchy v4.5.0 default/hypr/bindings/utilities.lua:24-29, MIT; shell notifications IPC).
 MirrorOSKeys.bind("notifications.act", "SUPER + comma", "Dismiss, invoke, or focus last notification",

@@ -408,6 +408,16 @@ test('reminder bindings open the prompt and run the owned reminder command', { s
   assert.equal(byChord.get('CTRL+SHIFT+SUPER+R').description, 'Clear reminders');
 });
 
+test('layout bindings cycle through the owned keyboard-mode command and stay inactive while locked', { skip: !lua && 'no Lua interpreter' }, () => {
+  const command = '/usr/share/mirroros/keyboard/keyboard-mode';
+  assert.equal(byChord.get('SUPER+I').action, `${command} next`);
+  assert.equal(byChord.get('SHIFT+SUPER+I').action, `${command} prev`);
+  for (const chord of ['SUPER+I', 'SHIFT+SUPER+I']) assert.equal(byChord.get(chord).options, '', chord);
+  assert.ok(!bindings.some(binding => binding.action.includes('switchxkblayout')));
+  assert.match(fs.readFileSync(path.join(root, 'capabilities/system/keyboard/apply'), 'utf8'),
+    new RegExp(`keyboard-mode" ${command.replace(/\//g, '\\/')} 0755`));
+});
+
 test('global shortcut bindings name shortcuts the shell registers', { skip: !lua && 'no Lua interpreter' }, () => {
   const globals = bindings.map(binding => binding.action).filter(action => action.startsWith('global '));
   assert.ok(globals.includes('global mirroros:panel.notifications'));
