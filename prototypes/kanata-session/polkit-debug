@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Prototype only: plan 02-44 track 6 (ADR 0033 Phase A). Never used by production paths.
+# Turns polkitd debug logging on or off through a runtime-only drop-in (gone at reboot), so the prototype rule's
+# polkit.log() evidence reaches the journal. --no-debug suppresses that output even at debug level, so "on" drops it.
+set -euo pipefail
+
+readonly DROPIN_DIR=/run/systemd/system/polkit.service.d
+readonly DROPIN=$DROPIN_DIR/50-mirroros-proto-debug.conf
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+  printf 'Usage: %s on|off --expect-host NAME\n' "${0##*/}" >&2
+  exit 2
+}
+
+main() {
+  [[ $# -eq 3 && $2 == --expect-host ]] || usage
+  [[ $EUID -eq 0 ]] || fail 'Run as root (sudo).'
+  [[ "$(hostnamectl hostname)" == "$3" ]] || fail "Host is not $3."
+  case "$1" in
+    on)
+      install -d -m 0755 "$DROPIN_DIR"
+      printf '[Service]\nExecStart=\nExecStart=/usr/lib/polkit-1/polkitd --log-level=debug\n' > "$DROPIN"
+      ;;
+    off)
+      rm -fv -- "$DROPIN"
+      if [[ -d "$DROPIN_DIR" ]]; then rmdir --ignore-fail-on-non-empty -- "$DROPIN_DIR"; fi
+      ;;
+    *) usage ;;
+  esac
+  systemctl daemon-reload
+  systemctl restart polkit
+  systemctl show polkit -p ExecStart --value
+}
+
+main "$@"

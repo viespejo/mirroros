@@ -1,0 +1,11 @@
+# Prototype only: plan 02-44 track 6 (ADR 0033 Phase A). Never used by production paths.
+# Grants the mirroros-kanata group, and nobody else, the built-in i8042 keyboard event node and /dev/uinput.
+# 60-persistent-input.rules imports ID_PATH but sorts after this file, so import it here when missing.
+ACTION=="remove", GOTO="mirroros_kanata_end"
+
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_PATH}=="", IMPORT{builtin}="path_id"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_PATH}=="platform-i8042-serio-0", GROUP="mirroros-kanata", MODE="0660"
+
+SUBSYSTEM=="misc", KERNEL=="uinput", OPTIONS+="static_node=uinput", GROUP="mirroros-kanata", MODE="0660"
+
+LABEL="mirroros_kanata_end"

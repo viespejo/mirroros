@@ -1,0 +1,3 @@
+# Prototype only: plan 02-44 track 6 (ADR 0033 Phase A). Never used by production paths.
+# Loads uinput at boot so udev coldplug grants /dev/uinput to mirroros-kanata (DEC-017).
+uinput

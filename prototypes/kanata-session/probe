@@ -1,0 +1,247 @@
+#!/usr/bin/env bash
+# Prototype only: plan 02-44 track 6 (ADR 0033 Phase A). Never used by production paths.
+# Unprivileged evidence collector. Every record holds its command, timestamp and exit status. It never collects the
+# Kanata process output, key events or typing traces; journal extraction keeps only polkit rule lines, keyboard-mode
+# lines and systemd (PID 1) lifecycle lines for mirroros-kanata@ units.
+set -uo pipefail
+
+readonly SHARE_DIR=/usr/local/share/mirroros-proto
+readonly KEYBOARD_MODE=$SHARE_DIR/keyboard-mode
+readonly EVENT_NODE=/dev/input/by-path/platform-i8042-serio-0-event-kbd
+readonly LOG_TAG=mirroros-kanata-proto
+readonly HARMLESS_UNIT=systemd-tmpfiles-clean.service
+
+OUT=
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+  cat >&2 <<EOF
+Usage: ${0##*/} <command> --out DIR [options]
+  baseline                      before install: groups, devices, versions
+  collect --baseline DIR        after install: user/group, groups diff, devices, files, binary, unit, polkit cases
+  polkit-cases                  requests that must not be authorized by the rule (SSH or graphical caller)
+  lock-run [--runs N]           graphical session only: stop --no-block, hyprlock, restart; default 5 runs
+  journal --since TIMESTAMP     polkit rule, keyboard-mode and systemd lifecycle lines since TIMESTAMP
+  uninstalled --baseline DIR    after uninstall: nothing left, devices back to baseline
+EOF
+  exit 2
+}
+
+# record NAME CMD...: runs CMD and writes NAME.txt with command, timestamp, exit status and output.
+record() {
+  local name=$1 rc
+  shift
+  {
+    printf '# command: %s\n# timestamp: %s\n' "$*" "$(date -Iseconds)"
+    "$@" 2>&1
+    rc=$?
+    printf '# exit: %s\n' "$rc"
+  } >"$OUT/$name.txt"
+  printf '%-32s exit=%s\n' "$name" "$(tail -n 1 "$OUT/$name.txt" | cut -d' ' -f3)"
+}
+
+note() { printf '%s\n' "$*" >>"$OUT/summary.txt"; printf '%s\n' "$*"; }
+
+user_groups() { id -nG | tr ' ' '\n' | sort; }
+
+devices() {
+  local node
+  for node in /dev/uinput "$EVENT_NODE"; do
+    if [[ -e "$node" ]]; then
+      printf '%s -> %s\n' "$node" "$(readlink -f "$node")"
+      ls -lL -- "$node"
+      getfacl -p -- "$(readlink -f "$node")" 2>&1
+    else
+      printf '%s absent\n' "$node"
+    fi
+  done
+  printf 'uinput module: %s\n' "$(grep -c '^uinput ' /proc/modules 2>/dev/null)"
+  printf 'do-not-udevadm-trigger-on-update: %s\n' \
+    "$([[ -e /etc/systemd/do-not-udevadm-trigger-on-update ]] && echo present || echo absent)"
+}
+
+event_properties() {
+  udevadm info -q property -n "$EVENT_NODE" | grep -E '^(DEVNAME|ID_PATH|ID_INPUT_KEYBOARD|ID_BUS)='
+}
+
+versions() { pacman -Q polkit systemd uwsm hyprland hyprlock linux 2>&1; uname -r; }
+
+graphical_session() { "$KEYBOARD_MODE" status 2>/dev/null | sed -n 's/^session=\([^ ]*\) .*/\1/p'; }
+
+self_session() { loginctl show-session self -p Id --value 2>/dev/null || true; }
+
+installed_files() {
+  stat -c '%A %U:%G %n' /etc/sysusers.d/mirroros-kanata.conf /etc/udev/rules.d/60-mirroros-kanata.rules \
+    /etc/systemd/system/mirroros-kanata@.service /etc/polkit-1/rules.d/50-mirroros-kanata.rules \
+    "$SHARE_DIR" "$SHARE_DIR"/* 2>&1
+}
+
+leftovers() {
+  getent passwd mirroros-kanata && echo 'LEFTOVER: user'
+  getent group mirroros-kanata && echo 'LEFTOVER: group'
+  find /etc/sysusers.d/mirroros-kanata.conf /etc/udev/rules.d/60-mirroros-kanata.rules \
+    /etc/systemd/system/mirroros-kanata@.service /etc/polkit-1/rules.d/50-mirroros-kanata.rules "$SHARE_DIR" \
+    -maxdepth 0 2>/dev/null | sed 's/^/LEFTOVER: /'
+  systemctl list-units --all --no-legend 'mirroros-kanata@*' | sed 's/^/LEFTOVER unit: /'
+  return 0
+}
+
+cmd_baseline() {
+  record 00-context bash -c 'hostnamectl hostname; date -Iseconds; id'
+  record 01-versions versions
+  user_groups >"$OUT/groups.txt"
+  record 02-groups cat "$OUT/groups.txt"
+  record 03-devices devices
+  record 04-leftovers leftovers
+}
+
+cmd_collect() {
+  local baseline=$1 g
+  [[ -f "$baseline/groups.txt" ]] || fail "Missing $baseline/groups.txt"
+  record 00-context bash -c 'hostnamectl hostname; date -Iseconds; id'
+  record 10-getent bash -c 'getent passwd mirroros-kanata; getent group mirroros-kanata'
+  user_groups >"$OUT/groups.txt"
+  record 11-groups-diff diff -u "$baseline/groups.txt" "$OUT/groups.txt"
+  record 12-devices devices
+  record 13-event-properties event_properties
+  record 14-installed-files installed_files
+  record 15-binary bash -c "sha256sum '$SHARE_DIR/kanata' '$SHARE_DIR/ferris.kbd'; '$SHARE_DIR/kanata' --version"
+  record 16-map-check "$SHARE_DIR/kanata" --cfg "$SHARE_DIR/ferris.kbd" --check
+  g=$(graphical_session)
+  [[ -n "$g" ]] || g=1
+  record 17-unit-verify systemd-analyze verify "mirroros-kanata@$g.service"
+  record 18-unit-security systemd-analyze security --no-pager "mirroros-kanata@$g.service"
+  record 19-unit-properties systemctl show "mirroros-kanata@$g.service" -p BindsTo -p After -p User -p Group \
+    -p Restart -p PrivateNetwork -p ProtectSystem -p ProtectHome -p CapabilityBoundingSet -p NoNewPrivileges \
+    -p DevicePolicy -p DeviceAllow -p SystemCallFilter -p UnitFileState -p ActiveState -p ExecStart
+  cmd_polkit_cases
+}
+
+# try NAME VERB UNIT: the request must not be authorized; a success is a FAIL and is undone.
+try_denied() {
+  local name=$1 verb=$2 unit=$3 rc
+  record "$name" systemctl --no-ask-password "$verb" "$unit"
+  rc=$(tail -n 1 "$OUT/$name.txt" | cut -d' ' -f3)
+  if [[ "$rc" == 0 ]]; then
+    note "FAIL $name: '$verb $unit' was authorized"
+    case "$unit" in
+      mirroros-kanata@*) systemctl --no-ask-password stop "$unit" 2>/dev/null || "$KEYBOARD_MODE" stop || true ;;
+    esac
+    [[ "$verb" == enable ]] && systemctl --no-ask-password disable "$unit" 2>/dev/null
+  elif grep -qiE 'interactive authentication required|access denied|not authorized' "$OUT/$name.txt"; then
+    note "PASS $name: '$verb $unit' denied by polkit"
+  else
+    note "CHECK $name: '$verb $unit' failed without a polkit denial (see $name.txt)"
+  fi
+}
+
+cmd_polkit_cases() {
+  local self g other id
+  self=$(self_session)
+  g=$(graphical_session)
+  other=99999
+  for id in $(loginctl show-user "$(id -u)" -p Sessions --value 2>/dev/null); do
+    [[ "$id" != "$self" && "$id" != "$g" ]] && { other=$id; break; }
+  done
+  record 20-caller bash -c "echo self_session=${self:-none} graphical_session=${g:-none} other_session=$other; \
+    loginctl show-session self -p Id -p Type -p Remote -p Active -p Seat -p Class 2>&1; tail -n 1 /proc/self/cgroup"
+  note "polkit-cases: self=${self:-none} graphical=${g:-none} other=$other at $(date -Iseconds)"
+  # From a remote or inactive caller even its own instance must not be authorized. From the graphical session this is
+  # the allowed case and is exercised through keyboard-mode instead.
+  if [[ -n "$self" && "$self" != "$g" ]]; then
+    try_denied 21-start-own-nongraphical start "mirroros-kanata@$self.service"
+  fi
+  # Stop is harmless if wrongly authorized; it never starts Kanata against another session.
+  try_denied 22-stop-other-session stop "mirroros-kanata@$other.service"
+  try_denied 23-start-missing-session start "mirroros-kanata@99999.service"
+  try_denied 24-start-other-unit start "$HARMLESS_UNIT"
+  try_denied 25-restart-own restart "mirroros-kanata@${self:-99999}.service"
+  try_denied 26-reload-own reload "mirroros-kanata@${self:-99999}.service"
+  try_denied 27-enable-own enable "mirroros-kanata@${self:-99999}.service"
+}
+
+now() { date +%s.%N; }
+
+cmd_lock_run() {
+  local runs=$1 i state t_req t_inactive t_spawn t_exit t_restart hyprlock_log
+  [[ -n "${WAYLAND_DISPLAY:-}" ]] || fail 'Run lock-run inside the graphical session.'
+  command -v hyprlock >/dev/null || fail 'hyprlock not found.'
+  printf 'run t_request t_inactive t_hyprlock_spawn t_hyprlock_first_lock_line t_unlock t_restart\n' >"$OUT/lock-delay.tsv"
+  for ((i = 1; i <= runs; i++)); do
+    "$KEYBOARD_MODE" start || fail "run $i: start failed"
+    sleep 2
+    state=$("$KEYBOARD_MODE" status | sed -n 's/.* state=//p')
+    [[ "$state" == active ]] || fail "run $i: instance not active before lock ($state)"
+    hyprlock_log=$OUT/lock-run-$i.hyprlock.txt
+    t_req=$(now)
+    "$KEYBOARD_MODE" stop --no-block
+    t_spawn=$(now)
+    # Keep only timestamped hyprlock lines that mention locking; nothing typed reaches its log.
+    hyprlock --verbose 2>&1 | while IFS= read -r line; do
+      [[ "$line" =~ [Ll]ock ]] && printf '%s %s\n' "$(now)" "$line"
+    done >"$hyprlock_log" &
+    t_inactive=
+    while [[ -z "$t_inactive" ]]; do
+      state=$("$KEYBOARD_MODE" status 2>/dev/null | sed -n 's/.* state=//p')
+      [[ "$state" != active && "$state" != deactivating ]] && t_inactive=$(now)
+      sleep 0.005
+    done
+    wait
+    t_exit=$(now)
+    "$KEYBOARD_MODE" start || note "run $i: restart after unlock failed"
+    t_restart=$(now)
+    printf '%s %s %s %s %s %s %s\n' "$i" "$t_req" "$t_inactive" "$t_spawn" \
+      "$(head -n 1 "$hyprlock_log" | cut -d' ' -f1)" "$t_exit" "$t_restart" >>"$OUT/lock-delay.tsv"
+    note "lock-run $i: stop->inactive $(awk -v a="$t_req" -v b="$t_inactive" 'BEGIN { printf "%.3f", b - a }')s"
+  done
+  "$KEYBOARD_MODE" stop || true
+}
+
+cmd_journal() {
+  local since=$1
+  record 30-polkit-rule-log bash -c "journalctl -u polkit.service --since '$since' -o short-iso-precise --no-pager \
+    | grep 'mirroros-kanata-proto'"
+  record 31-keyboard-mode-log journalctl -t "$LOG_TAG" --since "$since" -o short-iso-precise --no-pager
+  record 32-unit-lifecycle bash -c "journalctl _PID=1 --since '$since' -o short-iso-precise --no-pager \
+    | grep 'mirroros-kanata@'"
+}
+
+cmd_uninstalled() {
+  local baseline=$1
+  [[ -f "$baseline/groups.txt" ]] || fail "Missing $baseline/groups.txt"
+  record 40-leftovers leftovers
+  user_groups >"$OUT/groups.txt"
+  record 41-groups-diff diff -u "$baseline/groups.txt" "$OUT/groups.txt"
+  record 42-devices devices
+  record 43-devices-diff bash -c "diff -u <(grep -v '^#' '$baseline/03-devices.txt') <(grep -v '^#' '$OUT/42-devices.txt')"
+}
+
+main() {
+  [[ $# -ge 1 ]] || usage
+  local cmd=$1 baseline='' since='' runs=5
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --out) [[ $# -ge 2 ]] || usage; OUT=$2; shift 2 ;;
+      --baseline) [[ $# -ge 2 ]] || usage; baseline=$2; shift 2 ;;
+      --since) [[ $# -ge 2 ]] || usage; since=$2; shift 2 ;;
+      --runs) [[ $# -ge 2 && $2 =~ ^[1-9][0-9]*$ ]] || usage; runs=$2; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  [[ -n "$OUT" ]] || usage
+  [[ $EUID -ne 0 ]] || fail 'Run probe as the session user, not root.'
+  mkdir -p -- "$OUT" || fail "Cannot create $OUT"
+  case "$cmd" in
+    baseline) cmd_baseline ;;
+    collect) [[ -n "$baseline" ]] || usage; cmd_collect "$baseline" ;;
+    polkit-cases) cmd_polkit_cases ;;
+    lock-run) cmd_lock_run "$runs" ;;
+    journal) [[ -n "$since" ]] || usage; cmd_journal "$since" ;;
+    uninstalled) [[ -n "$baseline" ]] || usage; cmd_uninstalled "$baseline" ;;
+    *) usage ;;
+  esac
+}
+
+main "$@"

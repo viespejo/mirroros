@@ -1,0 +1,23 @@
+# Prototype only: plan 02-44 track 6 (ADR 0033 Phase A). Never used by production paths.
+# The instance is a logind session ID. There is no [Install] section: the unit is never enabled.
+[Unit]
+Description=MirrorOS Kanata Ferris mode prototype for session %i
+BindsTo=session-%i.scope
+After=session-%i.scope
+
+[Service]
+Type=simple
+User=mirroros-kanata
+Group=mirroros-kanata
+# No --port: Kanata's TCP server stays disabled.
+ExecStart=/usr/local/share/mirroros-proto/kanata --cfg /usr/local/share/mirroros-proto/ferris.kbd
+Restart=no
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=/dev/input/by-path/platform-i8042-serio-0-event-kbd rw
+DeviceAllow=/dev/uinput rw
+SystemCallFilter=@system-service

@@ -1,0 +1,3 @@
+# Prototype only: plan 02-44 track 6 (ADR 0033 Phase A). Never used by production paths.
+# Dedicated system user and group that alone may read the built-in keyboard and write /dev/uinput.
+u mirroros-kanata - "MirrorOS Kanata keyboard remapping (prototype)"

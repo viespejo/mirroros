@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Prototype only: plan 02-44 track 6 (ADR 0033 Phase A). Never used by production paths.
+# Installs the session-bound Kanata privilege model under /etc and /usr/local only. It enables no unit, adds no user
+# to any group and tags nothing uaccess. Activation runs the same Arch systemd pacman hook operations the product
+# package will trigger (DEC-015), so the evidence shows whether existing device nodes pick up the grants. Like the
+# package install scriptlet, it loads uinput before those operations (DEC-017).
+set -euo pipefail
+
+SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+readonly SRC_DIR
+readonly SHARE_DIR=/usr/local/share/mirroros-proto
+readonly SYSUSERS=/etc/sysusers.d/mirroros-kanata.conf
+readonly UDEV_RULE=/etc/udev/rules.d/60-mirroros-kanata.rules
+readonly UNIT=/etc/systemd/system/mirroros-kanata@.service
+readonly POLKIT_RULE=/etc/polkit-1/rules.d/50-mirroros-kanata.rules
+readonly MODULES_LOAD=/etc/modules-load.d/mirroros-kanata.conf
+readonly HOOK=/usr/share/libalpm/scripts/systemd-hook
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+announce() { printf '\n>>> %s\n' "$*"; }
+
+usage() {
+  printf 'Usage: %s --expect-host NAME [--binary PATH] [--map PATH]\n' "${0##*/}" >&2
+  exit 2
+}
+
+main() {
+  local expect_host='' binary='' map='' trial_home
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --expect-host) [[ $# -ge 2 ]] || usage; expect_host=$2; shift 2 ;;
+      --binary) [[ $# -ge 2 ]] || usage; binary=$2; shift 2 ;;
+      --map) [[ $# -ge 2 ]] || usage; map=$2; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  [[ -n "$expect_host" ]] || usage
+  [[ $EUID -eq 0 ]] || fail 'Run as root (sudo).'
+  [[ "$(hostnamectl hostname)" == "$expect_host" ]] || fail "Host is not $expect_host."
+  [[ -x "$HOOK" ]] || fail "Missing $HOOK."
+
+  trial_home=$(getent passwd "${SUDO_USER:-}" | cut -d: -f6) || trial_home=
+  binary=${binary:-$trial_home/code/kanata/.kanata-build/target/release/kanata}
+  map=${map:-$trial_home/code/kanata/.kanata-build/staging/t14s-ferris.kbd}
+  [[ -f "$binary" && -x "$binary" ]] || fail "Missing trial binary: $binary"
+  [[ -f "$map" ]] || fail "Missing trial map: $map"
+  [[ "$(basename "$map")" != typing-trace.* ]] || fail 'Refusing a typing trace as map.'
+
+  announce 'Trial inputs'
+  sha256sum -- "$binary" "$map"
+  "$binary" --version
+
+  announce "Installing root-owned binary and map under $SHARE_DIR"
+  install -d -o root -g root -m 0755 "$SHARE_DIR"
+  install -o root -g root -m 0755 -- "$binary" "$SHARE_DIR/kanata"
+  install -o root -g root -m 0644 -- "$map" "$SHARE_DIR/ferris.kbd"
+  install -o root -g root -m 0755 -- "$SRC_DIR/keyboard-mode" "$SHARE_DIR/keyboard-mode"
+
+  announce 'Installing sysusers, udev, unit and polkit files under /etc'
+  install -D -o root -g root -m 0644 -- "$SRC_DIR/mirroros-kanata.sysusers" "$SYSUSERS"
+  install -D -o root -g root -m 0644 -- "$SRC_DIR/60-mirroros-kanata.rules" "$UDEV_RULE"
+  install -D -o root -g root -m 0644 -- "$SRC_DIR/mirroros-kanata@.service" "$UNIT"
+  install -D -o root -g root -m 0644 -- "$SRC_DIR/50-mirroros-kanata.polkit.rules" "$POLKIT_RULE"
+  install -D -o root -g root -m 0644 -- "$SRC_DIR/mirroros-kanata.modules-load" "$MODULES_LOAD"
+
+  announce 'Loading uinput as the package install scriptlet does'
+  modprobe -v uinput
+
+  announce 'Activating through the Arch systemd pacman hook operations'
+  "$HOOK" sysusers
+  "$HOOK" daemon-reload-system
+  "$HOOK" udev-reload
+
+  announce 'Checking the map with the installed binary'
+  "$SHARE_DIR/kanata" --cfg "$SHARE_DIR/ferris.kbd" --check
+
+  announce 'Done. No unit was enabled and no user was added to any group.'
+}
+
+main "$@"

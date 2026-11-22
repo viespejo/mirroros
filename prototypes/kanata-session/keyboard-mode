@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Prototype only: plan 02-44 track 6 (ADR 0033 Phase A). Never used by production paths.
+# Minimal mode command: start, stop or report the Kanata instance of the user's graphical session.
+# The session comes from logind (active, local wayland session on seat0), never from XDG_SESSION_ID (RISK-005).
+set -euo pipefail
+
+readonly LOG_TAG=mirroros-kanata-proto
+
+usage() {
+  printf 'Usage: %s start | stop [--no-block] | status\n' "${0##*/}" >&2
+  exit 2
+}
+
+log() {
+  printf '%s\n' "$*" >&2
+  logger -t "$LOG_TAG" -- "$*" 2>/dev/null || true
+}
+
+caller_context() {
+  local cgroup
+  cgroup=$(tail -n 1 /proc/self/cgroup 2>/dev/null || printf 'unknown')
+  printf 'caller_pid=%s caller_cgroup=%s xdg_session_id=%s' "$$" "${cgroup#*::}" "${XDG_SESSION_ID:-unset}"
+}
+
+# Prints the ID of the single active, local, wayland user session on seat0 of the calling user.
+resolve_session() {
+  local uid sessions id props candidates=()
+  uid=$(id -u)
+  sessions=$(loginctl show-user "$uid" -p Sessions --value 2>/dev/null) || sessions=
+  for id in $sessions; do
+    props=$(loginctl show-session "$id" -p Type -p Remote -p Active -p Seat -p Class -p State 2>/dev/null) || continue
+    if grep -qx 'Type=wayland' <<<"$props" && grep -qx 'Remote=no' <<<"$props" &&
+       grep -qx 'Active=yes' <<<"$props" && grep -qx 'Seat=seat0' <<<"$props" &&
+       grep -qx 'Class=user' <<<"$props" && grep -qx 'State=active' <<<"$props"; then
+      candidates+=("$id")
+    fi
+  done
+  log "op=resolve sessions=[${sessions}] candidates=[${candidates[*]}] $(caller_context)"
+  [[ ${#candidates[@]} -eq 1 ]] || return 3
+  printf '%s\n' "${candidates[0]}"
+}
+
+main() {
+  [[ $# -ge 1 ]] || usage
+  local op=$1 no_block=() session unit rc state
+  shift
+  case "$op" in
+    start|status) [[ $# -eq 0 ]] || usage ;;
+    stop)
+      if [[ $# -eq 1 && $1 == --no-block ]]; then no_block=(--no-block); else [[ $# -eq 0 ]] || usage; fi
+      ;;
+    *) usage ;;
+  esac
+
+  if ! session=$(resolve_session); then
+    log "op=$op result=no-unique-graphical-session"
+    exit 3
+  fi
+  unit="mirroros-kanata@${session}.service"
+
+  case "$op" in
+    status)
+      state=$(systemctl show -p ActiveState --value "$unit" 2>/dev/null || printf 'unknown')
+      printf 'session=%s unit=%s state=%s\n' "$session" "$unit" "$state"
+      ;;
+    start|stop)
+      log "op=$op request unit=$unit ${no_block[*]:-} t=$(date +%s.%N)"
+      rc=0
+      systemctl --no-ask-password "$op" "${no_block[@]}" "$unit" || rc=$?
+      log "op=$op done unit=$unit rc=$rc t=$(date +%s.%N)"
+      [[ $rc -eq 0 ]] || exit 4
+      ;;
+  esac
+}
+
+main "$@"

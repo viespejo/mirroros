@@ -90,6 +90,14 @@ required before plan 02-39 adoption.
 records the verified local Chrome build and user-authorized update flow owned by Story 4.5 and inherited by
 Story 4.7.
 
+## Session-bound keyboard remapping
+
+[ADR 0033: Session-Bound Keyboard Remapping with Kanata](0033-session-bound-keyboard-remapping-with-kanata.md) is
+Accepted. It brings the Story 4.1 keyboard-remapping candidate forward as an opt-in Ferris mode for built-in i8042
+keyboards, run by a dedicated-user system service bound to the selecting graphical session and started through the
+first MirrorOS-owned polkit rule. The maintainer accepted it on 2026-11-22 after approving the plan 02-44 privilege
+prototype gate.
+
 ## Numbering and filenames
 
 Use four digits and a short descriptive title: `NNNN-short-title.md`. Allocate the next unused number when creating an ADR. Do not reuse a number, even if an ADR is later rejected or superseded.

@@ -1,0 +1,55 @@
+// Prototype only: plan 02-44 track 6 (ADR 0033 Phase A). Never used by production paths.
+// Installed as /etc/polkit-1/rules.d/50-mirroros-kanata.rules. Allows only start and stop of a mirroros-kanata@<id>
+// instance whose logind session <id> is the subject user's active, local wayland user session on seat0, for a local,
+// active subject (DEC-018); everything else falls through. Polkit attributes no session to user-manager callers, so
+// <id> is checked through loginctl. polkit.log records the evidence; the product rule has no logging.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units" &&
+        action.id !== "org.freedesktop.systemd1.manage-unit-files") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var unit = action.lookup("unit");
+    var verb = action.lookup("verb");
+    polkit.log("mirroros-kanata-proto: action=" + action.id + " unit=" + unit + " verb=" + verb +
+        " user=" + subject.user + " session=" + subject.session + " active=" + subject.active +
+        " local=" + subject.local);
+    if (action.id !== "org.freedesktop.systemd1.manage-units" ||
+        (verb !== "start" && verb !== "stop") ||
+        !subject.local || !subject.active) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var match = /^mirroros-kanata@([0-9]+)\.service$/.exec(String(unit));
+    if (!match) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var id = match[1];
+    if (subject.session && subject.session !== id) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var out;
+    var started = Date.now();
+    try {
+        out = polkit.spawn(["/usr/bin/loginctl", "--no-pager", "show-session", id,
+            "-p", "Name", "-p", "Class", "-p", "Type", "-p", "Seat", "-p", "Remote", "-p", "Active"]);
+    } catch (error) {
+        polkit.log("mirroros-kanata-proto: loginctl failed for session " + id + ": " + error +
+            " ms=" + (Date.now() - started));
+        return polkit.Result.NOT_HANDLED;
+    }
+    var props = {};
+    var lines = String(out).split("\n");
+    for (var i = 0; i < lines.length; i++) {
+        var eq = lines[i].indexOf("=");
+        if (eq > 0) {
+            props[lines[i].substring(0, eq)] = lines[i].substring(eq + 1);
+        }
+    }
+    polkit.log("mirroros-kanata-proto: session " + id + " Name=" + props.Name + " Class=" + props.Class +
+        " Type=" + props.Type + " Seat=" + props.Seat + " Remote=" + props.Remote + " Active=" + props.Active +
+        " ms=" + (Date.now() - started));
+    if (props.Name === subject.user && props.Class === "user" && props.Type === "wayland" &&
+        props.Seat === "seat0" && props.Remote === "no" && props.Active === "yes") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Prototype only: plan 02-44 track 6 (ADR 0033 Phase A). Never used by production paths.
+# Removes exactly what install added, restores default device ownership and deletes the mirroros-kanata user/group.
+# Like the package, it leaves the uinput module loaded; the next boot no longer loads it (DEC-017).
+set -euo pipefail
+
+readonly SHARE_DIR=/usr/local/share/mirroros-proto
+readonly FILES=(
+  /etc/sysusers.d/mirroros-kanata.conf
+  /etc/udev/rules.d/60-mirroros-kanata.rules
+  /etc/systemd/system/mirroros-kanata@.service
+  /etc/polkit-1/rules.d/50-mirroros-kanata.rules
+  /etc/modules-load.d/mirroros-kanata.conf
+)
+readonly SHARE_FILES=(kanata ferris.kbd keyboard-mode)
+readonly EVENT_NODE=/dev/input/by-path/platform-i8042-serio-0-event-kbd
+readonly HOOK=/usr/share/libalpm/scripts/systemd-hook
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+announce() { printf '\n>>> %s\n' "$*"; }
+
+usage() {
+  printf 'Usage: %s --expect-host NAME\n' "${0##*/}" >&2
+  exit 2
+}
+
+node_group() { stat -L -c %G -- "$1" 2>/dev/null || true; }
+
+main() {
+  [[ $# -eq 2 && $1 == --expect-host ]] || usage
+  [[ $EUID -eq 0 ]] || fail 'Run as root (sudo).'
+  [[ "$(hostnamectl hostname)" == "$2" ]] || fail "Host is not $2."
+
+  announce 'Stopping every mirroros-kanata@ instance'
+  systemctl stop 'mirroros-kanata@*.service' || true
+  systemctl reset-failed 'mirroros-kanata@*.service' 2>/dev/null || true
+
+  announce 'Removing prototype files'
+  rm -fv -- "${FILES[@]}"
+  local f
+  for f in "${SHARE_FILES[@]}"; do rm -fv -- "$SHARE_DIR/$f"; done
+  if [[ -d "$SHARE_DIR" ]]; then rmdir -v -- "$SHARE_DIR"; fi
+
+  announce 'Reloading through the Arch systemd pacman hook operations'
+  "$HOOK" daemon-reload-system
+  "$HOOK" udev-reload
+
+  announce 'Restoring default device ownership where the grant is still visible'
+  if [[ "$(node_group /dev/uinput)" == mirroros-kanata ]]; then
+    chown root:root /dev/uinput
+    chmod 0600 /dev/uinput
+    echo 'restored /dev/uinput to root:root 0600'
+  fi
+  if [[ -e "$EVENT_NODE" && "$(node_group "$EVENT_NODE")" == mirroros-kanata ]]; then
+    chgrp input -- "$(readlink -f "$EVENT_NODE")"
+    chmod 0660 -- "$(readlink -f "$EVENT_NODE")"
+    echo "restored $EVENT_NODE to root:input 0660"
+  fi
+
+  announce 'Deleting the mirroros-kanata user and group'
+  if getent passwd mirroros-kanata >/dev/null; then userdel mirroros-kanata; fi
+  if getent group mirroros-kanata >/dev/null; then groupdel mirroros-kanata; fi
+
+  announce 'Done.'
+}
+
+main "$@"
