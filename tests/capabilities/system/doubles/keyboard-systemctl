@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+set -Eeuo pipefail
+# systemctl for keyboard-mode: an instance is active while $TEST_DIR/units/<unit> exists. KM_START_FAIL=1 or
+# KM_STOP_FAIL=1 makes the operation fail as an authorization denial would.
+printf 'systemctl %s\n' "$*" >> "$CALLS"
+state="$TEST_DIR/units"
+mkdir -p "$state"
+unit="${*: -1}"
+case "$*" in
+  "is-active --quiet $unit") [[ -e "$state/$unit" ]] ;;
+  "--no-ask-password start $unit")
+    [[ "${KM_START_FAIL:-0}" != 1 ]] || exit 1
+    : > "$state/$unit" ;;
+  "--no-ask-password stop $unit" | "--no-ask-password stop --no-block $unit")
+    [[ "${KM_STOP_FAIL:-0}" != 1 ]] || exit 1
+    rm -f -- "$state/$unit" ;;
+  *) exit 97 ;;
+esac

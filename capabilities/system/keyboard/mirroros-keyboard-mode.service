@@ -1,0 +1,13 @@
+# managed by MirrorOS configure
+# Re-applies the remembered Ferris mode at the start of each graphical session (ADR 0033); otherwise does nothing.
+[Unit]
+Description=MirrorOS keyboard mode restore
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/share/mirroros/keyboard/keyboard-mode restore
+
+[Install]
+WantedBy=graphical-session.target

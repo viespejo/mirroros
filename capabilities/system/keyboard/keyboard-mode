@@ -1,0 +1,183 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Ferris mode command (ADR 0033), run as the session user by SUPER+I, SUPER+SHIFT+I, the bar indicator, the
+# mirroros-keyboard-mode user unit and lock-screen.
+#   next | prev    cycle the configured native layouts followed by Ferris (US) when it is available. Entering Ferris
+#                  selects the us layout on every keyboard and starts the session's Kanata instance; leaving it stops
+#                  the instance and selects the adjacent native layout. The explicit choice is kept in the marker.
+#   restore        at session start, re-applies Ferris only when the marker exists and Ferris is available.
+#   status         prints ferris, native or unavailable.
+#   lock-stop      before locking, stops a running instance without waiting and remembers that it was running.
+#   lock-restore   after unlocking, starts the instance again only if lock-stop stopped it.
+# Ferris is available when the built-in i8042 keyboard node and the mirroros-kanata@ unit exist and logind reports
+# exactly one active, local wayland user session of this user on seat0. The session never comes from XDG_SESSION_ID
+# (RISK-005). Unavailable is reported, not failed. Only next and prev change the marker; locking and Kanata's
+# emergency exit never do. Every command except status waits up to 3 s for the previous one to finish, so a quick
+# second SUPER+I acts on the state the first one left. Every Ferris change raises the Hyprland custom event
+# mirroros-keyboard-mode for the bar, because a switch to the layout already selected raises no event of its own.
+# Exit status: 0 done or nothing to do, 2 usage, 4 a layout or unit operation failed or the wait timed out.
+set -uo pipefail
+export LC_ALL=C
+
+device="${MIRROROS_KEYBOARD_DEVICE:-/dev/input/by-path/platform-i8042-serio-0-event-kbd}"
+unit_file="${MIRROROS_KANATA_UNIT:-/usr/lib/systemd/system/mirroros-kanata@.service}"
+marker="${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/keyboard/ferris"
+lock_state="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mirroros/keyboard/lock-active"
+mode_lock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mirroros/keyboard/mode.lock"
+session=''
+layouts=()
+index=0
+us=-1
+
+usage() {
+  printf 'Usage: %s next | prev | restore | status | lock-stop | lock-restore\n' "${0##*/}" >&2
+  exit 2
+}
+
+fail() { printf 'keyboard-mode: %s\n' "$*" >&2; exit 4; }
+
+serialize() {
+  { mkdir -p -- "${mode_lock%/*}" && exec 9> "$mode_lock" && flock -w 3 9; } ||
+    fail 'another keyboard-mode command is still running'
+}
+
+announce() { hyprctl dispatch 'hl.dsp.event("mirroros-keyboard-mode")' > /dev/null 2>&1 || true; }
+
+# Prints the ID of the single active, local, wayland user session of the calling user on seat0.
+resolve_session() {
+  local id props candidates=() sessions
+  sessions="$(loginctl show-user "$(id -u)" -p Sessions --value 2> /dev/null)" || return 1
+  for id in $sessions; do
+    props="$(loginctl show-session "$id" -p Type -p Remote -p Active -p Seat -p Class -p State 2> /dev/null)" || continue
+    if grep -qx 'Type=wayland' <<< "$props" && grep -qx 'Remote=no' <<< "$props" &&
+      grep -qx 'Active=yes' <<< "$props" && grep -qx 'Seat=seat0' <<< "$props" &&
+      grep -qx 'Class=user' <<< "$props" && grep -qx 'State=active' <<< "$props"; then
+      candidates+=("$id")
+    fi
+  done
+  [[ ${#candidates[@]} -eq 1 ]] || return 1
+  printf '%s\n' "${candidates[0]}"
+}
+
+available() {
+  [[ -e "$device" && -f "$unit_file" ]] || return 1
+  session="$(resolve_session)" || return 1
+}
+
+unit() { printf 'mirroros-kanata@%s.service\n' "$session"; }
+
+instance_active() { systemctl is-active --quiet "$(unit)"; }
+
+# Reads the layouts and the active index of the main keyboard, or of the first keyboard when none is marked main,
+# and the index of the us layout.
+read_layouts() {
+  local state i
+  state="$(hyprctl devices -j 2> /dev/null | awk '
+    /"layout":/ { value = $0; sub(/.*"layout":[[:space:]]*"/, "", value); sub(/".*/, "", value); layout = value; if (first_layout == "") first_layout = value }
+    /"active_layout_index":/ { value = $0; gsub(/[^0-9]/, "", value); active = value; if (first_active == "") first_active = value }
+    /"main":[[:space:]]*true/ { main_layout = layout; main_active = active; main = 1 }
+    END {
+      if (main) print main_active, main_layout
+      else if (first_layout != "") print first_active, first_layout
+      else exit 1
+    }
+  ')" || return 1
+  index="${state%% *}"
+  IFS=, read -ra layouts <<< "${state#* }"
+  [[ ${#layouts[@]} -gt 0 && "$index" =~ ^[0-9]+$ ]] || return 1
+  [[ "$index" -lt ${#layouts[@]} ]] || index=0
+  us=-1
+  for i in "${!layouts[@]}"; do
+    if [[ "${layouts[i]}" == us ]]; then us=$i; break; fi
+  done
+}
+
+switch_layout() { hyprctl switchxkblayout all "$1" > /dev/null 2>&1; }
+
+marker_set() {
+  local dir="${marker%/*}" tmp
+  mkdir -p -- "$dir" && tmp="$(mktemp -- "$dir/.ferris.XXXXXX")" && mv -f -- "$tmp" "$marker"
+}
+
+cycle() {
+  local direction="$1" count positions current target ferris=0
+  read_layouts || fail 'cannot read the keyboard layouts from Hyprland'
+  count=${#layouts[@]}
+  if [[ $us -ge 0 ]] && available; then ferris=1; fi
+  positions=$((count + ferris))
+  current=$index
+  if [[ $ferris -eq 1 ]] && instance_active; then current=$count; fi
+  if [[ "$direction" == next ]]; then
+    target=$(((current + 1) % positions))
+  else
+    target=$(((current + positions - 1) % positions))
+  fi
+  if [[ $target -eq $count ]]; then
+    switch_layout "$us" || fail 'cannot select the us layout'
+    if ! systemctl --no-ask-password start "$(unit)"; then
+      switch_layout "$index"
+      fail "cannot start $(unit); the keyboard stays native"
+    fi
+    marker_set || fail "cannot record the Ferris preference in $marker"
+    announce
+    return 0
+  fi
+  if [[ $current -eq $count ]]; then
+    systemctl --no-ask-password stop "$(unit)" || fail "cannot stop $(unit)"
+    rm -f -- "$marker" || fail "cannot remove the Ferris preference $marker"
+  fi
+  switch_layout "$target" || fail "cannot select layout ${layouts[target]}"
+  if [[ $current -eq $count ]]; then announce; fi
+}
+
+restore() {
+  [[ -e "$marker" ]] || return 0
+  read_layouts || fail 'cannot read the keyboard layouts from Hyprland'
+  if [[ $us -lt 0 ]] || ! available; then
+    printf 'keyboard-mode: Ferris mode is unavailable; the session stays native\n' >&2
+    return 0
+  fi
+  if instance_active; then return 0; fi
+  switch_layout "$us" || fail 'cannot select the us layout'
+  systemctl --no-ask-password start "$(unit)" || fail "cannot start $(unit); the keyboard stays native"
+  announce
+}
+
+lock_stop() {
+  available || return 0
+  if ! instance_active; then
+    rm -f -- "$lock_state"
+    return 0
+  fi
+  if ! { mkdir -p -- "${lock_state%/*}" && : > "$lock_state"; }; then
+    fail "cannot record the lock state in $lock_state"
+  fi
+  systemctl --no-ask-password stop --no-block "$(unit)" || fail "cannot stop $(unit)"
+  announce
+}
+
+lock_restore() {
+  [[ -e "$lock_state" ]] || return 0
+  rm -f -- "$lock_state"
+  available || return 0
+  systemctl --no-ask-password start "$(unit)" || fail "cannot start $(unit)"
+  announce
+}
+
+[[ $# -eq 1 ]] || usage
+case "$1" in
+  next | prev) serialize; cycle "$1" ;;
+  restore) serialize; restore ;;
+  status)
+    if ! available; then
+      printf 'unavailable\n'
+    elif instance_active; then
+      printf 'ferris\n'
+    else
+      printf 'native\n'
+    fi
+    ;;
+  lock-stop) serialize; lock_stop ;;
+  lock-restore) serialize; lock_restore ;;
+  *) usage ;;
+esac

@@ -1,0 +1,26 @@
+#!/usr/bin/bash
+set -Eeuo pipefail
+# hyprctl for keyboard-mode: the Kanata virtual keyboard (not main) and the built-in keyboard (main) share the layouts
+# ${KM_LAYOUTS:-es,us}; the active index is kept in $TEST_DIR/index (default 0).
+printf 'hyprctl %s\n' "$*" >> "$CALLS"
+index_file="$TEST_DIR/index"
+case "$1" in
+  devices)
+    [[ "${KM_DEVICES_FAIL:-0}" != 1 ]] || exit 1
+    index=0
+    [[ ! -f "$index_file" ]] || index="$(< "$index_file")"
+    printf '{\n"mice": [],\n"keyboards": [{\n    "name": "kanata",\n    "layout": "%s",\n' "${KM_LAYOUTS:-es,us}"
+    printf '    "active_layout_index": %s,\n    "main": false\n},{\n' "$index"
+    printf '    "name": "at-translated-set-2-keyboard",\n    "layout": "%s",\n    "variant": "",\n' "${KM_LAYOUTS:-es,us}"
+    printf '    "active_layout_index": %s,\n    "main": true\n}]\n}\n' "$index" ;;
+  switchxkblayout)
+    [[ "$2" == all && "$3" =~ ^[0-9]+$ ]] || exit 97
+    [[ "${KM_SWITCH_FAIL:-0}" != 1 ]] || exit 1
+    printf '%s\n' "$3" > "$index_file"
+    printf 'ok\n' ;;
+  dispatch)
+    [[ $# -eq 2 ]] || exit 97
+    [[ "${KM_DISPATCH_FAIL:-0}" != 1 ]] || exit 1
+    printf 'ok\n' ;;
+  *) exit 97 ;;
+esac

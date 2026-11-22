@@ -1,0 +1,210 @@
+;; managed by MirrorOS configure
+;; Ferris mode for the built-in i8042 keyboard (ADR 0033): the Ferris Sweep layout on the US layout, derived from the
+;; accepted T14s trial map (Kanata 1.12.0). Both physical Ctrl keys hold FN, Caps Lock stays native and there is no
+;; Normal layer: Ferris mode is off when the service is stopped. Kanata's emergency chord, Left Ctrl+Space+Escape,
+;; ends it. See sources.md.
+(defcfg
+  linux-dev /dev/input/by-path/platform-i8042-serio-0-event-kbd
+  process-unmapped-keys yes
+  concurrent-tap-hold yes
+  chords-v2-min-idle 150
+)
+
+(defsrc
+  q w e r t    y u i o p
+  a s d f g    h j k l ;
+  z x c v b    n m , . /
+  lalt lctl spc ralt rctl
+)
+
+(defhands
+  (left  q w e r t a s d f g z x c v b)
+  (right y u i o p h j k l ; n m , . /)
+)
+
+(deftemplate hrm (letter modifier)
+  (tap-hold-opposite-hand-release 220 $letter $modifier
+    (timeout hold)
+    (neutral-keys lalt lctl spc ralt rctl)
+    (neutral hold)
+    (unknown-hand tap)
+    (same-hand tap)
+    (require-prior-idle 300)
+    (tap-repress-timeout 300)))
+
+(deftemplate spanish-pair (mark letter)
+  (fork
+    (macro ralt 10 $mark 10 $letter)
+    (multi (unshift nop1) (macro ralt 10 $mark 10 (S-$letter)))
+    (lsft rsft)))
+
+;; Held markers keep explicit bindings in priority order on Kanata's layer stack.
+(deftemplate prefer (marker preferred fallback)
+  (switch ($marker) $preferred break () $fallback break))
+
+(defvirtualkeys
+  next-shift (one-shot-press 900 lsft)
+  workspace-up (mwheel-up 65535 120)
+  workspace-down (mwheel-down 65535 120)
+)
+
+(defalias
+  as (t! hrm a lmet)  ss (t! hrm s lalt)
+  ds (t! hrm d lctl)  fs (t! hrm f lsft)
+  js (t! hrm j rsft)  ks (t! hrm k lctl)
+  ls (t! hrm l lalt)  sem (t! hrm ; lmet)
+
+  shift-space (multi (unshift nop1) (macro . 5 spc 5 (on-press tap-vkey next-shift)))
+  space-punct (fork spc @shift-space (lsft rsft))
+  nav-hold-tap (tap-hold-release 300 200 @space-punct (multi nop2 (layer-while-held nav)) (require-prior-idle 0))
+  nav-thumb (switch
+    (a b c d e f g h i j k l m n o p q r s t u v w x y z) @space-punct break
+    () @nav-hold-tap break)
+  num-thumb (tap-hold-release 300 200 ret (multi nop3 (layer-while-held num)) (require-prior-idle 0))
+  fn-layer (multi nop4 (layer-while-held fn))
+  caps-word (caps-word 5000)
+  clear-word (caps-word 1)
+  shift-tap (fork (one-shot-press 900 lsft) @caps-word (lsft))
+  shift-thumb (tap-hold-press 0 200 (tap-dance 200 (@shift-tap @caps-word)) lsft)
+
+  comma (switch
+    ((and (or lsft rsft) (or lctl rctl))) (multi (unmod (lctl rctl) nop1) S-,) break
+    ((or lsft rsft)) (unshift ') break
+    () , break)
+  dot (switch
+    ((and (or lsft rsft) (or lctl rctl))) (multi (unmod (lctl rctl) nop1) S-.) break
+    ((or lsft rsft)) S-' break
+    () . break)
+
+  nav-gui (one-shot-press 900 lmet)
+  nav-alt (one-shot-press 900 lalt)
+  nav-ctl (one-shot-press 900 lctl)
+  nav-sft (one-shot-press 900 lsft)
+  nav-left (tap-hold-press 220 220 left (unmod (lctl) home))
+  nav-down (tap-hold-press 220 220 down C-end)
+  nav-up (tap-hold-press 220 220 up C-home)
+  nav-right (tap-hold-press 220 220 rght (unmod (lctl) end))
+  nav-del (tap-hold-press 220 220 del C-del)
+  nav-back (tap-hold-press 220 220 bspc C-bspc)
+
+  fn-a (t! hrm f11 lmet)  fn-s (t! hrm f4 lalt)
+  fn-d (t! hrm f5 lctl)   fn-f (t! hrm f6 lsft)
+  fn-k (t! hrm vold lsft)
+  num-a (t! hrm 0 lmet)  num-s (t! hrm 4 lalt)
+  num-d (t! hrm 5 lctl)  num-f (t! hrm 6 lsft)
+
+  es-a (fork (macro ralt 10 ' 10 a) (multi (unshift nop1) (macro ralt 10 ' 10 S-a)) (lsft rsft))
+  es-e (fork (macro ralt 10 ' 10 e) (multi (unshift nop1) (macro ralt 10 ' 10 S-e)) (lsft rsft))
+  es-i (fork (macro ralt 10 ' 10 i) (multi (unshift nop1) (macro ralt 10 ' 10 S-i)) (lsft rsft))
+  es-o (fork (macro ralt 10 ' 10 o) (multi (unshift nop1) (macro ralt 10 ' 10 S-o)) (lsft rsft))
+  es-u (fork (macro ralt 10 ' 10 u) (multi (unshift nop1) (macro ralt 10 ' 10 S-u)) (lsft rsft))
+  es-n (fork (macro ralt 10 S-grv 10 n) (multi (unshift nop1) (macro ralt 10 S-grv 10 S-n)) (lsft rsft))
+  es-euro (fork (macro ralt 10 e 10 =) XX (lsft rsft))
+  es-question (fork (macro ralt 10 S-1 10 S-1) XX (lsft rsft))
+  es-exclaim (fork (macro ralt 10 S-/ 10 S-/) XX (lsft rsft))
+  compose-layer (one-shot-release 1000 (layer-while-held compose))
+
+  tab-combo (tap-hold 300 220 tab (multi lsft lalt))
+  left-paren (fork S-9 S-, (lsft rsft))
+  right-paren (fork S-0 S-. (lsft rsft))
+  left-pair (switch
+    (nop2) S-, break
+    () (tap-hold-release-keys 300 220 @left-paren (multi rsft lctl)
+      (y u i o p h j k l ; n m , . /) (require-prior-idle 300)) break)
+  right-pair (switch
+    (nop2) S-. break
+    () (tap-hold-release-keys 300 220 @right-paren (multi rsft lalt)
+      (y u i o p h j k l ; n m , . /) (require-prior-idle 300)) break)
+  left-square (t! prefer nop2 S-[ [)
+  right-square (t! prefer nop2 S-] ])
+
+)
+
+(deflayer ferris
+  q   w   e   r   t    y u   i      o    p
+  @as @ss @ds @fs g    h @js @ks   @ls  @sem
+  z   x   c   v   b    n m   @comma @dot /
+  @nav-thumb @fn-layer @num-thumb @shift-thumb @fn-layer
+)
+
+(deflayermap (nav)
+  y (t! prefer nop4 M-C-c tab)
+  u (t! prefer nop4 prev esc)
+  i (t! prefer nop4 volu ins)
+  o (t! prefer nop4 next @nav-del)
+  p (t! prefer nop4 prnt @nav-back)
+  a (switch (nop3) @num-a break (nop4) @fn-a break () @nav-gui break)
+  s (switch (nop3) @num-s break (nop4) @fn-s break () @nav-alt break)
+  d (switch (nop3) @num-d break (nop4) @fn-d break () @nav-ctl break)
+  f (switch (nop3) @num-f break (nop4) @fn-f break () @nav-sft break)
+  h @nav-left
+  j (t! prefer nop4 C-z @nav-down)
+  k (t! prefer nop4 @fn-k @nav-up)
+  l (t! prefer nop4 C-y @nav-right)
+  ; ret
+  ;; Use Hyprland's existing cyclic bindings for occupied workspaces.
+  z (t! prefer nop4 f10 (macro M-(10 (on-press tap-vkey workspace-up) 20)))
+  / (macro M-(10 (on-press tap-vkey workspace-down) 20))
+  b y  n home  m pgdn  , pgup  . end
+  ralt (t! prefer nop4 pp @clear-word)
+)
+
+(deflayermap (fn)
+  q f12
+  w (t! prefer nop3 7 f7)  e (t! prefer nop3 8 f8)  r (t! prefer nop3 9 f9)
+  y M-C-c  u prev  i volu  o next  p prnt
+  a (t! prefer nop3 @num-a @fn-a)
+  s (t! prefer nop3 @num-s @fn-s)
+  d (t! prefer nop3 @num-d @fn-d)
+  f (t! prefer nop3 @num-f @fn-f)
+  j C-z  k @fn-k  l C-y
+  z f10
+  x (t! prefer nop3 1 f1)  c (t! prefer nop3 2 f2)  v (t! prefer nop3 3 f3)
+  spc mute  ralt pp
+)
+
+(deflayermap (num)
+  w 7  e 8  r 9
+  a @num-a  s @num-s  d @num-d  f @num-f
+  x 1  c 2  v 3
+)
+
+(deflayermap (compose)
+  e @es-e  u @es-u  i @es-i  o @es-o
+  a @es-a  d @es-euro  f @es-question  g @es-exclaim  ; @es-n
+)
+
+(defchordsv2
+  ;; Horizontal chords.
+  (w e) esc             30 first-release (fn compose)
+  (e r) ret             30 first-release (fn compose)
+  (s d) @tab-combo      30 all-released  (fn compose)
+  (d f) @compose-layer  30 first-release (fn compose)
+  (x v) C-x             30 first-release (fn compose)
+  (x c) C-c             30 first-release (fn compose)
+  (c v) C-v             30 first-release (fn compose)
+  (u i) bspc            30 first-release (fn compose)
+  (i o) del             30 first-release (fn compose)
+  (j k) @left-pair      30 all-released  (fn compose)
+  (k l) @right-pair     30 all-released  (fn compose)
+  (m ,) @left-square    30 first-release (fn compose)
+  (, .) @right-square   30 first-release (fn compose)
+
+  ;; Kanata v1.12 uses one prior-idle threshold for both chord families.
+  (w s) S-2       40 first-release (fn compose)
+  (e d) S-3       40 first-release (fn compose)
+  (r f) S-4       40 first-release (fn compose)
+  (t g) S-5       40 first-release (fn compose)
+  (s x) grv       40 first-release (fn compose)
+  (d c) bksl      40 first-release (fn compose)
+  (f v) =         40 first-release (fn compose)
+  (g b) S-grv     40 first-release (fn compose)
+  (y h) S-6       40 first-release (fn compose)
+  (u j) S-=       40 first-release (fn compose)
+  (i k) S-8       40 first-release (fn compose)
+  (o l) S-7       40 first-release (fn compose)
+  (h n) S--       40 first-release (fn compose)
+  (j m) -         40 first-release (fn compose)
+  (k ,) S-1       40 first-release (fn compose)
+  (l .) S-bksl    40 first-release (fn compose)
+)

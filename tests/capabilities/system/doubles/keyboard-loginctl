@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+set -Eeuo pipefail
+# loginctl for keyboard-mode: KM_SESSIONS lists the user's sessions (default 11); KM_SESSION_<id> holds the
+# space-separated properties of a session. Session 11 defaults to the active, local wayland session on seat0.
+printf 'loginctl %s\n' "$*" >> "$CALLS"
+case "$1" in
+  show-user)
+    [[ "${KM_LOGIND_FAIL:-0}" != 1 ]] || exit 1
+    printf '%s\n' "${KM_SESSIONS-11}" ;;
+  show-session)
+    var="KM_SESSION_$2"
+    props="${!var-}"
+    if [[ -z "$props" && "$2" == 11 ]]; then
+      props='Type=wayland Remote=no Active=yes Seat=seat0 Class=user State=active'
+    fi
+    [[ -n "$props" ]] || exit 1
+    tr ' ' '\n' <<< "$props" ;;
+  *) exit 97 ;;
+esac

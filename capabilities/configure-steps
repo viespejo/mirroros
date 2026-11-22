@@ -18,6 +18,7 @@ CFG_STEPS=(
   system/fingerprint
   system/network
   system/vpn
+  system/keyboard
   desktop/compositor/providers/hyprland
   desktop/screenshot
   desktop/clipboard

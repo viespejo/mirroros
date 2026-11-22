@@ -1,0 +1,10 @@
+# Ferris mode (ADR 0033): Kanata from the reviewed local recipe in kanata/PKGBUILD.
+# Recipe build prerequisites, as for Strata and Sesh; makepkg runs without -s.
+base-devel core
+rust extra
+# Runtime depends of mirroros-kanata 1.12.0-1: the binary's libc and libgcc_s, polkitd for the rule, systemd for the
+# sysusers entry, the unit and loginctl.
+glibc core
+libgcc core
+polkit extra
+systemd core

@@ -1,0 +1,27 @@
+#!/usr/bin/bash
+# Prerequisites: validated package declarations (base-devel, rust and the recipe's runtime depends are declared here),
+#   a non-root target user, and HTTPS access to GitHub and crates.io when the recipe must be built.
+# Context: CONFIGURE_CONTEXT, TARGET_USER, STEP_DIR and shared helpers.
+# Postconditions: mirroros-kanata is installed from the reviewed recipe with its system user, udev grant, uinput
+#   modules-load entry, never-enabled session-bound template unit and polkit rule (ADR 0033); the Ferris map and
+#   keyboard-mode are delivered under /usr/share/mirroros/keyboard and the enable-only mirroros-keyboard-mode user unit
+#   is enabled. Nothing is started and the user joins no group; a target without the built-in i8042 keyboard reports
+#   Ferris mode as unavailable at runtime.
+set -Eeuo pipefail
+
+cfg_packages_ensure "$STEP_DIR/packages"
+cfg_local_package_ensure mirroros-kanata "$STEP_DIR/kanata/PKGBUILD" "$STEP_DIR/build-kanata"
+cfg_source_record kanata 'https://github.com/jtroo/kanata/archive/refs/tags/v1.12.0.tar.gz' \
+  v1.12.0 02242ef761ef43b860eac30067ce86904be7d466 "$(cfg_recipe_version "$STEP_DIR/kanata/PKGBUILD")"
+cfg_tracked_file "$STEP_DIR/ferris.kbd" /usr/share/mirroros/keyboard/ferris.kbd 0644
+cfg_tracked_file "$STEP_DIR/keyboard-mode" /usr/share/mirroros/keyboard/keyboard-mode 0755
+unit=/etc/systemd/user/mirroros-keyboard-mode.service
+cfg_tracked_file "$STEP_DIR/mirroros-keyboard-mode.service" "$unit" 0644
+cfg_user_unit_enable mirroros-keyboard-mode.service "$unit" graphical-session.target
+
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+cfg_require cfg_local_package_present mirroros-kanata "$STEP_DIR/kanata/PKGBUILD"
+cfg_require cfg_tracked_file_present /usr/share/mirroros/keyboard/ferris.kbd
+cfg_require cfg_tracked_file_present /usr/share/mirroros/keyboard/keyboard-mode
+cfg_require cfg_tracked_file_present "$unit"
+cfg_require cfg_user_unit_enabled mirroros-keyboard-mode.service graphical-session.target

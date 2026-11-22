@@ -1,0 +1,134 @@
+# Maintainer: MirrorOS
+# MirrorOS recipe for Kanata (https://github.com/jtroo/kanata) tag v1.12.0, commit
+# 02242ef761ef43b860eac30067ce86904be7d466, built with its locked dependency graph and upstream default features
+# (the cmd feature stays disabled). The package also carries the privileged integration of ADR 0033: the
+# mirroros-kanata system user, the udev grant of the built-in i8042 keyboard and /dev/uinput to that group alone, the
+# uinput modules-load entry, the never-enabled session-bound template unit and the polkit rule. These files are kept
+# inline because configure transmits this self-contained recipe to the builder; build-kanata writes the reviewed
+# mirroros-kanata.install scriptlet beside it. Built by the selected user and installed by configure; see
+# ../sources.md.
+pkgname=mirroros-kanata
+pkgver=1.12.0
+pkgrel=1
+pkgdesc="Kanata keyboard remapper with the MirrorOS session-bound Ferris mode service"
+arch=('x86_64')
+url="https://github.com/jtroo/kanata"
+license=('LGPL-3.0-only')
+depends=('glibc' 'libgcc' 'polkit' 'systemd')
+makedepends=('rust')
+provides=("kanata=${pkgver}")
+conflicts=('kanata' 'kanata-bin' 'kanata-git')
+install=mirroros-kanata.install
+options=('!debug')
+source=("kanata-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('7081073d1d22fe4e404cf8e7d1dfa3f72562fb2d96538367c07f64877dcbf87a')
+
+prepare() {
+  cd "kanata-${pkgver}"
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+  cd "kanata-${pkgver}"
+  export CARGO_TARGET_DIR=target
+  cargo build --locked --release --bin kanata
+}
+
+package() {
+  cd "kanata-${pkgver}"
+  install -Dm755 target/release/kanata "${pkgdir}/usr/bin/kanata"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+
+  install -Dm644 /dev/stdin "${pkgdir}/usr/lib/sysusers.d/mirroros-kanata.conf" <<'SYSUSERS'
+# MirrorOS (ADR 0033): the only user and group that may read the built-in i8042 keyboard and write /dev/uinput.
+u mirroros-kanata - "MirrorOS Kanata keyboard remapping"
+SYSUSERS
+
+  install -Dm644 /dev/stdin "${pkgdir}/usr/lib/udev/rules.d/60-mirroros-kanata.rules" <<'UDEV'
+# MirrorOS (ADR 0033): grants the mirroros-kanata group, and nobody else, the built-in i8042 keyboard event node and
+# /dev/uinput. 60-persistent-input.rules imports ID_PATH but sorts after this file, so import it here when missing.
+ACTION=="remove", GOTO="mirroros_kanata_end"
+
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_PATH}=="", IMPORT{builtin}="path_id"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_PATH}=="platform-i8042-serio-0", GROUP="mirroros-kanata", MODE="0660"
+
+SUBSYSTEM=="misc", KERNEL=="uinput", OPTIONS+="static_node=uinput", GROUP="mirroros-kanata", MODE="0660"
+
+LABEL="mirroros_kanata_end"
+UDEV
+
+  install -Dm644 /dev/stdin "${pkgdir}/usr/lib/modules-load.d/mirroros-kanata.conf" <<'MODULES'
+# MirrorOS (ADR 0033, DEC-017): loads uinput at boot so udev grants /dev/uinput to mirroros-kanata.
+uinput
+MODULES
+
+  install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/system/mirroros-kanata@.service" <<'UNIT'
+# MirrorOS Ferris mode (ADR 0033). The instance is a logind session ID. There is no [Install] section: the unit is
+# never enabled and starts only when that session's keyboard-mode command requests it.
+[Unit]
+Description=MirrorOS Kanata Ferris mode for session %i
+BindsTo=session-%i.scope
+After=session-%i.scope
+
+[Service]
+Type=simple
+User=mirroros-kanata
+Group=mirroros-kanata
+# No --port: Kanata's TCP server stays disabled.
+ExecStart=/usr/bin/kanata --cfg /usr/share/mirroros/keyboard/ferris.kbd
+Restart=no
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=/dev/input/by-path/platform-i8042-serio-0-event-kbd rw
+DeviceAllow=/dev/uinput rw
+SystemCallFilter=@system-service
+UNIT
+
+  install -Dm644 /dev/stdin "${pkgdir}/usr/share/polkit-1/rules.d/50-mirroros-kanata.rules" <<'POLKIT'
+// MirrorOS (ADR 0033): allows only start and stop of a mirroros-kanata@<id> instance whose logind session <id> is the
+// subject user's active, local wayland user session on seat0, for a local, active subject; everything else falls
+// through to the default policy. Polkit attributes no session to user-manager callers (DEC-018), so <id> is checked
+// through loginctl; a session attributed by polkit must be <id> itself.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var verb = action.lookup("verb");
+    if ((verb !== "start" && verb !== "stop") || !subject.local || !subject.active) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var match = /^mirroros-kanata@([0-9]+)\.service$/.exec(String(action.lookup("unit")));
+    if (!match) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var id = match[1];
+    if (subject.session && subject.session !== id) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var out;
+    try {
+        out = polkit.spawn(["/usr/bin/loginctl", "--no-pager", "show-session", id,
+            "-p", "Name", "-p", "Class", "-p", "Type", "-p", "Seat", "-p", "Remote", "-p", "Active"]);
+    } catch (error) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var props = {};
+    var lines = String(out).split("\n");
+    for (var i = 0; i < lines.length; i++) {
+        var eq = lines[i].indexOf("=");
+        if (eq > 0) {
+            props[lines[i].substring(0, eq)] = lines[i].substring(eq + 1);
+        }
+    }
+    if (props.Name === subject.user && props.Class === "user" && props.Type === "wayland" &&
+        props.Seat === "seat0" && props.Remote === "no" && props.Active === "yes") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+POLKIT
+}
