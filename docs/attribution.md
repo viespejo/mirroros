@@ -185,3 +185,15 @@ Keep this index stable and concise. Record changing tags, commits, package versi
 - **Incorporated material:** From Omarchy `7075b61`, under [ADR 0030](adr/0030-shell-hosted-polkit-agent-and-fingerprint.md): `shell/plugins/polkit/PolkitModel.js` copied unchanged and `PolkitAgent.qml` adapted into `capabilities/desktop/shell/polkit/`; the `polkit` section of `shell/Commons/Color.qml` and the English `polkit.*` strings adapted into the shell's `Commons/Color.qml` and `Commons/i18n-en.json`; the `setup`, `setup.security` and `setup.security.fingerprint` rows of `default/omarchy/omarchy-menu.jsonc` adapted into `capabilities/desktop/shell/menu/MirrorMenu.js`; `bin/omarchy-hw-laptop-closed`, `bin/omarchy-hw-fingerprint`, the enroll and verify part of `bin/omarchy-setup-security-fingerprint` and `install/user/first-run/setup-fingerprint.hook` adapted into `capabilities/system/fingerprint/{lid-closed,fingerprint-reader,fingerprint-setup,fingerprint-invite}`; the PAM layout of that setup command adapted into the complete managed `capabilities/system/fingerprint/{polkit-1,sudo}` stacks
 - **License text:** Omarchy's MIT text retained unchanged at `capabilities/desktop/shell/LICENSE.omarchy`; copyright and permission notice retained at `capabilities/system/fingerprint/OMARCHY-LICENSE` (delivered as `/usr/share/mirroros/hardware/licenses/omarchy-fingerprint` with the fingerprint commands)
 - **Detailed provenance:** [Desktop shell upstream record](../capabilities/desktop/shell/UPSTREAM.md) and [Fingerprint sources](../capabilities/system/fingerprint/sources.md)
+
+### Kanata
+
+- **License (SPDX):** `LGPL-3.0-only`
+- **Incorporated material:** Kanata built from the pinned upstream source by the reviewed local recipe `capabilities/system/keyboard/kanata/PKGBUILD` into the `mirroros-kanata` package, under [ADR 0033](adr/0033-session-bound-keyboard-remapping-with-kanata.md); the source is downloaded and checksum-verified at build time, not stored, and no Kanata code is copied into the repository. The Ferris map `capabilities/system/keyboard/ferris.kbd` and the packaged integration files are MirrorOS material written in Kanata's configuration format
+- **Detailed provenance:** [Keyboard remapping sources](../capabilities/system/keyboard/sources.md)
+
+### Nerd Fonts `nf-linux-ferris` glyph
+
+- **License (SPDX):** `OFL-1.1-no-RFN` (Arch `ttf-jetbrains-mono-nerd` package)
+- **Incorporated material:** The Ferris mode indicator in `capabilities/desktop/shell/bar/widgets/KeyboardLayoutModel.js` references the `nf-linux-ferris` codepoint U+F323, rendered from the JetBrainsMono Nerd Font already installed by `desktop/terminal`; no font file or glyph outline is copied
+- **Detailed provenance:** [Shell sources](../capabilities/desktop/shell/sources.md#ferris-mode-indicator-plan-02-44)

@@ -162,7 +162,7 @@ sources/logs, metadata, output, failures and attended capture behavior. See [scr
 
 ## Consequential effects
 
-The twenty-seven steps run in this order:
+The twenty-eight steps run in this order:
 
 | Step | Applied state |
 |---|---|
@@ -184,6 +184,7 @@ The twenty-seven steps run in this order:
 | `system/fingerprint` | fprintd and libfprint on every target; the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate before `pam_fprintd`; the owned reader, enrollment and invitation commands, and the invitation user unit enabled only; fails on a locally edited `/etc/pam.d/sudo` ([sources](../../capabilities/system/fingerprint/sources.md)) |
 | `system/network` | NetworkManager/systemd-resolved backend and stub, resolver enablement, private migration/recovery and isolated target DNS; no provider/profile edits |
 | `system/vpn` | NetworkManager OpenConnect plugin, with an offline registration check; no corporate profile or connection |
+| `system/keyboard` | `mirroros-kanata` built by the user from a reviewed recipe, shipping Kanata, the `mirroros-kanata` system user, the udev grant of the built-in i8042 keyboard and `/dev/uinput`, the `uinput` modules-load entry, the never-enabled session-bound template unit and its polkit rule; the Ferris map and `keyboard-mode` under `/usr/share/mirroros/keyboard`, and the mode restore user unit enabled only. Nothing is started and the user joins no group ([ADR 0033](../adr/0033-session-bound-keyboard-remapping-with-kanata.md), [sources](../../capabilities/system/keyboard/sources.md)) |
 | `desktop/compositor/providers/hyprland` | Session and greeter with the shared resolved-first layout list (`us,es` declared), the approved Story 4.3 and hardware bindings, runtime-only display helper, the greeter layout indicator, Wayland greeter, one uwsm session entry, the file manager chords, and the Hyprland portal backend with `grim`, `hyprland-portals.conf`, the user `xdph.conf` and the portal-dialog window rules |
 | `desktop/screenshot` | Provider-neutral screenshot command with validated modes and optional pre-output annotation, backend status supervision, actionable failures and journal diagnostics ([screenshots](screenshots.md)) |
 | `desktop/clipboard` | cliphist, wl-clipboard and fzf; the owned runtime-only `clipboard-history` command and two approved text/PNG watcher user units, enabled without starting for `graphical-session.target` ([clipboard procedure](../procedures/clipboard.md)) |
@@ -378,7 +379,9 @@ The hardware steps check effective system state in running context and declared 
 context. A missing Bluetooth subsystem is reported unavailable with the service still enabled; when present,
 Bluetooth must be active. Battery and backlight absence are reported without failing configure. Audio delivery
 and VPN plugin registration do not prove audible output or authentication. No profile or secret is created by
-`system/vpn`. See the [hardware validation matrix](hardware.md#validation-matrix) for pending real-machine checks.
+`system/vpn`. `system/keyboard` never starts or enables a Kanata instance; a target without the built-in i8042
+keyboard reports Ferris mode unavailable at runtime ([Ferris mode](hardware.md#ferris-mode)).
+See the [hardware validation matrix](hardware.md#validation-matrix) for pending real-machine checks.
 Configure never starts, restarts or reloads user audio, the power watcher, clipboard watchers, shell, hypridle or desktop.
 
 SDDM is enabled, **never started or restarted**; `graphical.target` becomes the default. Postconditions check the

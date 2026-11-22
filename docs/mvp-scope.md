@@ -57,6 +57,7 @@ never project-owned QML.
 | Brightness, media keys, battery, lid, and suspend | configure | brightnessctl, playerctl, UPower and systemd-logind with existing hypridle/hyprlock | Story 4.4 reviewed provider selection; owned hardware commands, battery warning, power-key policy and Hyprland runtime display handling; [hardware procedure](procedures/hardware.md) |
 | Automatic AC/battery power profiles | configure | power-profiles-daemon | Story 4.4 scope addition for daily-use power behavior; owned command and user watcher remember per-source choices; [hardware procedure](procedures/hardware.md) |
 | Fingerprint authentication | configure | fprintd and libfprint with gated `polkit-1` and `sudo` PAM stacks, and patched hyprlock's native fprintd client | Story 4.5 scope addition bounded by [ADR 0030](adr/0030-shell-hosted-polkit-agent-and-fingerprint.md); unconditional packages, the `lid-closed` clamshell gate before `pam_fprintd`, password fallback; attended user-run enrollment from the session menu or a one-time invitation when a USB reader is detected; screen lock fingerprint outside PAM under [ADR 0031](adr/0031-patched-hyprlock-native-fingerprint.md); not for SDDM |
+| Built-in keyboard Ferris mode | configure | Kanata 1.12.0 from a reviewed local recipe (`mirroros-kanata`) | Post-MVP keyboard remapping candidate brought forward by [ADR 0033](adr/0033-session-bound-keyboard-remapping-with-kanata.md) (plan 02-44); opt-in for the built-in i8042 keyboard on every target, selected with SUPER+I or the bar indicator; confined, session-bound system service; boot, greeter, TTY login, SSH and the lock screen stay native; external keyboards unaffected; [hardware procedure](procedures/hardware.md#ferris-mode) |
 
 ### Desktop
 
@@ -231,7 +232,6 @@ These items are outside the frozen scope. None of them is decided here.
 
 **Post-MVP candidates**, entering through Story 6.5 or an ADR as applicable:
 
-- Keyboard remapping (kanata or kmonad).
 - tmuxinator.
 - gh.
 - Applications such as calibre, GIMP, and Insomnia.

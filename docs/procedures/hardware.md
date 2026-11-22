@@ -8,7 +8,7 @@ Laptop 13 Pro remains the sole MVP laptop target, with physical validation pendi
 ## Ownership and activation
 
 The explicit [step order](../../capabilities/configure-steps) places `system/audio`, `system/bluetooth`,
-`system/power`, `system/fingerprint`, `system/network` and `system/vpn` before the Hyprland provider. See the [configure procedure](configure.md) for
+`system/power`, `system/fingerprint`, `system/network`, `system/vpn` and `system/keyboard` before the Hyprland provider. See the [configure procedure](configure.md) for
 prerequisites, both contexts, tracked-file conflicts, normalized outcomes and evidence. Running postconditions
 check effective system state; target postconditions check installed files and enabled units without activation.
 A successful configure is not proof of hardware usability.
@@ -39,6 +39,11 @@ A successful configure is not proof of hardware usability.
 - [VPN sources](../../capabilities/system/vpn/sources.md): networkmanager-openconnect, OpenConnect and jq;
   configure checks plugin registration offline and delivers the owned `vpn-connect` and `vpn-profile` commands,
   without creating a profile, running them or authenticating.
+- [Keyboard remapping sources](../../capabilities/system/keyboard/sources.md): Kanata from the reviewed
+  `mirroros-kanata` recipe with its dedicated system user, udev grant, `uinput` modules-load entry, never-enabled
+  session-bound unit and polkit rule, the Ferris map, `keyboard-mode` and the enable-only mode restore user unit
+  under [ADR 0033](../adr/0033-session-bound-keyboard-remapping-with-kanata.md). Configure starts nothing and the
+  user joins no group. See [Ferris mode](#ferris-mode).
 - [Hyprland provenance](../../capabilities/desktop/compositor/providers/hyprland/UPSTREAM.md): hardware bindings
   call only owned commands under `/usr/share/mirroros/hardware/`. The display helper is compositor-local and
   changes runtime rules only, never persistent monitor files.
@@ -119,6 +124,7 @@ not repeated on `2.2`. The initial `2.1` cross-client-match failure is retained,
 | Fingerprint and polkit agent | V7 (`a7068c6`, 2026-11-14/15): configure exit 4 naming the residual `hyprpolkitagent` unit, then unchanged reruns; `polkit-check` 0; `pkexec true` correct 0, wrong then correct 0, Escape 126; `pkexec` and `sudo true` prompt for the password without perceptible delay or fingerprint mode (`lid-closed` 2–3 ms, exit 1); no fingerprint row and no invitation without a reader; a shell restart ends a pending request without granting it | A7 (`a7068c6`, 2026-11-15, non-qualifying): before enrollment password only without delay; the invitation stays until acted on and is not repeated; enrollment from it or the menu row authorizes through the agent; with a print, in `pkexec` and `sudo`, correct finger 0, wrong finger or timeout falls back to the password 0, cancel 126 (pkexec) or cancelled (sudo); lid closed with an external monitor goes straight to the password; deletion restores password only. Limitation: after a cancel the reader stays claimed for up to 30 s (see [Fingerprint](#fingerprint)) | pending target-laptop validation |
 | Screen-lock fingerprint | V8 (`fdbcdb4`, 2026-11-16): no fingerprint line or perceptible delay, wrong-password PAM message and correct-password unlock confirmed; PAM hashes unchanged | A8 (`fdbcdb4`, 2026-11-16, non-qualifying): fingerprint and 1–2 s relock with unchanged faillock; wrong password +1, correct password clears; exhaustion hides the line and password works; both contention cases suppress foreign presentation/matches, retain password fallback and recover own verification. Hidden polkit authorization demonstrated; RISK-002 explicitly accepted. Polkit fingerprint and maintainer-reported local sudo fingerprint pass. No-prints/re-enrollment and five resume cycles carried forward from `2.1`, not revalidated on `2.2` | pending target-laptop validation |
 | Network panel: VPN section | V6 (`1393383`, 2026-11-10): no section and unchanged height without profiles; one and five fictitious profiles within the list cap; Connect opens Foot and closes the panel; Failed, Cancelled, `SAVE` (0600 file) and `FORGET` pass with an empty runtime directory and nothing active; hidden with NetworkManager stopped; session suites and the reviewed qmllint baseline pass. Not exercised: real connection, connected rows and Disconnect | A6 (`46810b9`, `1bf11d5`, 2026-11-10, non-qualifying): row reads Connected within 2 s after a panel Connect; panel Disconnect; saved username reused and `FORGET` asks again; Ctrl+C at the OTP prompt reports Cancelled with cleanup; Connect from the keyboard through the VPN row; one-VPN gating with a fictitious second profile. The card overflowed with a long Wi-Fi list on `46810b9`; on `1bf11d5` the Wi-Fi list cap yields the VPN section's height and the card fits. This server re-prompts after a wrong password, so Failed was not observed. No gateway or profile identity in the journal | pending target-laptop validation |
+| Ferris mode (Kanata) | Pending (plan 02-44 Task 8): cycle, indicator glyph, lock/unlock, logout to a native greeter, marker restore, `systemd-analyze security` and the polkit denied cases on the QEMU i8042 keyboard | Product pending (plan 02-44 Task 8). Prototype gate only, not the delivered capability (run `20261122T145524Z`, 2026-11-22, [ADR 0033](../adr/0033-session-bound-keyboard-remapping-with-kanata.md)): device grants after install and after reboot; start/stop without a prompt from SUPER+I and `app.slice` callers, also with an SSH session open; denied cases from SSH and the graphical session; built-in Ferris with an external keyboard native; logout and full session crash stop the instance and the greeter is native; the emergency chord leaves the instance stopped; lock delay 58–69 ms in 5/5 runs. Caveats: VT console and compositor-only crash (see [Ferris mode](#ferris-mode)) | pending target-laptop validation |
 
 Selected evidence is local and ignored: `evidence/hardware/exploration-20261103T200419Z/REPORT.md` and
 `evidence/hardware/task-3/verification.md`; shell panels: `evidence/shell-panels/lab-02-27/checkpoint-t8.md` and
@@ -487,6 +493,41 @@ password-only authentication. Only USB readers are detected; platform readers an
 - **Agent check.** After a new login run `/usr/share/mirroros/polkit/polkit-check` as the session user: it exits 0
   when `mirroros-shell.service` is active and no listed competing agent runs. Registration itself is shown by an
   attended prompt such as `pkexec true`. Without a running shell there is no agent and polkit requests fail closed.
+
+## Ferris mode
+
+Ferris mode runs the Ferris Sweep layout on the built-in i8042 keyboard through Kanata
+([ADR 0033](../adr/0033-session-bound-keyboard-remapping-with-kanata.md)). It is available only when
+`/dev/input/by-path/platform-i8042-serio-0-event-kbd` exists; elsewhere it is absent from the cycle and nothing fails.
+
+- **Selection.** `SUPER+I`, `SUPER+SHIFT+I` and a click on the bar's layout indicator run
+  `/usr/share/mirroros/keyboard/keyboard-mode next` or `prev`, cycling the configured native layouts followed by
+  Ferris (US). Entering Ferris selects `us` on every keyboard and starts `mirroros-kanata@<session>.service`; leaving
+  it stops the instance and selects the adjacent native layout. The indicator shows only the Ferris glyph in Ferris.
+  External keyboards keep the native layout. `keyboard-mode status` prints `ferris`, `native` or `unavailable`.
+- **Remembered mode.** An explicit selection writes or removes
+  `${XDG_STATE_HOME:-~/.local/state}/mirroros/keyboard/ferris`; `mirroros-keyboard-mode.service` re-applies Ferris at
+  the next graphical login only when that marker exists. Locking and the emergency chord never change it.
+- **Lock.** `lock-screen` stops the instance without waiting before hyprlock (prototype: 58–69 ms added before the
+  lock) and restarts it after unlock only if it was active. Kanata needs about 2.6 s to grab the keyboard again, so
+  the first keys after unlocking are native. A failure never prevents locking.
+- **Native outside the session.** The instance is never enabled at boot and is bound to the selecting session's
+  scope: boot, the greeter, SSH and logout are native, and ending the whole session stops it.
+- **VT caveat (RISK-001).** Switching to a VT while the graphical session stays open keeps Kanata active, so a TTY
+  login on that console types with the Ferris map.
+- **Compositor-only crash.** If only Hyprland dies, the `start-hyprland` watchdog relaunches it in safe mode inside
+  the same session; Kanata stays active without the MirrorOS bindings or bar.
+
+Recovery:
+
+1. Press Left Ctrl+Space+Escape on the built-in keyboard. Kanata exits, native input returns and the instance stays
+   stopped; the marker is unchanged, so Ferris returns at the next login.
+2. From an external keyboard in the session, run `keyboard-mode next` (or `SUPER+I`) until a native layout is
+   selected; this also removes the marker.
+3. From a TTY or SSH, where the polkit rule does not apply, stop it with
+   `sudo systemctl stop 'mirroros-kanata@*.service'`.
+4. To keep the next logins native without the session, remove the marker:
+   `rm -f ~/.local/state/mirroros/keyboard/ferris`.
 
 ## Evidence-driven tuning decisions
 
