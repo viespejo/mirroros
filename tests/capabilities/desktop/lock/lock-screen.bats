@@ -27,8 +27,11 @@ esac
 EOF
   # shellcheck disable=SC2016 # The double expands its variables when it runs.
   printf '#!/usr/bin/bash\nprintf "hyprlock\\n" >> "$CALLS"\nexit "${HYPRLOCK_STATUS:-0}"\n' > "$TEST_DIR/bin/hyprlock"
+  # shellcheck disable=SC2016 # The double expands its variables when it runs.
+  printf '#!/usr/bin/bash\nprintf "keyboard-mode %%s\\n" "$*" >> "$CALLS"\nexit "${KEYBOARD_MODE_FAIL:-0}"\n' \
+    > "$TEST_DIR/bin/keyboard-mode"
   chmod 0755 "$TEST_DIR/bin/"*
-  export PATH="$TEST_DIR/bin:$PATH"
+  export PATH="$TEST_DIR/bin:$PATH" MIRROROS_KEYBOARD_MODE="$TEST_DIR/bin/keyboard-mode"
 }
 
 teardown() { rm -rf -- "$TEST_DIR"; }
@@ -42,19 +45,29 @@ geometry_is() {
 @test "locks in the first layout and restores the previous layout after unlocking" {
   run "$SCRIPT"
   [ "$status" -eq 0 ]
-  [ "$(cat "$CALLS")" = "$(printf 'hyprctl monitors -j\nhyprctl devices -j\nhyprctl switchxkblayout all 0\nhyprlock\nhyprctl switchxkblayout all 1')" ]
+  [ "$(cat "$CALLS")" = "$(printf 'hyprctl monitors -j\nkeyboard-mode lock-stop\nhyprctl devices -j\nhyprctl switchxkblayout all 0\nhyprlock\nhyprctl switchxkblayout all 1\nkeyboard-mode lock-restore')" ]
 }
 
 @test "the previous layout is restored even when it was the first one" {
   ACTIVE_INDEX=0 run "$SCRIPT"
   [ "$status" -eq 0 ]
-  [ "$(tail -n 1 "$CALLS")" = 'hyprctl switchxkblayout all 0' ]
+  [ "$(grep switchxkblayout "$CALLS" | tail -n 1)" = 'hyprctl switchxkblayout all 0' ]
 }
 
 @test "an unreadable layout still locks and restores nothing" {
   HYPRCTL_DEVICES_FAIL=1 run "$SCRIPT"
   [ "$status" -eq 0 ]
-  [ "$(cat "$CALLS")" = "$(printf 'hyprctl monitors -j\nhyprctl devices -j\nhyprctl switchxkblayout all 0\nhyprlock')" ]
+  [ "$(cat "$CALLS")" = "$(printf 'hyprctl monitors -j\nkeyboard-mode lock-stop\nhyprctl devices -j\nhyprctl switchxkblayout all 0\nhyprlock\nkeyboard-mode lock-restore')" ]
+}
+
+@test "a failed or missing keyboard-mode never prevents locking" {
+  KEYBOARD_MODE_FAIL=4 HYPRLOCK_STATUS=3 run "$SCRIPT"
+  [ "$status" -eq 3 ]
+  [ "$(cat "$CALLS")" = "$(printf 'hyprctl monitors -j\nkeyboard-mode lock-stop\nhyprctl devices -j\nhyprctl switchxkblayout all 0\nhyprlock\nhyprctl switchxkblayout all 1\nkeyboard-mode lock-restore')" ]
+  : > "$CALLS"
+  MIRROROS_KEYBOARD_MODE="$TEST_DIR/missing" run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$CALLS")" = "$(printf 'hyprctl monitors -j\nhyprctl devices -j\nhyprctl switchxkblayout all 0\nhyprlock\nhyprctl switchxkblayout all 1')" ]
 }
 
 @test "a failed layout switch never prevents locking and hyprlock's status is returned" {

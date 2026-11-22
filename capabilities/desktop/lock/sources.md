@@ -110,6 +110,14 @@ lock in place. Configure never starts, restarts or reloads hypridle.
   surface's physical pixels and derives the text size from the field height, so no hyprlock value follows the
   Hyprland scale by itself. When the scale cannot be read or is invalid, the file is removed and the fallbacks
   apply; a failure here never prevents locking.
+- With Ferris mode active ([ADR 0033](../../../docs/adr/0033-session-bound-keyboard-remapping-with-kanata.md)),
+  `lock-screen` runs `/usr/share/mirroros/keyboard/keyboard-mode lock-stop` before reading and switching the layout,
+  which stops the session's Kanata instance without waiting, so hyprlock receives native input in the configured
+  layout. After hyprlock exits and the previous layout is restored, `keyboard-mode lock-restore` starts the instance
+  again only if `lock-stop` stopped it. Neither call changes the remembered Ferris preference, and a missing or
+  failed `keyboard-mode` never prevents locking. Plan 02-44 prototype on the T14s: the stop added 58-69 ms before
+  hyprlock and Kanata was inactive before hyprlock locked in 5/5 runs; Kanata takes about 2.6 s to grab the
+  keyboard again after unlocking, during which input is native.
 - `on_lock_cmd` / `on_unlock_cmd` maintain `$XDG_RUNTIME_DIR/mirroros-shell-locked` and call the shell's
   `notifications lockChanged` IPC function for the while-away count (DEC-021/022; gate passed in plan 02-19
   Task 1). The marker carries no notification content.

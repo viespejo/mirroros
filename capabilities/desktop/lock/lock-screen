@@ -4,8 +4,12 @@
 # the layout that was active before locking once hyprlock exits after unlocking. A failure to read or switch the
 # layout never prevents locking; without a recorded layout nothing is restored. Exits with hyprlock's status.
 # Before locking it also writes the field and fingerprint geometry for the focused monitor's scale (DEC-012, ADR 0031).
+# Ferris mode (ADR 0033) is stopped without waiting before locking, so hyprlock receives native input, and started
+# again after the layout is restored only if it was running; a keyboard-mode failure never prevents locking.
 set -uo pipefail
 export LC_ALL=C
+
+keyboard_mode="${MIRROROS_KEYBOARD_MODE:-/usr/share/mirroros/keyboard/keyboard-mode}"
 
 # hyprlock lays out in physical pixels, so the 378x57 logical field and its 3 logical-pixel border are converted with
 # the focused monitor's scale (the first monitor when none is focused) into the file the lock configuration sources.
@@ -39,6 +43,8 @@ if [[ -n "${HOME:-}" ]]; then
   write_geometry "$HOME/.cache/mirroros/lock/geometry.conf" 2> /dev/null
 fi
 
+"$keyboard_mode" lock-stop > /dev/null 2>&1
+
 # Active layout index of the main keyboard from hyprctl's JSON, or of the first keyboard when none is marked main.
 index="$(hyprctl devices -j 2> /dev/null | awk '
   /"active_layout_index":/ { value = $0; gsub(/[^0-9]/, "", value); if (first == "") first = value; last = value }
@@ -51,4 +57,5 @@ status=$?
 if [[ "$index" =~ ^[0-9]+$ ]]; then
   hyprctl switchxkblayout all "$index" > /dev/null 2>&1
 fi
+"$keyboard_mode" lock-restore > /dev/null 2>&1
 exit "$status"
