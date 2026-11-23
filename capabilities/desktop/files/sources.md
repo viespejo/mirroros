@@ -121,6 +121,39 @@ conflict, preserved, and fails the step. Because both entries follow the current
 changes Strata's palette and name together. `tests/capabilities/desktop/files/strata-theme-contract.test.mjs` pins
 the paths and the Quattro keys Strata maps against this revision.
 
+## Media previews
+
+Plan 02-44 declares three of the recipe's unchanged `optdepends` from Arch **extra**, selected by how the
+`v1.2.1` source uses them (`src/sandbox_helper/media.rs`, `src/sandbox_helper.rs`, `src/services/diagnostics.rs`):
+media previews decode with the `ffmpeg` and `ffprobe` commands inside the bubblewrap sandbox and stream raw frames
+and PCM to the UI; GStreamer only outputs preview audio (`appsrc`, `audioconvert`, `audioresample`, `volume` from
+`gst-plugins-base`, `autoaudiosink` from `gst-plugins-good`). `ffmpeg` was previously present only as a dependency
+of mpv. `gst-libav` is not declared: no preview path uses a GStreamer decoder.
+
+The package facts were read on `mirroros-ref` (`pacman -Si`, then the packages downloaded from the configured Arch
+mirror under `/tmp` without installing them):
+
+| Package | Version | License (SPDX) | Package SHA-256 | Use in Strata `v1.2.1` |
+|---|---|---|---|---|
+| `ffmpeg` | `2:9.1-1` | `GPL-3.0-only` | `0add54899d0b08c952c045a024a28b906a1af297757ebddc1f8c30cb3eaeee2d` | video and audio preview decoding, probing and thumbnail fallback |
+| `ffmpegthumbnailer` | `2.3.1-1` | `GPL-2.0-or-later` | `a13d2db81e48e288ac8fc46677cb5fb49e9f08e0dbef064493e33869b79a1e09` | video thumbnails; Diagnostics reports slower FFmpeg thumbnails without it |
+| `gst-plugins-good` | `1.28.9-3` | `LGPL-2.1-or-later` | `2366bdb6c6af67b4770263b97055e0e0ed5588158d2f7857b95bf9b10c2330fb` | `autoaudiosink` for preview audio, required by Diagnostics |
+
+The lab configure that first installed these packages, together with `gst-libav 1.28.9-3` (SHA-256
+`77c151517348044da4c3c784e1454ec1ecc33400c22d78dc32841f575dc6237a`) before it was withdrawn, added nine
+dependencies (`aalib`, `freeglut`, `imlib2`, `libcaca`, `libdv`, `libshout`, `taglib`, `twolame`, `wavpack`).
+Configure never uninstalls packages, so `gst-libav` remains on `mirroros-ref`. RAW previews (`imagemagick`,
+`libraw`), `gvfs-smb`, `squashfs-tools` and `xdg-terminal-exec` stay undeclared.
+
+**Known upstream defect.** Strata `v1.2.1` passes `-thread_queue_size 2` before `-i` in every `ffmpeg` invocation.
+FFmpeg `9.1` rejects it as an input option, so video and audio preview playback exits without output and Strata
+reports "Unable to play this media preview: The file is truncated or damaged" (upstream issue
+[#2663](https://github.com/lgse/strata/issues/2663), fix proposed in
+[#2696](https://github.com/lgse/strata/pull/2696), both open on 2026-11-23). It was reproduced on `mirroros-ref`
+with the same arguments. Strata's Diagnostics still reports video thumbnails, video and audio previews and
+PulseAudio audio output as working, so a passing Diagnostics page does not prove playback. When a stable release
+contains the fix, update the recipe as described in [Recipe](#recipe) and recheck an MP4 and a WebM preview.
+
 ## Nautilus migration
 
 Nautilus is no longer declared, and configure never uninstalls packages. Both packages activate

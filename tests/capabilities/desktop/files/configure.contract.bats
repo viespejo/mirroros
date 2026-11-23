@@ -48,6 +48,7 @@ files_bridge_is() {
   [ "$status" -eq 0 ] || { cat "$CFG_TEST_DIR/first/configure.log" >&3; return 1; }
   [[ "$output" == *'desktop/files: changed'* ]]
   [ -e "$CFG_TEST_INSTALLED/xdg-user-dirs" ]
+  for package in ffmpeg ffmpegthumbnailer gst-plugins-good; do [ -e "$CFG_TEST_INSTALLED/$package" ]; done
   [ ! -e "$CFG_TEST_INSTALLED/nautilus" ]
   refute grep -q nautilus "$CFG_TEST_CALLS"
   [ "$(grep -c '^makepkg --force --noconfirm --nocolor$' "$CFG_TEST_CALLS")" -eq 1 ]
@@ -72,6 +73,15 @@ files_bridge_is() {
   grep -q $'^strata-bin\t1.2.1-1.1\tlocal$' "$CFG_TEST_DIR/rerun/packages.tsv"
   files_bridge_is "$CFG_TEST_HOME/.local/state"
   cfg_test_no_install
+}
+
+@test "the media preview packages are recipe optdepends from extra" {
+  local code="$CFG_SOURCE_ROOT/capabilities/desktop/files" package
+  for package in ffmpeg ffmpegthumbnailer gst-plugins-good; do
+    grep -qx "$package extra" "$code/packages"
+    grep -qE "^  '$package: " "$code/strata/PKGBUILD"
+  done
+  refute grep -qE '^(gst-libav|imagemagick|libraw|gvfs-smb|squashfs-tools|xdg-terminal-exec) ' "$code/packages"
 }
 
 @test "target configure installs Strata inside the target with the default XDG homes" {

@@ -12,3 +12,7 @@ gtk4 extra
 gtksourceview5 extra
 gvfs extra
 poppler-glib extra
+# Selected optdepends of strata-bin 1.2.1 for media previews, preview audio output and video thumbnails (plan 02-44).
+ffmpeg extra
+ffmpegthumbnailer extra
+gst-plugins-good extra
