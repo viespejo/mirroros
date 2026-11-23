@@ -2,7 +2,8 @@
 # Prerequisites: visual/theme published the reviewed palette and trust helpers.
 # Publish shared GTK4 resources independently of selectable palettes, in running and target contexts.
 # No user preferences or running applications are changed; the system GTK and icon theme defaults belong to
-# desktop/portal.
+# desktop/portal. The only user path is the initialize-only libadwaita stylesheet link (ADR 0034); an existing
+# user stylesheet is left untouched.
 set -Eeuo pipefail
 
 root="$(cfg_path /)"
@@ -75,6 +76,11 @@ for icons in "$STEP_DIR"/icons/*/; do
   cfg_source_record "mirroros-gtk4-icons-$name" "capabilities/visual/gtk4/icons/$name" '' '' \
     "manifest-sha256:$(sha256sum < "$icons_dest/.mirroros-manifest" | cut -d' ' -f1)"
 done
+# libadwaita applications ignore gtk-theme; link the GTK4 user stylesheet to the current theme's libadwaita.css.
+if [[ "$CONFIGURE_CONTEXT" == target ]]; then session=--default; else session=--session; fi
+cfg_user_script "$CAPABILITIES_DIR/visual/theme/libadwaita-link" apply "$session" || exit 4
+[[ "$CFG_USER_SCRIPT_RESULT" != user-owned:* ]] || cfg_log "$CFG_USER_SCRIPT_RESULT"
+cfg_require cfg_user_script "$CAPABILITIES_DIR/visual/theme/libadwaita-link" check "$session"
 cfg_source_record mirroros-gtk4-runtime capabilities/visual/gtk4 '' '' \
   "manifest-sha256:$(sha256sum < "$dest/.mirroros-manifest" | cut -d' ' -f1)"
 cfg_source_record osaka-jade-gtk4 https://github.com/abhinav20sep/osaka-jade-theme '' \

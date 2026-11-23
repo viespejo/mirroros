@@ -44,6 +44,35 @@ test('the lock colors match the palette roles (ADR 0021)', () => {
   assert.deepEqual(lock.get('failure'), palette.get('red'));
 });
 
+test('the libadwaita stylesheet redeclares only the approved color variables from palette roles (ADR 0034)', () => {
+  const roles = new Map();
+  for (const match of readFileSync(resolve(theme, 'default/gtk-4.0.css'), 'utf8').matchAll(/^@define-color mirroros_([a-z]+) (#[0-9a-f]{6});$/gm))
+    roles.set(match[1], match[2]);
+  const lines = readFileSync(resolve(theme, 'default/libadwaita.css'), 'utf8').split('\n');
+  const start = lines.indexOf(':root {');
+  assert.ok(start > 0, 'one :root block after the header comment');
+  assert.ok(lines.slice(0, start).every(line => /^( ?\/?\*.*)?$/.test(line)), 'only a comment precedes :root');
+  assert.deepEqual(lines.slice(lines.indexOf('}')), ['}', '']);
+  const variables = new Map();
+  for (const line of lines.slice(start + 1, lines.indexOf('}'))) {
+    const match = /^  --([a-z-]+): (#[0-9a-f]{6}); \/\* ([a-z]+) \*\/$/.exec(line);
+    assert.ok(match, `unexpected libadwaita line: ${line}`);
+    assert.equal(variables.has(match[1]), false, `duplicate variable: ${match[1]}`);
+    assert.equal(match[2], roles.get(match[3]), `${match[1]} must use mirroros_${match[3]}`);
+    variables.set(match[1], match[3]);
+  }
+  const pairs = ['window', 'view', 'headerbar', 'sidebar', 'secondary-sidebar', 'card', 'dialog', 'popover', 'thumbnail',
+    'overview', 'active-toggle'].flatMap(name => [`${name}-bg-color`, `${name}-fg-color`]);
+  const semantic = ['accent', 'destructive', 'error', 'success', 'warning']
+    .flatMap(name => [`${name}-bg-color`, `${name}-fg-color`, `${name}-color`]);
+  const backdrops = ['headerbar-border-color', 'headerbar-backdrop-color', 'sidebar-backdrop-color',
+    'secondary-sidebar-backdrop-color'];
+  assert.deepEqual([...variables.keys()].sort(), [...pairs, ...semantic, ...backdrops].sort());
+  assert.equal(variables.get('window-bg-color'), 'background');
+  assert.equal(variables.get('accent-bg-color'), 'accent');
+  assert.equal(variables.get('destructive-bg-color'), 'error');
+});
+
 test('the Chromium theme color matches the palette background', () => {
   const palette = readFileSync(resolve(theme, 'default/colors.toml'), 'utf8');
   const background = /^background = "#([0-9a-fA-F]{6})"$/m.exec(palette)[1];

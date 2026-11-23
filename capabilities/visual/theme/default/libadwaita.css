@@ -1,0 +1,46 @@
+/* libadwaita color variables for this theme (ADR 0034); see ../sources.md.
+ * Only documented color variables, each taken from the mirroros_* role named in its comment in gtk-4.0.css.
+ */
+:root {
+  --window-bg-color: #111c18; /* background */
+  --window-fg-color: #c1c497; /* foreground */
+  --view-bg-color: #0c1512; /* surface */
+  --view-fg-color: #d6d5bc; /* text */
+  --headerbar-bg-color: #0c1512; /* surface */
+  --headerbar-fg-color: #c1c497; /* foreground */
+  --headerbar-border-color: #c1c497; /* foreground */
+  --headerbar-backdrop-color: #0c1512; /* surface */
+  --sidebar-bg-color: #0c1512; /* surface */
+  --sidebar-fg-color: #c1c497; /* foreground */
+  --sidebar-backdrop-color: #0c1512; /* surface */
+  --secondary-sidebar-bg-color: #111c18; /* background */
+  --secondary-sidebar-fg-color: #c1c497; /* foreground */
+  --secondary-sidebar-backdrop-color: #111c18; /* background */
+  --card-bg-color: #23372b; /* raised */
+  --card-fg-color: #d6d5bc; /* text */
+  --dialog-bg-color: #23372b; /* raised */
+  --dialog-fg-color: #d6d5bc; /* text */
+  --popover-bg-color: #23372b; /* raised */
+  --popover-fg-color: #d6d5bc; /* text */
+  --thumbnail-bg-color: #23372b; /* raised */
+  --thumbnail-fg-color: #d6d5bc; /* text */
+  --overview-bg-color: #0c1512; /* surface */
+  --overview-fg-color: #c1c497; /* foreground */
+  --active-toggle-bg-color: #32473b; /* selection */
+  --active-toggle-fg-color: #f7e8b2; /* bright */
+  --accent-bg-color: #509475; /* accent */
+  --accent-fg-color: #090f0d; /* deep */
+  --accent-color: #81b8a8; /* secondary */
+  --destructive-bg-color: #ff5345; /* error */
+  --destructive-fg-color: #090f0d; /* deep */
+  --destructive-color: #ff5345; /* error */
+  --error-bg-color: #ff5345; /* error */
+  --error-fg-color: #090f0d; /* deep */
+  --error-color: #ff5345; /* error */
+  --success-bg-color: #549e6a; /* success */
+  --success-fg-color: #090f0d; /* deep */
+  --success-color: #549e6a; /* success */
+  --warning-bg-color: #e5c736; /* warning */
+  --warning-fg-color: #090f0d; /* deep */
+  --warning-color: #e5c736; /* warning */
+}

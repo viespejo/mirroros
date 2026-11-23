@@ -114,6 +114,21 @@ test checks it against `colors.toml`. The managed lock configuration sources it 
 like Foot, after its own neutral fallbacks; it is data for hyprlock, not executable Lua, so no trusted-path
 resolution is involved. Every future theme must publish this file.
 
+## Libadwaita colors
+
+The MirrorOS-owned `default/libadwaita.css` is one `:root` block that redeclares only libadwaita's documented color
+variables ([ADR 0034](../../../docs/adr/0034-libadwaita-palette-stylesheet.md)): window, view, header bar, sidebar,
+secondary sidebar, card, dialog, popover, thumbnail, overview and active-toggle pairs, the header bar border and
+backdrops, and the accent, destructive, error, success and warning colors. Each value carries a comment naming its
+`mirroros_*` role in `gtk-4.0.css`, and a test checks the exact variable set and every value against that role. It
+contains no widget selectors, fonts, sizes or opacities and is not copied from libadwaita or Omarchy.
+
+`libadwaita-link` is MirrorOS-owned code following `omarchy-bridge`'s interface and home resolution; `visual/gtk4`
+invokes it through `cfg_user_script` with `apply|check --session|--default`. It links
+`<config>/gtk-4.0/gtk.css` to `<state>/mirroros/current/theme/libadwaita.css` only while that path is absent. Unlike
+the bridge, any existing path there is the user's stylesheet: it is preserved and reported, never a conflict.
+Every future theme must publish this file, with light values for a light theme.
+
 ## Backgrounds
 
 The images in `default/backgrounds/` are the default theme's reviewed backgrounds, displayed and selected by the shell

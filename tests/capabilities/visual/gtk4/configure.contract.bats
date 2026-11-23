@@ -72,7 +72,11 @@ teardown() { cfg_test_teardown; }
   grep -qxF "mirroros-gtk4-icons-default"$'\t'"capabilities/visual/gtk4/icons/default"$'\t\t\t'"manifest-sha256:$(sha256sum < "$icons/.mirroros-manifest" | cut -d' ' -f1)" \
     "$CFG_TEST_DIR/first/sources.tsv"
   [ ! -e "$MIRROROS_CONFIGURE_ROOT/etc/dconf" ]
-  [ ! -e "$CFG_TEST_HOME/.config/gtk-4.0" ]
+  # The only user path is the initialize-only libadwaita stylesheet link (ADR 0034).
+  [ "$(find "$CFG_TEST_HOME/.config/gtk-4.0" -mindepth 1 -printf '%P\n')" = gtk.css ]
+  [ "$(readlink "$CFG_TEST_HOME/.config/gtk-4.0/gtk.css")" = "$CFG_TEST_HOME/.local/state/mirroros/current/theme/libadwaita.css" ]
+  cmp "$CFG_SOURCE_ROOT/capabilities/visual/theme/default/libadwaita.css" \
+    "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/themes/default/libadwaita.css"
   run "$CFG_TEST_ENTRY"
   [ "$status" -eq 0 ]
   [[ "$output" == *'visual/gtk4: unchanged'* ]]
@@ -90,9 +94,23 @@ teardown() { cfg_test_teardown; }
     "$CFG_TEST_TARGET_ROOT/usr/share/themes/MirrorOS-default/gtk-4.0/gtk.css"
   cmp "$CFG_SOURCE_ROOT/capabilities/visual/gtk4/icons/default/index.theme" \
     "$CFG_TEST_TARGET_ROOT/usr/share/icons/MirrorOS-default/index.theme"
+  [ "$(readlink "$CFG_TEST_HOME/.config/gtk-4.0/gtk.css")" = "$CFG_TEST_HOME/.local/state/mirroros/current/theme/libadwaita.css" ]
   run "$CFG_TEST_ENTRY" --target-root "$CFG_TEST_TARGET_ROOT" --user alice
   [ "$status" -eq 0 ]
   [[ "$output" == *'visual/gtk4: unchanged'* ]]
+}
+
+@test "GTK4 configure leaves a user stylesheet untouched and reports it" {
+  mkdir -p "$CFG_TEST_HOME/.config/gtk-4.0"
+  printf '/* mine */\n' > "$CFG_TEST_HOME/.config/gtk-4.0/gtk.css"
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/first"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&3; return 1; }
+  [ "$(< "$CFG_TEST_HOME/.config/gtk-4.0/gtk.css")" = '/* mine */' ]
+  grep -qF "user-owned: $CFG_TEST_HOME/.config/gtk-4.0/gtk.css; left untouched" "$CFG_TEST_DIR/first/configure.log"
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'visual/gtk4: unchanged'* ]]
+  [ "$(< "$CFG_TEST_HOME/.config/gtk-4.0/gtk.css")" = '/* mine */' ]
 }
 
 @test "GTK4 configure preserves locally modified styles and assets" {

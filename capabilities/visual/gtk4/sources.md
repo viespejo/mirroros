@@ -222,7 +222,9 @@ checks; tests cover upstream reconstruction, assets/notices, cascade and publica
 The previous base's page-by-page review and parser checks are historical, not qualification of Osaka. The earlier
 single-check probes remain lookup evidence: each GTK3/GTK4 run passed 24 check lookups and 336 unchanged unrelated
 paths. Those probes preceded the separate GTK3 resource preparation; they do not validate its stylesheet.
-No libadwaita adaptation is introduced. Installed paths, real session defaults and user
+No libadwaita adaptation is introduced. (Plan 02-44 later added the libadwaita stylesheet link of
+[ADR 0034](../../../docs/adr/0034-libadwaita-palette-stylesheet.md), invoked by this step; its values and link
+script belong to [visual/theme](../theme/sources.md#libadwaita-colors).) Installed paths, real session defaults and user
 overrides, GTK3 dark/high-contrast behavior, Strata and libadwaita runtime non-interference, recovery, clean rebuilt-candidate
 and physical-target qualification remain open gates. No daemon, hot reload, forced process restart, copied user
 configuration or Python product runtime is added.

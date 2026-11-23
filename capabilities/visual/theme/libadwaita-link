@@ -1,0 +1,70 @@
+#!/usr/bin/bash
+# Run as the target user through cfg_user_script; initialize-only, never replacing existing state (ADR 0034).
+# Usage: libadwaita-link apply|check --session|--default. Resolve homes as omarchy-bridge does:
+# --session reads the user manager environment; --default uses the XDG defaults.
+# Link the GTK4 user stylesheet <config>/gtk-4.0/gtk.css to <state>/mirroros/current/theme/libadwaita.css only while
+# that path is absent. The expected link is unchanged; any other existing path is the user's stylesheet, left
+# untouched and reported, and is not a failure.
+# apply prints changed, unchanged or the user-owned notice; check prints nothing and exits 0 for the expected link or
+# a user-owned path, and 1 while the path is absent.
+set -Eeuo pipefail
+umask 022
+
+mode="${1:-}"
+source="${2:-}"
+if (( $# != 2 )) || [[ "$mode" != apply && "$mode" != check ]] ||
+  [[ "$source" != --session && "$source" != --default ]]; then
+  printf 'Usage: libadwaita-link apply|check --session|--default\n' >&2
+  exit 6
+fi
+
+state="$HOME/.local/state"
+config="$HOME/.config"
+if [[ "$source" == --session ]]; then
+  # The administrator's environment is not evidence of the target user's session.
+  session_state='' session_config=''
+  runtime="/run/user/$(id -u)"
+  if environment=$(env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" systemctl --user show-environment 2>/dev/null); then
+    while IFS= read -r line; do
+      case "$line" in
+        XDG_STATE_HOME=*)
+          [[ -z "$session_state" ]] || { printf 'Duplicate XDG_STATE_HOME in user manager environment.\n' >&2; exit 4; }
+          session_state="${line#XDG_STATE_HOME=}" ;;
+        XDG_CONFIG_HOME=*)
+          [[ -z "$session_config" ]] || { printf 'Duplicate XDG_CONFIG_HOME in user manager environment.\n' >&2; exit 4; }
+          session_config="${line#XDG_CONFIG_HOME=}" ;;
+      esac
+    done <<< "$environment"
+  fi
+  state="${session_state:-$state}"
+  config="${session_config:-$config}"
+fi
+for path in "$state" "$config"; do
+  if [[ "$path" != /* ]]; then
+    printf 'XDG state and configuration homes must be absolute paths: %s\n' "$path" >&2
+    exit 4
+  fi
+done
+
+directory="$config/gtk-4.0"
+link="$directory/gtk.css"
+want="$state/mirroros/current/theme/libadwaita.css"
+
+user_owned() {
+  [[ "$mode" == check ]] || printf 'user-owned: %s; left untouched\n' "$1"
+  exit 0
+}
+
+if [[ -L "$link" && "$(readlink -- "$link")" == "$want" ]]; then
+  [[ "$mode" == check ]] || printf 'unchanged\n'
+  exit 0
+fi
+[[ ! -e "$link" && ! -L "$link" ]] || user_owned "$link"
+if [[ -L "$directory" || ( -e "$directory" && ! -d "$directory" ) ]]; then
+  user_owned "$directory"
+fi
+[[ "$mode" == apply ]] || exit 1
+mkdir -p -- "$directory"
+# ln refuses an existing destination, so a path appearing meanwhile stays the user's.
+ln -sT -- "$want" "$link" 2>/dev/null || user_owned "$link"
+printf 'changed\n'

@@ -5,7 +5,8 @@
 MirrorOS's native GTK4 theme styles native GTK4 applications through the session's system `gtk-theme` and
 `icon-theme` defaults, first reviewed with pavucontrol from the audio panel's **Advanced…** action. It does not
 change user GTK settings, portal routing, audio values, Strata or the desktop's global environment. GTK3 resources
-are prepared in [the GTK3 procedure](gtk3-theme.md) and share the same default; libadwaita adaptation is not covered.
+are prepared in [the GTK3 procedure](gtk3-theme.md) and share the same default; libadwaita applications follow the
+palette through a separate stylesheet ([Libadwaita applications](#libadwaita-applications)).
 The shared bundle is independent of palette-specific colors; each published theme gets its own native entry.
 
 [GTK4 sources](../../capabilities/visual/gtk4/sources.md) record licensing,
@@ -61,7 +62,8 @@ adds `gtk-theme='MirrorOS-default'` to its system dconf key file, next to the da
 portal answers it unless the user sets a value. The name is `MirrorOS-<theme directory>`, the identifier used by
 `current/theme` and the resolver; each future theme gets its own entry, and Story 4.8 theme selection changes the
 link and the user's `gtk-theme` together. GTK reloads running applications when `gtk-theme` changes; the default
-itself takes effect at the next login. No `GTK_THEME`, user dconf, user CSS or per-application launcher is used.
+itself takes effect at the next login. No `GTK_THEME`, user dconf or per-application launcher is used; the only user
+CSS is the libadwaita stylesheet link of [ADR 0034](../adr/0034-libadwaita-palette-stylesheet.md).
 
 Configure checks the compiled default without a bus. Effective Settings answers at login, GTK3/GTK4 rendering in
 the installed session, user overrides, dark/high-contrast behavior, Strata regression and libadwaita
@@ -214,6 +216,32 @@ reviewed shared CSS. Only its verified predecessor laboratory process was replac
 changed. The maintainer visually accepted this neutral-check pavucontrol preview. Conflict-safe publication in the
 standard system lookup directory and the per-user recovery are now described under [Session default](#session-default);
 broader GTK3/GTK4 rendering checks remain open.
+
+## Libadwaita applications
+
+libadwaita applications, such as the default PDF viewer Papers, ignore `gtk-theme` and render Adwaita.
+[ADR 0034](../adr/0034-libadwaita-palette-stylesheet.md) adds one exception to the no-user-CSS rule: each theme
+publishes `libadwaita.css`, which redeclares only libadwaita's documented color variables from that theme's
+`mirroros_*` roles ([theme sources](../../capabilities/visual/theme/sources.md#libadwaita-colors)). `visual/gtk4` runs
+`visual/theme/libadwaita-link` as the user, which creates the GTK4 user stylesheet
+`$XDG_CONFIG_HOME/gtk-4.0/gtk.css` as a link to `$XDG_STATE_HOME/mirroros/current/theme/libadwaita.css` only while
+that path is absent. Homes come from the user manager in running context and the XDG defaults in target context.
+An existing file, directory or other link at that path, or a non-directory `gtk-4.0`, is the user's: configure leaves
+it untouched and logs `user-owned: …; left untouched`. The link follows `current/theme`, so Story 4.8 theme selection
+changes it together with `gtk-theme`; applications read it at start.
+
+Native GTK4 and GTK3 applications use named colors, not these variables, so `MirrorOS-default` rendering is
+unchanged. User-priority CSS also overrides colors that an application sets for itself.
+
+To keep personal GTK4 CSS, replace the link with a regular file; add
+`@import url("file://<state>/mirroros/current/theme/libadwaita.css");` to keep following the theme. To return
+libadwaita applications to Adwaita, replace the link with an empty `gtk.css` file; merely removing it lets the next
+configure recreate it.
+
+The 2026-11-23 prototype on `mirroros-ref` (`libadwaita 1:1.10.0-1`, `gtk4 1:4.24.1-1`, `papers 51.1-1`) loaded the
+same values from an isolated `XDG_CONFIG_HOME`: Papers and its alert dialog followed the palette, with no reported
+difference in `pavucontrol` or Strata. High contrast, a light theme, theme selection while applications run and
+other libadwaita applications remain unvalidated.
 
 ## Delivery and use
 
