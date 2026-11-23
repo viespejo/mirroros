@@ -56,6 +56,43 @@ see [LICENSE.omarchy](LICENSE.omarchy)). The rows follow the two existing Screen
 `menu/Menu.qml` replaces the upstream commands with closed action IDs mapped to fixed argv for the neutral
 `ocr`, `qr` and `color` commands. Menu close, immediate dispatch and screen-clamped layout are unchanged.
 
+## Emoji picker (plan 02-44)
+
+`emoji/emojis.json` and `emoji/EmojiSearch.js` are copied byte for byte from Omarchy
+`2eb7eb320a4eb03a721cbaf3fb3af1bc726404d6` `shell/plugins/emojis/` (MIT; see [LICENSE.omarchy](LICENSE.omarchy)).
+The catalog has 1870 entries of `{"e": <sequence>, "k": <English keywords>}`; its SHA-256 is
+`48c9e885e2c1b948170d0508e34433fb5d15ad1946d171a12f746005c6f8664f`. Omarchy records no origin for it, but it is
+derived from [GitHub gemoji](https://github.com/github/gemoji) `db/emoji.json`: the same sequences in the same
+order, and each keyword string has exactly the tokens of gemoji's description, aliases and tags. This was checked
+against gemoji `fadaeaf1f1a9be82b321316a6c5502e43138b2f6` (`db/emoji.json` SHA-256
+`b174ae2aeb321b52f64adb9ff412f966a7f338839d780784dd15dcad702c2dd6`). Gemoji is MIT, Copyright (c) 2019 GitHub,
+Inc.; its `LICENSE` at that commit is retained unchanged in [LICENSE.gemoji](LICENSE.gemoji) beside
+LICENSE.omarchy. Gemoji descriptions are Unicode character names. The English catalog is not modified.
+
+Spanish keywords (maintainer-approved plan extension) are in `emoji/emojis-es.json`. The file is generated from
+[Unicode CLDR](https://github.com/unicode-org/cldr) `release-49` (`96e54b273d2da4ec6fbad350ba19ff23fa24a588`):
+`common/annotations/es.xml` (SHA-256 `af090fb0b18517b5692a710e74ff52dcbffe1c18ff5de54e35d8e5f3ba97edd7`) and
+`common/annotationsDerived/es.xml` (SHA-256
+`f436e202a35e123c53afce849662bb6ac8b14bc4225a378394cc00502c5c4aa8`). The generator is
+`tests/capabilities/desktop/shell/emoji-es-catalog.mjs <cldr-checkout> [--check]`. It matches CLDR sequences to the
+catalog ignoring U+FE0F, puts the text-to-speech name before the keywords, lowercases them and removes repeated
+words; no wording is translated or edited by MirrorOS. CLDR 49 covers all 1870 catalog sequences; the output SHA-256
+is `2d3d92aeeb1aa8fb5cc314d2ed38bd7b127887a85e9fb1fdaaeb07d2b200c445`. CLDR data is `Unicode-3.0`; the
+repository's `LICENSE` at that tag is retained unchanged in [LICENSE.unicode-cldr](LICENSE.unicode-cldr).
+`emoji/EmojiCatalog.js` appends the Spanish keywords to the English ones per sequence. It folds keywords and
+queries to lower case without Spanish accents (an explicit letter table, no `normalize`), so `corazon` finds
+`corazón`. The bundled files are read locally; nothing is fetched at runtime. To update, regenerate from a newer
+pinned CLDR release and record its revision and hashes here.
+
+`emoji/EmojiPicker.qml` adapts that revision's `shell/plugins/emojis/Emojis.qml`: card size, grid cells,
+keyboard navigation, `emojis.*` strings and Escape clearing the filter first. The clipboard picker's
+`FilterInput`, focus and pointer gate replace the hand-built filter. The catalog is read beside the file instead
+of under `OMARCHY_PATH`, and glyphs use the Noto Color Emoji family. Enter or a click copies the selected
+sequence with fixed argv `wl-copy --type text/plain -- <sequence>` and closes only after it exits 0. The upstream
+`omarchy-menu-emoji-insert` paste helper, `--sensitive`, the plugin host and the `omarchy.emojis` panel are not
+used. Without a result, Enter does nothing; Escape never copies. The search placeholder and no-match strings
+remain the English `emojis.*` values.
+
 ## Origin and scope
 
 - **Project:** [Omarchy](https://github.com/omacom/omarchy).
@@ -82,6 +119,12 @@ see [LICENSE.omarchy](LICENSE.omarchy)). The rows follow the two existing Screen
   Scope limit: that revision is license evidence only. It is NOT a newly adopted code revision, NOT proof of
   the ancestral commit from which Omarchy incorporated the code, and NOT a full license audit; the code-source
   pin stays the Omarchy revision above. Earlier records that called this license unverified are historical.
+- **Emoji catalog license:** the gemoji MIT text, Copyright (c) 2019 GitHub, Inc., is retained unchanged in
+  [LICENSE.gemoji](LICENSE.gemoji) for the gemoji-derived `emoji/emojis.json`
+  ([Emoji picker](#emoji-picker-plan-02-44)). Pinned by SHA-256 in `tests/capabilities/desktop/shell/check-provenance.mjs`.
+- **Spanish emoji keywords license:** Unicode CLDR data is `Unicode-3.0`; the CLDR `release-49` `LICENSE` is
+  retained unchanged in [LICENSE.unicode-cldr](LICENSE.unicode-cldr) for `emoji/emojis-es.json`. Pinned by SHA-256
+  in `tests/capabilities/desktop/shell/check-provenance.mjs`.
 - **Incorporation:** selective copied/adapted fragments in the MirrorOS-owned shell, integrated from the
   reviewed prototype at `6d7314fbed2c2db0db5794529479669320fc6687` (plan 02-19); not a fork or
   import of the complete shell. No plugin host, registry, supervisor, Omarchy IPC, authentication or lock code,
@@ -109,7 +152,7 @@ MirrorOS-owned tests and tooling (all `New`, no upstream source) were relocated 
 | `Wallpaper.qml` | Adapted | `shell/plugins/background/Background.qml` from the installed Omarchy `4.0.6-1` reference, SHA-256 `6135a06b4c17c9a5a251053c294a657ecd80eb3a339f6eea146455b3925fd65b` | Per-screen background surface, crop, shared current/displayed/incoming/old state and 420 ms slanted-mask reveal started by the first ready panel. Retains reference failure semantics without timeout, acknowledgements or rollback. Double-left-click emits an integrated selector signal; ScreenMoveRemap guards output moves. No theme synchronization or right-click theme gesture. The package's Git revision has not been established; the general source pin above is not claimed for this file. |
 | `Commons/SurfacePalette.js` | New | — | Bounded surface settings reader and alias resolver with per-setting fallback. |
 | `Commons/I18n.qml` | Adapted | `shell/Commons/I18n.qml` | English-only API and catalog; no language state or OMARCHY_PATH. |
-| `Commons/i18n-en.json` | Adapted | `default/i18n/en/shell.json` | Generated subset of used keys, values unchanged. The Apps grid adds `dock.searchApps` unchanged from v4.5.0. Plan 02-38 adds four clipboard keys and common.cancel/confirm/delete from Omarchy quattro `520c3ed969d30b58defe03eb19d603f32b4cb002`, unchanged. The `network.*` keys used by the network panel match `v4.5.0` except `network.openCaptivePortal`, which keeps the pinned "Open Captive Portal" (`v4.5.0`: "Sign into network"). Plan 02-37 adds the four `polkit.*` keys used by `polkit/PolkitAgent.qml`; `polkit.authorizeRunning` is used only by `polkit/PolkitModel.js` and served by its identical English fallback. |
+| `Commons/i18n-en.json` | Adapted | `default/i18n/en/shell.json` | Generated subset of used keys, values unchanged. The Apps grid adds `dock.searchApps` unchanged from v4.5.0. Plan 02-38 adds four clipboard keys and common.cancel/confirm/delete from Omarchy quattro `520c3ed969d30b58defe03eb19d603f32b4cb002`, unchanged. The `network.*` keys used by the network panel match `v4.5.0` except `network.openCaptivePortal`, which keeps the pinned "Open Captive Portal" (`v4.5.0`: "Sign into network"). Plan 02-37 adds the four `polkit.*` keys used by `polkit/PolkitAgent.qml`; `polkit.authorizeRunning` is used only by `polkit/PolkitModel.js` and served by its identical English fallback. Plan 02-44 adds `emojis.noMatches` and `emojis.search`, identical at the general revision and at `2eb7eb320a4eb03a721cbaf3fb3af1bc726404d6`. |
 | `Commons/InputDevices.qml` | Copied | `shell/Commons/InputDevices.qml` | Native device-change watcher, unchanged. |
 | `Commons/Numbers.js` | Copied | `shell/Commons/Numbers.js` | Number formatting, unchanged. |
 | `Commons/Plural.js` | Copied | `shell/Commons/Plural.js` | Plural rules, unchanged. |
@@ -166,6 +209,11 @@ MirrorOS-owned tests and tooling (all `New`, no upstream source) were relocated 
 | `clipboard/ClipboardPicker.qml` | Adapted | Omarchy quattro `520c3ed969d30b58defe03eb19d603f32b4cb002` `shell/plugins/clipboard/Clipboard.qml` | MIT, David Heinemeier Hansson. Menu palette, two-column card, keyboard and pointer model. MirrorOS command service replaces JSON persistence, capture and watchers; FilterInput supports IME, Enter copies without pasting, Alt+Enter opens, clear defaults to Cancel. Runtime previews only for active/visible rows; no polling. |
 | `clipboard/ClipboardHistoryModel.js` | Adapted | Omarchy quattro `520c3ed969d30b58defe03eb19d603f32b4cb002` `shell/plugins/clipboard/ClipboardHistory.js` | MIT, David Heinemeier Hansson. Pure bounded display/filter model, replaced JSON parsing and array-index identities with cliphist TSV numeric ids and binary markers; bounded selection and removal. No file URI interpretation, persistence or capture. |
 | `services/Clipboard.qml` | New | — | Fixed-argv clipboard-history adapter. One list per opening; serialized mutations and deduplicated preview queue, generation checks against stale results, in-memory state discarded on close. No startup work, file I/O, watchers or polling. |
+| `emoji/EmojiPicker.qml` | Adapted | `2eb7eb320a4eb03a721cbaf3fb3af1bc726404d6:shell/plugins/emojis/Emojis.qml` | MIT, David Heinemeier Hansson. Copy-only overlay; see Emoji picker above. Clipboard picker FilterInput, focus and pointer patterns; English catalog and Spanish keywords beside the file, folded query; fixed-argv `wl-copy`, closing on exit 0; no paste helper, synthetic input, plugin host or `OMARCHY_PATH`. |
+| `emoji/EmojiCatalog.js` | New | — | Appends the Spanish keywords to the English catalog per sequence and folds keywords and queries (case, Spanish accents). |
+| `emoji/emojis-es.json` | New | — | Generated from Unicode CLDR `release-49` Spanish annotations (Unicode-3.0) by `tests/capabilities/desktop/shell/emoji-es-catalog.mjs`; notice in `LICENSE.unicode-cldr`. See Emoji picker above. |
+| `emoji/EmojiSearch.js` | Copied | `2eb7eb320a4eb03a721cbaf3fb3af1bc726404d6:shell/plugins/emojis/EmojiSearch.js` | Unchanged case-insensitive substring search over the catalog keywords. |
+| `emoji/emojis.json` | Copied | `2eb7eb320a4eb03a721cbaf3fb3af1bc726404d6:shell/plugins/emojis/emojis.json` | Unchanged English catalog derived from GitHub gemoji (MIT); notice in `LICENSE.gemoji`. |
 | `services/Reminders.qml` | New | — | Plan 02-34 (DEC-048): the shared `mirroros.reminders` state (`count`, `tooltip`) for the Reminder indicator of every bar. One `Process` runs `/usr/share/mirroros/reminders/reminder show --json` at shell start and on `refresh()` (the `reminders refresh` IPC call the command makes after it sets, delivers or clears a reminder), skipped while a run is in progress; a non-zero exit or invalid JSON gives `count` 0 and the "Set Reminder" tooltip. No `Timer`, polling or file I/O. Behavior reference only: `v4.5.0:shell/plugins/bar/indicators/Reminder.qml`. |
 | `menu/Menu.qml` | Adapted | `shell/plugins/menu/Menu.qml` | Brief 3 shared menu replacing the Brief 1 launcher: tree, navigation stack/back, root search/drilldown, native Apps provider, dmenu select/multiple/onChange/input, card/delegate/scrims kept. Removed JSONC/user/language files, Bash providers and guard batch, uninstall/ConfirmDialog, plugin lifecycle and Omarchy IPC. Closed action table, unavailable rows with pinned reasons (no checkmark, kept in search), fixed-argv dmenu results, in-process selector handler for keyboard help, native IPC, Brief 1 Apps unavailable state, ComponentBehavior Bound. Apps now uses the v4.5.0 grid described above, with passive-update scroll preservation, stale deferred-update cancellation and equal-row model reuse (see Native application icons and stable refresh). Other navigation freezes only the card top (upstream also caps rows to the starting menu's height, which clipped the three-row MirrorOS root's submenus). Selection by stable row identity (`selectedId`, `settleCursor`, `activateSelected`): bounded MirrorOS repair of an upstream defect, see Boundaries and open items; no upstream fix is claimed. DEC-027: replacing an active selector with another selector or a regular menu first completes the old request as cancelled, once, with its own paths; result deliveries are queued so none is lost. ADR 0030: `when:` guard ids from MirrorMenu's closed table run as fixed argv (`fingerprint-reader`; guarded rows hidden until exit 0), and `fingerprint:setup` launches `uwsm app -- foot -e /usr/share/mirroros/hardware/fingerprint-setup`. |
 | `menu/MenuModel.js` | Adapted | `shell/plugins/menu/MenuModel.js` | Unchanged except header and removal of the generated Bash guard batch (GUARD_READERS through guardScript) and summonAction; dmenu, parsing and translation helpers retained. Boundary verified by tests/capabilities/desktop/shell/menu-model.test.mjs. |
@@ -240,10 +288,12 @@ MirrorOS-owned tests and tooling (all `New`, no upstream source) were relocated 
 | `polkit/PolkitModel.js` | Copied | `shell/plugins/polkit/PolkitModel.js` | Unchanged; detects `pam_fprintd` behind the `lid-closed` gate line. |
 | `reminders/ReminderFlow.qml` | Adapted | `v4.5.0:shell/plugins/reminders/ReminderFlow.qml` | Plan 02-34 (DEC-053). Removed the plugin host (`omarchyPath`, `shell`, `manifest`, `shell.hide`): `open()` takes no payload and `dismiss()` only closes. Layer namespace `mirroros-reminders`. Submitting runs `/usr/share/mirroros/reminders/reminder` with the argument vector from `ReminderFlowModel.reminderArgs` through `Quickshell.execDetached`; plan 02-42 sends the `reminders.invalid*` strings through the internal MirrorOS sender as a low-urgency transient notice. Blank and valid minutes stay silent. Card, key handling and both steps unchanged. Opened by the shell's `reminders` IPC target and the Reminder indicator. |
 | `reminders/ReminderFlowModel.js` | Copied | `v4.5.0:shell/plugins/reminders/ReminderFlowModel.js` | Unchanged minute validation and argument vector. Covered by `tests/capabilities/desktop/shell/reminders-flow-model.test.mjs`, ported from `v4.5.0:test/shell.d/reminders-test.sh`. |
-| `shell.qml` | New | — | Explicit surface composition/service injection (including menu, session actions and keyboard help), closed direct routing; no plugin host. Panel `GlobalShortcut` entries (`appid: "mirroros"`) modeled on `v4.5.0:shell/shell.qml` usage without its shortcuts file, socket or `OMARCHY_PATH`. Hot reload disabled (`settings.watchFiles: false`, DEC-049). Plan 02-34 adds the `mirroros.reminders` service, one `ReminderFlow` prompt and the native `reminders` IPC target (`open`, `refresh`). Plan 02-37 adds one isolated `PolkitAgent` instance (ADR 0030) with no injected or exported references. Plan 02-38 adds `mirroros.clipboard`, its picker, `mirroros:clipboard` GlobalShortcut and native `clipboard` IPC (`open`, `toggle`). |
+| `shell.qml` | New | — | Explicit surface composition/service injection (including menu, session actions and keyboard help), closed direct routing; no plugin host. Panel `GlobalShortcut` entries (`appid: "mirroros"`) modeled on `v4.5.0:shell/shell.qml` usage without its shortcuts file, socket or `OMARCHY_PATH`. Hot reload disabled (`settings.watchFiles: false`, DEC-049). Plan 02-34 adds the `mirroros.reminders` service, one `ReminderFlow` prompt and the native `reminders` IPC target (`open`, `refresh`). Plan 02-37 adds one isolated `PolkitAgent` instance (ADR 0030) with no injected or exported references. Plan 02-38 adds `mirroros.clipboard`, its picker, `mirroros:clipboard` GlobalShortcut and native `clipboard` IPC (`open`, `toggle`). Plan 02-44 adds the emoji picker and native `emoji` IPC (`open`, `toggle`). |
 | `defaults.json` | Adapted | `config/omarchy/shell.json` | Versioned common shell defaults (DEC-024/025): the reduced bar defaults formerly embedded in `services/ShellConfig.qml`, unchanged in value. Plan 02-31 adds `omarchy.active-window` after the workspaces and `omarchy.microphone` immediately before `omarchy.audio`. Plan 02-32 adds `omarchy.weather` to `centerEnd`, with no saved location. Plan 02-33 adds `omarchy.elsewhen` (world clock) before it, with no cities. |
 | `LICENSE.omarchy` | Copied | `LICENSE` | Unchanged upstream license text. |
 | `LICENSE.omapager` | New | — | Complete original Omapager MIT license text, byte-identical to the host-provided copy of omacom/omapager `LICENSE` at `c389e73516828d18f26e8efec2127c0c3dc3cb97` (license evidence only, not a code revision); retained with the incorporated notification code. Pinned by SHA-256 in `tests/capabilities/desktop/shell/check-provenance.mjs`. |
+| `LICENSE.gemoji` | New | — | GitHub gemoji MIT license text, byte-identical to `LICENSE` at `fadaeaf1f1a9be82b321316a6c5502e43138b2f6` (SHA-256 `7ea1d1fd0602e6623b9a65e791499a0ea5a2f5f60f91bfad78cbaeee19da26e6`); retained with the gemoji-derived `emoji/emojis.json`. Pinned by SHA-256 in `tests/capabilities/desktop/shell/check-provenance.mjs`. |
+| `LICENSE.unicode-cldr` | New | — | Unicode CLDR `LICENSE` at `release-49` (`96e54b273d2da4ec6fbad350ba19ff23fa24a588`, SHA-256 `65eb33419e22a297550a811b5b535f5e532f9a7e0114b516c0ea18afd53c3804`), unchanged; Unicode-3.0 notice for `emoji/emojis-es.json`. Pinned by SHA-256 in `tests/capabilities/desktop/shell/check-provenance.mjs`. |
 | `UPSTREAM.md` | New | — | This provenance record. |
 | `sources.md` | New | — | Configuration ownership and format justification. |
 | `apply` | New | — | Configure step: packages, runtime publication, user unit delivery and offline enablement, polkit-check delivery and the single polkit agent postcondition (ADR 0030). Not delivered with the runtime. |
@@ -279,6 +329,8 @@ this shell. Availability is never inferred from synthetic OSD events.
   simulated. Bluetooth import is deferred while its service is stopped.
 - xdg-desktop-portal and xdg-desktop-portal-hyprland are present as authorized laboratory drift. The
   notification sharing detector observes PipeWire properties; its synthetic fixture is not real capture.
+- Emoji picker: wl-copy (wl-clipboard) and the Noto Color Emoji family from `noto-fonts-emoji`, declared by
+  `../terminal/`.
 - JetBrainsMono Nerd Font is provisional local typography. Omarchy's brand font is not incorporated.
 - Tests/tooling: Node.js, qmllint (qt6-declarative), libnotify/notify-send, wtype for launcher input.
   Catalog tooling uses Node.js ESM; no project-owned Python generator or Python dependency is shipped.

@@ -212,6 +212,7 @@ test('every approved Story 4.3 key is bound with a description', { skip: !lua &&
     'ALT+CTRL+SUPER+D', 'ALT+CTRL+SUPER+W', 'ALT+CTRL+SUPER+E',
     'CTRL+SUPER+R', 'ALT+CTRL+SUPER+R', 'CTRL+SHIFT+SUPER+R',
     'SHIFT+SUPER+F', 'ALT+SHIFT+SUPER+F',
+    'CTRL+SUPER+E',
     'SUPER+A', 'SUPER+C', 'SUPER+V', 'SUPER+X', 'CTRL+SUPER+V',
     'PRINT', 'ALT+CTRL+SUPER+C', 'CTRL+SUPER+C', 'SUPER+PRINT', 'CTRL+SUPER+PRINT',
   ];
@@ -256,14 +257,22 @@ test('shell actions call existing IPC functions of the installed shell', { skip:
     notifications: fs.readFileSync(path.join(shell, 'notifications/Service.qml'), 'utf8'),
     wallpaper: fs.readFileSync(path.join(shell, 'services/WallpaperActions.qml'), 'utf8'),
     reminders: fs.readFileSync(path.join(shell, 'shell.qml'), 'utf8'),
+    emoji: fs.readFileSync(path.join(shell, 'shell.qml'), 'utf8'),
   };
   for (const action of ipc) {
-    const match = action.match(/^qs ipc -p \/usr\/share\/mirroros\/shell call (menu|notifications|wallpaper|reminders) (\w+)(?: (\w+))?$/);
+    const match = action.match(/^qs ipc -p \/usr\/share\/mirroros\/shell call (menu|notifications|wallpaper|reminders|emoji) (\w+)(?: (\w+))?$/);
     assert.ok(match, action);
     assert.match(sources[match[1]], new RegExp(`function ${match[2]}\\(`), action);
   }
   for (const binding of bindings.filter(b => b.action.startsWith('uwsm ')))
     assert.match(binding.action, /^uwsm app -- (foot( |$)|strata$)/);
+});
+
+test('the emoji picker chord toggles the shell emoji IPC and keeps the world clock chord', { skip: !lua && 'no Lua interpreter' }, () => {
+  assert.equal(byChord.get('CTRL+SUPER+E').action, 'qs ipc -p /usr/share/mirroros/shell call emoji toggle');
+  assert.equal(byChord.get('CTRL+SUPER+E').description, 'Emojis');
+  assert.match(loaded.registry, /^emoji\.picker\tSUPER \+ CTRL \+ E\tEmojis$/m);
+  assert.equal(byChord.get('ALT+CTRL+SUPER+E').action, 'global mirroros:panel.worldclock');
 });
 
 test('file manager bindings open Strata and the owned working-directory command', { skip: !lua && 'no Lua interpreter' }, () => {

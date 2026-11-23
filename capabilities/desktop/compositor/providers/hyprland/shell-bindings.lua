@@ -188,6 +188,10 @@ MirrorOSKeys.bind("reminders.show", "SUPER + CTRL + ALT + R", "Show reminders",
 MirrorOSKeys.bind("reminders.clear", "SUPER + SHIFT + CTRL + R", "Clear reminders",
   hl.dsp.exec_cmd("/usr/share/mirroros/reminders/reminder clear"))
 
+-- Emoji picker (Omarchy 2eb7eb32 default/hypr/bindings/utilities.lua:3, MIT; plan 02-44): the shell's emoji IPC
+-- toggles a copy-only picker instead of the omarchy.emojis panel. The world clock keeps SUPER+CTRL+ALT+E.
+MirrorOSKeys.bind("emoji.picker", "SUPER + CTRL + E", "Emojis", shell_ipc("emoji", "toggle"))
+
 -- Ferris Sweep: its ZMK mapping sends Shift+comma as an apostrophe without Shift, so SUPER+Shift+comma reaches
 -- Hyprland as SUPER+apostrophe. MirrorOS exception kept beside the Omarchy keys above, which stay for keyboards that
 -- send Shift+comma; SUPER+ALT+apostrophe is the expected form of SUPER+Shift+Alt+comma on that keyboard.

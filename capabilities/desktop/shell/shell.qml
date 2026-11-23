@@ -10,6 +10,7 @@ import "notifications" as Notifications
 import "osd"
 import "reminders"
 import "clipboard"
+import "emoji"
 import "polkit" as Polkit
 
 // MirrorOS desktop shell entry point. Composes the shell surfaces directly;
@@ -42,6 +43,7 @@ ShellRoot {
   property ClipboardPicker clipboardPicker: ClipboardPicker {
     service: desktopShell.clipboardService
   }
+  property EmojiPicker emojiPicker: EmojiPicker { }
   property WallpaperLibrary wallpaperLibrary: WallpaperLibrary { }
   property WallpaperActions wallpaperActions: WallpaperActions {
     picker: desktopShell.wallpaperPicker
@@ -189,6 +191,21 @@ ShellRoot {
 
     function toggle(): string {
       desktopShell.clipboardPicker.toggle()
+      return "ok"
+    }
+  }
+
+  // Native IPC for the emoji picker: SUPER+CTRL+E toggles it through qs ipc.
+  IpcHandler {
+    target: "emoji"
+
+    function open(): string {
+      desktopShell.emojiPicker.open()
+      return "ok"
+    }
+
+    function toggle(): string {
+      desktopShell.emojiPicker.toggle()
       return "ok"
     }
   }

@@ -43,6 +43,19 @@ staging_left() { compgen -G "$WORK/usr/share/mirroros/.shell.mirroros-staging.*"
   [ "$status" -eq 1 ]
 }
 
+@test "publication delivers the emoji picker, its bundled catalogs and their notices" {
+  local file
+  run publish
+  [ "$status" -eq 0 ]
+  for file in emoji/EmojiPicker.qml emoji/EmojiSearch.js emoji/EmojiCatalog.js emoji/emojis.json emoji/emojis-es.json \
+    LICENSE.gemoji LICENSE.unicode-cldr; do
+    cmp "$ROOT/capabilities/desktop/shell/$file" "$DEST/$file"
+    [ "$(stat -c %a "$DEST/$file")" = 644 ]
+    grep -qF " ./$file" "$DEST/.mirroros-manifest"
+  done
+  [ "$(stat -c %a "$DEST/emoji")" = 755 ]
+}
+
 @test "an unchanged rerun keeps the published tree and a changed source is exchanged as a whole" {
   publish
   inode="$(stat -c %i "$DEST/shell.qml")"

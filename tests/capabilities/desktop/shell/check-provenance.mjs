@@ -19,6 +19,7 @@ const revisions = {
   'v4.0.6': '237f1b4071a0bff2296c6d740ba2b9fd695ebfa0',
   'v4.5.0': 'ac2690cd7be4f47e4a255f5e2e78d904d436b068',
   '520c3ed969d30b58defe03eb19d603f32b4cb002': '520c3ed969d30b58defe03eb19d603f32b4cb002',
+  '2eb7eb320a4eb03a721cbaf3fb3af1bc726404d6': '2eb7eb320a4eb03a721cbaf3fb3af1bc726404d6',
 };
 for (const [rev, commit] of Object.entries(revisions))
   if (execFileSync('git', ['-C', upstream, 'rev-parse', '--verify', `${rev}^{commit}`], { encoding: 'utf8' }).trim() !== commit)
@@ -59,6 +60,14 @@ if (!fs.readFileSync(path.join(root, 'notifications/Service.qml'), 'utf8').start
 const omapagerLicense = 'a2fe33052045a78c35a7a53ec452562e622a425ef7303c2cb631f07b2fd9e05d';
 if (createHash('sha256').update(fs.readFileSync(path.join(root, 'LICENSE.omapager'))).digest('hex') !== omapagerLicense)
   throw new Error('Omapager license text changed');
+// GitHub gemoji's MIT text at fadaeaf1f1a9be82b321316a6c5502e43138b2f6, for the gemoji-derived emoji catalog.
+const gemojiLicense = '7ea1d1fd0602e6623b9a65e791499a0ea5a2f5f60f91bfad78cbaeee19da26e6';
+if (createHash('sha256').update(fs.readFileSync(path.join(root, 'LICENSE.gemoji'))).digest('hex') !== gemojiLicense)
+  throw new Error('Gemoji license text changed');
+// Unicode CLDR release-49 LICENSE (Unicode-3.0 data notice), for the generated Spanish emoji keywords.
+const cldrLicense = '65eb33419e22a297550a811b5b535f5e532f9a7e0114b516c0ea18afd53c3804';
+if (createHash('sha256').update(fs.readFileSync(path.join(root, 'LICENSE.unicode-cldr'))).digest('hex') !== cldrLicense)
+  throw new Error('Unicode CLDR license text changed');
 if (!process.argv.includes('--report')) {
   console.log(`PASS provenance: ${files.length} files covered; copied files, Omapager notice and license text unchanged`);
 } else {
