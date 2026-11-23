@@ -1,7 +1,7 @@
 # Desktop portal sources and ownership
 
-Story 4.5 delivers the desktop portal stack, the Secret service and the desktop's default application associations
-as a neutral capability (DEC-012). No upstream code or configuration is copied; every file here is original MirrorOS
+Story 4.5 delivers the desktop portal stack, the Secret service, the default viewers and the desktop's default
+application associations as a neutral capability (DEC-012). No upstream code or configuration is copied; every file here is original MirrorOS
 configuration. Configure records the installed package versions in `packages.tsv`.
 
 | Package | Repository | License (SPDX) | Role |
@@ -10,6 +10,9 @@ configuration. Configure records the installed package versions in `packages.tsv
 | `xdg-desktop-portal-gtk` | Arch **extra** | `LGPL-2.0-or-later` | GTK backend: FileChooser fallback after Strata (`strata;gtk`, the Story 4.5 outcome), Settings and other GTK interfaces |
 | `gnome-keyring` | Arch **extra** | `GPL-2.0-or-later AND LGPL-2.1-or-later` | `org.freedesktop.secrets` and the `Secret` portal backend |
 | `dconf` | Arch **extra** | `LGPL-2.1-or-later` | System defaults database read by the GTK backend's Settings answer |
+| `imv` | Arch **extra** | `MIT` | Default image viewer (`imv.desktop`) |
+| `papers` | Arch **extra** | `GPL-2.0-or-later` | Default PDF viewer (`org.gnome.Papers.desktop`) |
+| `mpv` | Arch **extra** | `GPL-2.0-or-later AND LGPL-2.1-or-later` | Default video player (`mpv.desktop`) |
 
 The Hyprland backend (`xdg-desktop-portal-hyprland`, Screenshot and ScreenCast with `hyprland-share-picker`), the
 portal preferences in `/etc/xdg/xdg-desktop-portal/hyprland-portals.conf` and the portal-dialog window rules belong
@@ -48,6 +51,30 @@ A user `mimeapps.list` keeps precedence and is a user choice:
 `portal-check` reports it as a notice and configure never fails on it. In running context configure checks the
 system association with `xdg-mime query default inode/directory` in an environment without user directories, once
 the Strata desktop entry exists.
+
+### Default viewers
+
+Story 4.5's final Area 7 plan adds imv for JPEG, PNG, GIF, WebP, BMP and TIFF, Papers for PDF and mpv for MP4,
+WebM, Matroska, QuickTime, AVI and MPEG video. No audio type, `application/ogg` or `mailto` default is declared;
+those stay with the packaged entries or the user's choice. The step installs the packages and publishes the file;
+it adds no postcondition on the resolved viewer, and a user `mimeapps.list` keeps precedence.
+
+The package facts were read on `mirroros-ref` (`pacman -Si`, then the packages downloaded from the configured Arch
+mirror and extracted under `/tmp` without installing them):
+
+| Package | Version | Package SHA-256 | Desktop entry and relevant `MimeType=` entries |
+|---|---|---|---|
+| `imv` | `5.0.1-3` | `d0550620203ccf89bf91211410b7eec11ba6dc0d1a59e9575a1f764605d54334` | `imv.desktop` (`NoDisplay=true`): `image/jpeg`, `image/png`, `image/gif`, `image/webp`, `image/bmp`, `image/tiff` |
+| `papers` | `51.1-1` | `3870074d36ebef72c5d888a4bebd92efde62204c0659b6680dcc182e2a0e3e61` | `org.gnome.Papers.desktop`: `application/pdf` |
+| `mpv` | `1:0.42.0-3` | `7b04b820ad1649732e7dbc27707c656101e5a694944f6606376004ca774384e4` | `mpv.desktop`: `video/mp4`, `video/webm`, `video/x-matroska`, `video/quicktime`, `video/vnd.avi`, `video/x-msvideo`, `video/mpeg` |
+
+Names were checked against `shared-mime-info 2.5.1-2` on the same VM. All selected image, PDF, MP4, WebM,
+QuickTime, AVI and MPEG names are canonical except as noted. The canonical Matroska type is `video/matroska`, but
+`mpv.desktop` declares only its alias `video/x-matroska`; AVI's canonical type is `video/vnd.avi`, and its alias
+`video/x-msvideo` is what `file --mime-type` reports. The file therefore maps both the canonical name and that
+alias for Matroska and AVI: GIO resolves aliases, while the generic `xdg-mime` lookup matches keys literally. No
+other alias is added. `imv.desktop` is hidden from application menus but remains a valid default. Papers also
+advertises `image/tiff`; the system default keeps TIFF on imv.
 
 ## Dark Settings answer
 

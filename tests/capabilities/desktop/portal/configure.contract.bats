@@ -45,7 +45,7 @@ portal_strata_entry() {
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/first"
   [ "$status" -eq 0 ]
   [[ "$output" == *'desktop/portal: changed'* ]]
-  for package in xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring dconf; do [ -e "$CFG_TEST_INSTALLED/$package" ]; done
+  for package in xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring dconf imv papers mpv; do [ -e "$CFG_TEST_INSTALLED/$package" ]; done
   cmp "$PORTAL_CODE/mimeapps.list" "$root/etc/xdg/mimeapps.list"
   cmp "$PORTAL_CODE/dconf-profile-user" "$root/etc/dconf/profile/user"
   cmp "$PORTAL_CODE/00-mirroros-appearance" "$root/etc/dconf/db/local.d/00-mirroros-appearance"
@@ -79,6 +79,47 @@ portal_strata_entry() {
   for mime in x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml; do
     [ "$(grep -F "${mime}=" "$PORTAL_CODE/mimeapps.list")" = "$mime=$entry" ]
   done
+}
+
+@test "the viewers come from extra and the system associations cover exactly the approved types" {
+  local package
+  for package in imv papers mpv; do grep -qx "$package extra" "$PORTAL_CODE/packages"; done
+  diff <(grep -E '^[^#[]' "$PORTAL_CODE/mimeapps.list" | sort) <(sort <<'EOF'
+inode/directory=io.github.lgse.Strata.desktop
+x-scheme-handler/http=google-chrome.desktop
+x-scheme-handler/https=google-chrome.desktop
+text/html=google-chrome.desktop
+application/xhtml+xml=google-chrome.desktop
+image/jpeg=imv.desktop
+image/png=imv.desktop
+image/gif=imv.desktop
+image/webp=imv.desktop
+image/bmp=imv.desktop
+image/tiff=imv.desktop
+application/pdf=org.gnome.Papers.desktop
+video/mp4=mpv.desktop
+video/webm=mpv.desktop
+video/matroska=mpv.desktop
+video/x-matroska=mpv.desktop
+video/quicktime=mpv.desktop
+video/vnd.avi=mpv.desktop
+video/x-msvideo=mpv.desktop
+video/mpeg=mpv.desktop
+EOF
+  )
+  refute grep -qE '^(audio/|application/ogg=|x-scheme-handler/mailto=)' "$PORTAL_CODE/mimeapps.list"
+}
+
+@test "a user viewer choice is left untouched while the system viewer defaults are published" {
+  local root="$MIRROROS_CONFIGURE_ROOT" user_file="$CFG_TEST_HOME/.config/mimeapps.list"
+  portal_sddm_pam "$root"
+  mkdir -p "$CFG_TEST_HOME/.config"
+  printf '[Default Applications]\nimage/png=org.example.Viewer.desktop\napplication/pdf=org.example.Reader.desktop\n' > "$user_file"
+  cp "$user_file" "$CFG_TEST_DIR/user-mimeapps.list"
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 0 ]
+  cmp "$PORTAL_CODE/mimeapps.list" "$root/etc/xdg/mimeapps.list"
+  cmp "$CFG_TEST_DIR/user-mimeapps.list" "$user_file"
 }
 
 @test "dconf update runs again only when a declared dconf file changes or the database is missing" {
@@ -177,7 +218,7 @@ portal_strata_entry() {
   run bash -c 'umask 077; exec "$@"' _ "$CFG_TEST_ENTRY" --target-root "$CFG_TEST_TARGET_ROOT" --user alice
   [ "$status" -eq 0 ]
   [ "$(stat -c %a "$CFG_TEST_TARGET_ROOT/etc/dconf/db/local")" = 644 ]
-  for package in xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring dconf; do
+  for package in xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring dconf imv papers mpv; do
     grep -qF "arch-chroot $CFG_TEST_TARGET_ROOT env SNAP_PAC_SKIP=y pacman -S --needed --noconfirm -- extra/$package" "$CFG_TEST_CALLS" ||
       grep -qE "^arch-chroot $CFG_TEST_TARGET_ROOT env SNAP_PAC_SKIP=y pacman -S .*extra/$package( |$)" "$CFG_TEST_CALLS"
   done

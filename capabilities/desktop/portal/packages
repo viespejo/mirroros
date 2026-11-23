@@ -1,5 +1,9 @@
 # Desktop portal frontend, GTK backend, Secret service and the dconf default; the Hyprland backend is provider-owned.
+# imv, Papers and mpv are the default image, PDF and video viewers published by mimeapps.list.
 xdg-desktop-portal extra
 xdg-desktop-portal-gtk extra
 gnome-keyring extra
 dconf extra
+imv extra
+papers extra
+mpv extra
