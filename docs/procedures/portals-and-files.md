@@ -118,6 +118,43 @@ To revert to the GTK chooser:
 
 Do not move or delete the packaged `strata.portal`: pacman owns it.
 
+## Default viewers
+
+Plan 02-44 installs imv, Papers and mpv and adds their system defaults to `/etc/xdg/mimeapps.list`
+([portal sources](../../capabilities/desktop/portal/sources.md#default-viewers)):
+
+| Formats | Default |
+|---|---|
+| JPEG, PNG, GIF, WebP, BMP, TIFF | `imv.desktop` |
+| PDF | `org.gnome.Papers.desktop` |
+| MP4, WebM, Matroska (`video/matroska`, `video/x-matroska`), QuickTime, AVI (`video/vnd.avi`, `video/x-msvideo`), MPEG | `mpv.desktop` |
+
+Strata, Omasnap and other clients open files through these associations. imv is hidden from application menus but
+remains the image default. No audio, `application/ogg` or `mailto` default is published; those types resolve through
+the packaged desktop entries. Because mpv is the only installed handler that advertises `audio/mpeg` and
+`application/ogg`, GIO and `xdg-mime` still resolve them to mpv through `mimeinfo.cache`; that is a fallback, not a
+MirrorOS default.
+
+A user choice always wins. Set one with Strata's Open With, or with
+`xdg-mime default <application>.desktop <type>`, which writes `~/.config/mimeapps.list`. Configure never edits that
+file. Remove the user entry to return to the system default. Check the effective handler with
+`gio mime <type>` or `xdg-mime query default <type>`.
+
+Papers is a libadwaita application. It follows the theme palette through the GTK4 user stylesheet link of
+[ADR 0034](../adr/0034-libadwaita-palette-stylesheet.md); see the
+[GTK4 procedure](gtk4-theme.md#libadwaita-applications) for keeping personal CSS or returning to Adwaita.
+
+Strata previews and thumbnails use the declared `ffmpeg`, `ffmpegthumbnailer` and `gst-plugins-good`
+([file manager sources](../../capabilities/desktop/files/sources.md#media-previews)). Strata 1.2.1 cannot play video
+or audio previews with FFmpeg 9.1 and reports "The file is truncated or damaged"; open the file in mpv instead. Its
+Diagnostics page still shows previews as working. Update the recipe once a stable Strata release contains the
+upstream fix.
+
+Omasnap 1.26.2 has an **Open** button only in the notification that `omasnap --notify` sends through
+`omarchy-notification-send` with executable actions. MirrorOS keeps Omasnap's timed preview, and the shared
+MirrorOS sender rejects executable actions, so there is no Open action. The maintainer chose not to add one in
+plan 02-44. A saved capture opened from Strata uses imv.
+
 ## Laboratory evidence
 
 Reference VM `mirroros-ref`, Hyprland 0.57.1, xdg-desktop-portal 1.22.1, -gtk 1.15.3, -hyprland 1.5.0, gnome-keyring
@@ -158,3 +195,35 @@ Limits and findings:
   are Story 4.8 findings.
 - The DEC-030 quiet-check exception is narrowed to named portal diagnostics; see the
   [desktop shell procedure](desktop-shell.md#open-failures-and-limits).
+
+### Plan 02-44 viewers (2026-11-23)
+
+Reference VM `mirroros-ref`; uncommitted lab candidates `2f2a118`, `6b7b92a` and `bd9a901` (temporary refs, git
+bundle verified by SHA-256). Running configure exited 0 for each applied candidate; one attempt stopped before any
+step because `sudo` failed and was repeated. Samples were generated under `/tmp/02-44-samples` (ffmpeg test
+pattern PNG, MP4 and WebM, and a one-page PDF) and contained no personal data.
+
+Observed:
+
+- `imv 5.0.1-3`, `papers 51.1-1` and `mpv 1:0.42.0-3` were installed. `xdg-mime query default` returned the
+  approved handler for all 15 published types; Strata and Chrome defaults were unchanged; `mailto` had no handler.
+- With an isolated `XDG_CONFIG_HOME` whose `mimeapps.list` mapped PNG to mpv and PDF to imv, `gio mime` returned
+  the user choice for those types and the system defaults for the rest.
+- In a new session, the PNG, PDF and MP4 samples opened from Strata in imv, Papers and mpv.
+- After `gst-plugins-good`, `ffmpegthumbnailer` and `ffmpeg` were installed, GStreamer discovered both samples without
+  missing plugins, and Strata's Diagnostics reported thumbnails, previews and PulseAudio output as working. Strata
+  preview playback still failed; the cause was reproduced with Strata's FFmpeg arguments (upstream issue
+  [#2663](https://github.com/lgse/strata/issues/2663)). `gst-libav`, installed by the second candidate before it
+  was withdrawn, remains on the VM.
+- With the ADR 0034 link, Papers and its "Save Changes to a Copy?" dialog followed the palette after a new login.
+  `pavucontrol` and Strata were unchanged. `libadwaita-link` left a user `gtk.css` untouched in a temporary home.
+
+Not run or not applicable: an Omasnap Open action (none exists in MirrorOS), the target-context configure on the VM
+(covered by contract tests), Strata preview playback with a fixed release, other libadwaita applications, high
+contrast and theme switching.
+
+Browser checks still open from plan 02-43 were neither repeated nor required here: workspace sharing, Chrome multiple
+upload and folder selection, clipboard and password-manager history behavior, Omasnap drag-and-drop into Chrome,
+HTTPS/PDF fallback, the fresh-profile case, a new disposable credential write, the remaining recommended defaults and
+overrides, and mouse activation of the update notification's default button
+([browser procedure](browser.md#reference-vm-results)).

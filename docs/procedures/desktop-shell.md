@@ -163,6 +163,34 @@ picker opening. See the [clipboard procedure](../procedures/clipboard.md) for th
 terminal `pick` fallback, capture limits, runtime/swap privacy caveats, manual watcher control and session checks.
 Live acceptance remains pending the plan's blocking reference-VM checkpoint.
 
+## Emoji picker
+
+Plan 02-44 adds an offline emoji picker overlay. `SUPER+CTRL+E` (binding `emoji.picker`) runs
+`qs ipc -p /usr/share/mirroros/shell call emoji toggle`; `open` is also available. The world clock keeps
+`SUPER+CTRL+ALT+E`.
+
+The search field has focus on opening. Typing filters the bundled catalog by substring over its English keywords
+and the Spanish CLDR keywords, ignoring case and Spanish accents (`corazon` finds `corazón`). Arrow keys,
+Page Up/Down, Home and End move the selection; a no-results state names the filter. Enter copies the exact selected
+Unicode sequence to the regular clipboard with `wl-copy --type text/plain` and closes only when the copy succeeds.
+Nothing is pasted or typed; paste manually with the application's usual paste key. Enter without a result does
+nothing, and Escape clears the filter or closes; neither changes the clipboard. As with any text copy, the copied
+emoji enters clipboard history while its watchers run.
+
+The catalog is `emoji/emojis.json`, copied byte for byte from Omarchy `2eb7eb32` and derived from GitHub gemoji
+(MIT), with 1870 sequences. `emoji/emojis-es.json` adds Spanish keywords generated reproducibly from Unicode CLDR
+release 49 (Unicode-3.0). Both are read at load; no network lookup, daemon or new privilege is involved. Glyphs use
+the installed Noto Color Emoji font. Provenance and notices are in `UPSTREAM.md`, `LICENSE.gemoji` and
+`LICENSE.unicode-cldr`.
+
+Laboratory checkpoint (plan 02-44, 2026-11-23, guest `mirroros-ref`, uncommitted candidate `2f2a118` applied by
+running configure, new session): the maintainer seeded the clipboard with a known text value. `SUPER+CTRL+E` opened
+the picker with the search focused. A no-match filter showed the no-results state, and Enter there did nothing.
+Escape closed the picker without changing the clipboard, both with and without a filter. English and Spanish
+searches, with and without accents, found results. Enter copied the selection and closed the picker without typing
+into the focused window, and a manual paste matched the selection. Not run: pointer selection, multi-monitor
+placement and target-laptop use.
+
 ## Bar additions
 
 Plan 02-31 adds three bar pieces adapted from Omarchy `v4.5.0` (see `UPSTREAM.md`); none starts a process.
