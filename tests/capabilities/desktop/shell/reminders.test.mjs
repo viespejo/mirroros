@@ -67,19 +67,24 @@ test('the indicators widget lists Reminder, Dnd and StayAwake by default', () =>
 
 test('the prompt submits an argument vector and sends a transient invalid-input notice', () => {
   assert.match(flow, /\["\/usr\/share\/mirroros\/reminders\/reminder"\]\.concat\(ReminderFlowModel\.reminderArgs\(root\.minutes, selection\)\)/);
-  assert.match(flow, /\["notify-send", "-a", "reminder", "-h", "boolean:transient:true", I18n\.t\("reminders\.invalidTitle"\), I18n\.t\("reminders\.invalidBody"\)\]/);
+  assert.match(flow, /\["\/usr\/share\/mirroros\/shell\/notifications\/mirroros-notification-send", "-u", "low", "--transient", "--", I18n\.t\("reminders\.invalidTitle"\), I18n\.t\("reminders\.invalidBody"\)\]/);
+  assert.doesNotMatch(flow, /"notify-send"/);
   assert.match(flow, /WlrLayershell\.namespace: "mirroros-reminders"/);
   assert.match(flow, /function open\(\) \{/);
   assert.match(flow, /function dismiss\(\) \{\s*root\.opened = false\s*\}/);
 });
 
-test('only a Critical notification from the reminder app passes quiet mode', () => {
-  assert.equal(Delivery.bypassesQuiet({ app: 'reminder', urgency: CRITICAL }), true);
+// Reminders are delivered through the shared sender as mirroros-action (ddd1871); the reminder app name has no
+// special case since the Quattro engine (44fc705).
+test('reminders reach quiet mode through the shared sender application name', () => {
+  assert.equal(Delivery.bypassesQuiet({ app: 'mirroros-action', urgency: NORMAL }), true);
+  assert.equal(Delivery.bypassesQuiet({ app: 'reminder', urgency: CRITICAL }), false);
   assert.equal(Delivery.bypassesQuiet({ app: 'reminder', urgency: NORMAL }), false);
   assert.equal(Delivery.bypassesQuiet({ app: 'notify-send', urgency: CRITICAL }), true);
   assert.equal(Delivery.bypassesQuiet({ app: 'some-chat', urgency: CRITICAL }), false);
   const quiet = { doNotDisturb: true };
-  assert.equal(Delivery.quietReason({ app: 'reminder', urgency: CRITICAL }, quiet), '');
+  assert.equal(Delivery.quietReason({ app: 'mirroros-action', urgency: NORMAL }, quiet), '');
+  assert.equal(Delivery.quietReason({ app: 'reminder', urgency: CRITICAL }, quiet), 'silenced');
   assert.equal(Delivery.quietReason({ app: 'reminder', urgency: NORMAL, transient: true }, quiet), 'silenced');
   assert.equal(Delivery.isEphemeral({ app: 'reminder', urgency: NORMAL, transient: true }), true);
   assert.equal(Delivery.isEphemeral({ app: 'reminder', urgency: CRITICAL }), false);

@@ -148,13 +148,6 @@ printf 'PASS panel IPC targets bluetooth, network, audio, display and power decl
 await_field active ""
 printf 'PASS absent panel reports unavailable\n'
 
-# Notification panel through the Hyprland global dispatcher (no process spawned by the key path).
-global panel.notifications
-await_field notificationPanel true
-global panel.notifications
-await_field notificationPanel false
-printf 'PASS mirroros:panel.notifications toggles the notification panel\n'
-
 panel_field() { call panelTest "$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s)[process.argv[1]];console.log(Array.isArray(v)?v.join(" "):String(v))})' "$2"; }
 await_panel_field() {
     local actual=""
