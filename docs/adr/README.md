@@ -98,6 +98,14 @@ keyboards, run by a dedicated-user system service bound to the selecting graphic
 first MirrorOS-owned polkit rule. The maintainer accepted it on 2026-11-22 after approving the plan 02-44 privilege
 prototype gate.
 
+## Libadwaita palette
+
+[ADR 0034: Libadwaita Palette Stylesheet](0034-libadwaita-palette-stylesheet.md) is Accepted. Each theme publishes a
+stylesheet that redeclares only libadwaita's documented color variables, delivered as the user's managed GTK4 user
+stylesheet through `current/theme`; an unmarked user stylesheet stays user-owned. It is a narrow exception to the GTK4
+theme procedure's no-user-CSS rule; no accepted ADR is superseded. The maintainer accepted it on 2026-11-23 after a
+plan 02-44 laboratory prototype.
+
 ## Numbering and filenames
 
 Use four digits and a short descriptive title: `NNNN-short-title.md`. Allocate the next unused number when creating an ADR. Do not reuse a number, even if an ADR is later rejected or superseded.
