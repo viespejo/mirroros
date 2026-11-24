@@ -68,7 +68,7 @@ MIRROROS_OCR_LANGS=spa /usr/share/mirroros/screenshot/ocr
 
 Use `screenshot --edit` or **Screenshot with annotation**. The provider requests `--editor overlay`: annotate and
 redact the synthetic sensitive region first, then explicitly Save or Copy. Inspect both the exported PNG and the
-clipboard before sharing. This flow must not export prematurely; its live validation is part of the checkpoint.
+clipboard before sharing. This flow must not export prematurely; the approved plan 02-40 checkpoint validated it live.
 
 **Normal capture saves and copies before preview. Editing afterward does not erase earlier originals**, including
 files or history entries. RAM-only working documents do not undo an automatic export. Manual cleanup must include
@@ -113,8 +113,8 @@ The explicitly approved local patch allows the native Save As chooser and select
 inside Omasnap. Save As therefore uses the configured FileChooser portal (Strata in MirrorOS) across command,
 shortcut, menu, launcher, direct terminal and Open With paths, not an in-process GTK chooser. No desktop-entry
 override or session-wide Qt theme is installed. Explicit Qt platform-theme arguments can override this choice.
-The two-file patch and its update/retest obligations are recorded in provider sources; final-package live
-validation remains part of the checkpoint.
+The two-file patch and its update/retest obligations are recorded in provider sources; the approved plan 02-40
+checkpoint confirmed the final package, without an enumerated per-path matrix.
 
 `~/.config/omasnap/omasnap.conf` is delivered through `cfg_user_file`, with a semicolon MirrorOS marker. An unmarked
 file or link is user-owned and preserved; user overrides can reintroduce application slugs or change autosave.
@@ -127,6 +127,9 @@ Never place capture contents or sensitive application metadata in troubleshootin
 missing-backend/capture-failure injection before continuing.
 
 ## Focused reference-VM checkpoint
+
+Plan 02-40 approved this checkpoint on 2026-11-17, and plan 02-41 approved the Color, direct OCR and QR checks.
+The steps below remain the retest procedure for provider, recipe or patch updates.
 
 Deployment requires separate authorization. Use disposable synthetic content only and test:
 

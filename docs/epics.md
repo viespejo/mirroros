@@ -797,6 +797,8 @@ As the MirrorOS user,
 I want portals, clipboard, screenshots, a file manager, and a browser to work,
 So that ordinary graphical tasks function in the provisional Wayland environment.
 
+The criterion-by-criterion closure record is in the [portals and files procedure](procedures/portals-and-files.md#story-45-closure-record-plan-02-45).
+
 **Acceptance Criteria:**
 
 **Given** the graphical session is running

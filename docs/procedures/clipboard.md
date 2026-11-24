@@ -1,8 +1,8 @@
 # Clipboard and history procedure
 
-**Availability:** Story 4.5 source and configure delivery are integrated in plan 02-38. Live session acceptance,
-clipboard round trips and watcher logout behavior remain pending its blocking reference-VM laboratory checkpoint.
-No hardware qualification is claimed.
+**Availability:** Story 4.5 source and configure delivery are integrated in plan 02-38. Its reference-VM checkpoint
+was approved with recorded amendments and caveats, including clipboard round trips and watcher logout behavior;
+plan 02-45 added a Chrome and Foot text round trip. No hardware qualification is claimed.
 
 ## Ownership and lifecycle
 

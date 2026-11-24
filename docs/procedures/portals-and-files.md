@@ -227,3 +227,50 @@ upload and folder selection, clipboard and password-manager history behavior, Om
 HTTPS/PDF fallback, the fresh-profile case, a new disposable credential write, the remaining recommended defaults and
 overrides, and mouse activation of the update notification's default button
 ([browser procedure](browser.md#reference-vm-results)).
+
+### Story 4.5 closure record (plan 02-45)
+
+**Status:** approved by the maintainer on 2026-11-23; Story 4.5 is Done.
+
+Reference VM `mirroros-ref` (2026-11-23), not reinstalled: google-chrome 158.0.8127.36-1.1, xdg-desktop-portal
+1.22.1-2, -hyprland 1.5.0-1, -gtk 1.15.3-2, strata-bin 1.2.1-1.1, Hyprland 0.57.2-1, foot 1.28.0-2, cliphist
+1:0.7.0-2. The deployed state was the 02-44 candidate `bd9a901`. Running configure for this plan ran from a
+checksummed Git bundle of HEAD `69010eb`, not from the installed snapshot, whose `identity.json` still reports the
+guided-install ISO revision `7caad84` (dirty). Records are in `evidence/story-4-5/02-45/browser-checks.md`
+(ignored, not committed).
+
+**Clean-install limit:** the only guided installation with Chrome is the 02-43 install from an explicitly approved
+dirty-tree ISO. A guided installation from the final commit was not repeated, and no earlier result is a
+final-commit clean-install pass. Target-context configure for later slices is covered by contract tests only.
+
+| Criterion | New in 02-45 | Prior accepted evidence | Exception or limit |
+|---|---|---|---|
+| Portals match the session; file selection and desktop integration; polkit agent | Chrome selected three files and one folder through the Strata chooser from a local test page | 02-35 phases A and B (`portal-check` exit 0, GTK and Strata choosers, FileManager1, Secret); 02-37 G3 polkit agent on the VM ([ADR 0030](../adr/0030-shell-hosted-polkit-agent-and-fingerprint.md)) | DEC-030 quiet-check exception as recorded in the [desktop shell procedure](desktop-shell.md#open-failures-and-limits) |
+| Service ownership and environment propagation documented and verifiable | — | [Ownership and environment](#ownership-and-environment) and `portal-check`; clipboard watcher lifecycle in 02-38; screenshot `environment.d` and fresh user manager in 02-40 | Verified on the reference VM only |
+| Clipboard copy, paste and history through keyboard paths; no unapproved resident service | Synthetic text pasted from Foot into Chrome and from Chrome into Foot; the maintainer saw the entries in the shell clipboard panel | 02-38 checkpoint: keys, terminal and graphical routes, picker, history, sensitive exclusion, watcher logout ([clipboard procedure](clipboard.md)) | — |
+| Screenshot output without secret-bearing metadata, or an actionable error; provider independence | — | 02-40 and 02-41 checkpoints ([screenshots procedure](screenshots.md)) | Reference VM only; no hardware, fractional-scale or multi-monitor claim |
+| File manager and browser start through keyboard paths; portal, clipboard and file-selection integrations; providers in `mvp-scope.md` | Chrome clipboard and multiple-file and folder selection (above) | 02-35 Strata chords and folder actions; 02-43 Chrome shortcuts, Wayland, Strata Open and Save as, window and entire-screen sharing (not repeated); [MVP scope](../mvp-scope.md) rows | Workspace sharing exception (below) |
+| Accounts, profiles and browsing data stay external; missing account state does not fail the capability | Disposable `--user-data-dir` profile without sign-in or import; `mirroros-chrome-update-check` succeeded without offer or marker change; authorized running configure exited 0, created no `chrome-flags.conf` and managed no profile | 02-43 policy, libsecret launch option and update flow ([browser procedure](browser.md)) | Chrome wrote Crashpad data under the default `~/.config/google-chrome/Crash Reports` despite `--user-data-dir`; left in place. Disposable laboratory runs must also use a temporary `HOME` and `XDG_CONFIG_HOME` and close Chrome normally rather than with `pkill` |
+| Provider replacement needs no unrelated redesign; checks and provenance follow the provider | — | Neutral commands and launchers, provider-owned portal configuration, Chromium alternative in the MVP scope, and provider `sources.md` files | Declaration and contract evidence only; no live provider replacement was performed |
+
+**Workspace sharing exception** (approved by the maintainer during plan 02-45): Workspace sharing in Chrome remains
+failed (02-43, cause not established) and is accepted as a bounded Story 4.5 exception; window and entire-screen
+sharing are the supported paths; tracked as a follow-up.
+
+The checks left open by 02-43 were closed by maintainer disposition during plan 02-45:
+
+- Credited from laboratory Chromium evidence, which the maintainer accepted as equivalent for these engine,
+  keyring and clipboard paths: a disposable credential write that filled after logout and login (02-35 phase A);
+  password-manager copies entering clipboard history, a known limit rather than isolation (02-38); and Omasnap
+  drag-and-drop, whose 02-40 record names "Strata or Chromium" without specifying the destination.
+- The HTTPS path is credited from 02-43, where the browser shortcuts opened the default HTTPS handler (Chrome). PDF
+  and images now open in the [default viewers](#default-viewers), so the former PDF fallback to Chrome no longer
+  applies.
+- Maintainer-reported Chrome passes, not recorded in the 02-43 evidence: overrides of the recommended defaults,
+  and mouse activation of the update notification's default button.
+
+Follow-ups, not closure conditions: workspace sharing and Strata preview playback (upstream).
+
+**Verdict:** Story 4.5 meets its acceptance criteria on the reference VM with the workspace sharing exception and
+the limits above. This is not a claim of full Epic 4 common-contract qualification or of a final-commit clean
+installation.

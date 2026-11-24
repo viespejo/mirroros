@@ -15,8 +15,9 @@ A Google account is optional. Accounts, profiles, user flags and browsing data r
 - `/etc/xdg/mimeapps.list` sets Chrome as the system default for HTTP, HTTPS, HTML and XHTML. A personal default
   takes precedence; configure reports a different effective choice without changing it. To inspect the choice,
   run `xdg-mime query default x-scheme-handler/https` in the graphical session.
-- Until Area 7 provides dedicated PDF and image handlers, opening a PDF or a supported image from downloads or
-  Strata can fall back to Chrome when no other default is set. MirrorOS adds no PDF, image or mailto associations.
+- Supported images open in imv, PDF in Papers and the listed video formats in mpv through the system
+  [default viewers](portals-and-files.md#default-viewers); a personal default takes precedence. MirrorOS adds no
+  mailto association.
 
 ## Updates
 
@@ -105,6 +106,13 @@ also removes any remaining local browser state. Keep the profile if not ready to
 - A clean guided installation from the explicitly approved dirty-tree ISO completed target configure with
   Chrome present and both user units enabled. `desktop/browser` took 65.86 seconds out of 738.37 seconds for
   configure. This measured the whole step, not compression alone; no package compression change was made.
+- Plan 02-45, on the same VM without reinstalling: a disposable `--user-data-dir` profile started without
+  sign-in or imported data, the update check succeeded without an offer or marker change, and an authorized
+  running configure exited 0 without creating `chrome-flags.conf` or managing a profile. Synthetic text
+  round-tripped between Chrome and Foot, and Chrome selected multiple files and a folder through Strata.
+  Window and entire-screen sharing were not repeated; workspace sharing remains failed under an approved
+  exception. Chrome still wrote Crashpad data under the default profile directory. See the
+  [Story 4.5 closure record](portals-and-files.md#story-45-closure-record-plan-02-45).
 
 ## Optional T14s deployment
 
