@@ -6,7 +6,7 @@ frequent actions. It is owned by Story 4.1 and replaces a formal capability inve
 [ADR 0010](adr/0010-environment-configuration-mechanism-and-scope.md). It defines no schema, identifier grammar, or
 dependency graph.
 
-Stories 4.2–4.8 and Story 5.1 consume this document. The scope is the minimum needed for daily work and does not
+Stories 4.2–4.8, Story 5.1, and Story 5.2 consume this document. The scope is the minimum needed for daily work and does not
 aim at parity with any existing machine. Native configuration formats stay authoritative; this document names
 responsibilities and does not replace the configuration owned by each tool.
 
@@ -101,11 +101,11 @@ This checkpoint selects no additional providers and does not qualify the complet
 | Capability | Origin | Provider | Notes |
 |---|---|---|---|
 | Version control | configure | Git and Lazygit | Lazygit is an approved editor integration; portable native settings, no personal state or pager/browser expansion |
-| Editor | configure | Neovim | Package delivered by installation; configuration applied by `configure` from an external configuration repository (Story 4.6). The workbench synchronizes the current branch tip and prepares only the bounded external tools |
-| Coding agent | configure | Pi | Configuration applied from an external configuration repository (Story 4.6). The workbench installs the executable in the user's NVM runtime and initializes `~/.pi` only when it is absent; an existing directory is never reconciled |
+| Editor | configure | Neovim | Package delivered by installation; configuration applied by `configure` from an external configuration repository (Story 4.6, delivered by the bounded workbench in plan 02-17). The workbench synchronizes the current branch tip and prepares only the bounded external tools |
+| Coding agent | configure | Pi | Configuration applied from an external configuration repository (Story 4.6, delivered by the bounded workbench in plan 02-17). The workbench installs the executable in the user's NVM runtime and initializes `~/.pi` only when it is absent; an existing directory is never reconciled |
 | Container runtime | configure | Docker | Story 4.6 |
-| Command-line search utilities | configure | open — selected by Story 4.6 | |
-| Node.js runtime for Pi and `verify` | configure | NVM-managed Node.js for Pi; `verify` runtime open — selected by Story 4.6 | User-level installation; the live-ISO Node.js keeps its installer responsibilities |
+| Command-line search utilities | configure | ripgrep, fd and fzf | Story 4.6, delivered by the bounded workbench in plan 02-17 through the shell step; the Story 4.6 host review (plan 02-46) found no missing utility |
+| Node.js runtime for Pi and `verify` | configure | NVM-managed Node.js for Pi; `verify` runtime open — selected by Story 5.2 | User-level installation for Pi; the `verify` runtime is a system runtime for Epic 5 verification, not a user's NVM installation; the live-ISO Node.js keeps its installer responsibilities |
 | Cloud CLI | configure | Google Cloud CLI | User-level SDK from a verified archive; authentication and Vertex AI setup stay attended |
 
 ### User

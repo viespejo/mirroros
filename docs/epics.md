@@ -209,7 +209,7 @@ FR25: Epic 4 - Validate declarations before consequential changes.
 FR26: Epic 4 - Apply environment independently of image and installation.
 FR27: Epic 4 - Reapply configuration without duplication.
 FR28: Epic 4 - Separate portable, hardware, privileged, secret, and private concerns.
-FR29: Epic 4 - Resolve secrets without storing their values.
+FR29: Epic 4 - Resolve secrets without storing their values. No owning story: the runtime-secret conditional clause stays unassigned until a slice needs an external secret.
 FR30: Epic 4 - Reach first graphical login with the MVP environment applied.
 FR31: Epic 4 - Replace desktop or workflow components independently.
 FR32: Epic 2 - Detect supported hardware capabilities.
@@ -618,7 +618,7 @@ remaining obligations stay unchanged.
 **Conditional clauses.** The first slice that needs each clause implements it, and later slices inherit it:
 
 - Runtime secret supply through a protected prompt, descriptor, or permission-restricted temporary file, removed after use, with an actionable blocked outcome and no leaked value when an external secret is missing.
-- Detection of two owners of the same package, file, or service, failing with both owners identified.
+- Detection of two conflicting providers of the same file, service, or interface (for example, a D-Bus name or an agent role), failing with both providers identified. Repeated declarations of the same package by different steps are shared dependencies, not two owners.
 
 **Ordering and numbering.**
 
@@ -833,7 +833,7 @@ The criterion-by-criterion closure record is in the [portals and files procedure
 
 ### Story 4.6: Restore Development Tooling
 
-**Requirements:** FR21, FR23, FR29
+**Requirements:** FR21, FR23
 
 As the MirrorOS user,
 I want Git, Neovim, Pi, Docker, Node.js, and command-line search utilities available,
@@ -851,15 +851,10 @@ So that I can resume development without restoring personal content into MirrorO
 **Then** each starts with its intended non-secret configuration and required integrations
 **And** absent credentials, repositories, or personal data are identified as external dependencies rather than copied or fabricated.
 
-**Given** this slice is the indicative first consumer of the runtime-secret conditional clause
-**When** a step needs an external secret
-**Then** the secret is supplied at runtime as the Epic 4 common contract describes, and a missing secret produces an actionable blocked outcome without leaking values
-**And** the clause moves to another slice as a reviewed update if that slice needs secrets first.
-
 **Given** an external configuration checkout cannot be obtained
 **When** its configuration step runs
-**Then** the affected capability fails or is externally blocked with a next step
-**And** unrelated development and desktop capabilities continue according to their dependencies.
+**Then** configure fails at that step with an actionable message that names the affected repository and the next step
+**And** the run ends with the inherited configure failure outcome, without a new status and without continuing to later steps.
 
 ### Story 4.7: Update the System Safely
 
