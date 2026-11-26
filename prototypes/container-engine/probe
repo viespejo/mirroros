@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# Prototype only: plan 02-48 Track 7 (ADR 0035). Never used by production paths.
+set -euo pipefail
+umask 077
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+[[ $# -eq 3 || $# -eq 4 ]] || fail 'Usage: probe --expect-host HOST PUBLIC_IMAGE [--blocked-by-resources]'
+[[ $1 == --expect-host && $EUID -ne 0 && $(hostname) == "$2" ]] ||
+  fail 'Run as the normal user on the named disposable reference VM.'
+image=$3
+[[ $image =~ ^[[:alnum:].-]+(:[0-9]+)?/[[:alnum:]_./:@-]+$ ]] || fail 'Supply a fully qualified public BusyBox image.'
+[[ $# -eq 3 || $4 == --blocked-by-resources ]] || fail 'Unknown argument.'
+blocked=${4:-}
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+evidence="$root/evidence/prototypes/container-engine"
+state="$evidence/.installed"
+[[ -f $state/host && -f $state/uid && $(<"$state/host") == "$2" && $(<"$state/uid") == "$EUID" ]] ||
+  fail 'No matching installation marker found.'
+[[ ! -e $state/build-workspace ]] || fail 'A build workspace is pending cleanup; uninstall before rerunning.'
+[[ -n ${XDG_RUNTIME_DIR:-} ]] || fail 'XDG_RUNTIME_DIR is required.'
+[[ $(command -v docker) == /usr/bin/docker && $(pacman -Qqo -- /usr/bin/docker) == podman-docker ]] ||
+  fail 'The Arch podman-docker shim must be first on PATH.'
+expected_host="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
+run=$(date -u +%Y%m%dT%H%M%SZ)
+out="$evidence/$run"
+mkdir -- "$out" || fail 'Could not create a fresh evidence directory.'
+printf '%s\n' "$run" > "$state/run"
+printf 'check\tresult\tdetail\n' > "$out/results.tsv"
+printf 'Evidence: %s\n' "$out"
+
+result() { printf '%s\t%s\t%s\n' "$1" "$2" "${3:-}" >> "$out/results.tsv"; }
+check() {
+  local name=$1 status
+  shift
+  if "$@" > "$out/$name.log" 2>&1; then
+    result "$name" pass
+  else
+    status=$?
+    result "$name" fail "exit $status"
+  fi
+}
+
+postconditions() {
+  local socket_enabled socket_active service_active
+  socket_enabled=$(systemctl --user is-enabled podman.socket) || return 1
+  socket_active=$(systemctl --user is-active podman.socket) || return 1
+  service_active=$(systemctl --user is-active podman.service) || :
+  printf 'socket enabled: %s\nsocket active: %s\nservice: %s\n' "$socket_enabled" "$socket_active" "$service_active"
+  [[ $socket_enabled == enabled && $socket_active == active && $service_active == inactive &&
+    -S $XDG_RUNTIME_DIR/podman/podman.sock ]]
+}
+
+subordinate_ids() {
+  awk -F: -v user="$(id -un)" -v uid="$EUID" \
+    '($1 == user || $1 == uid) && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $3 > 0 { found=1 } END { exit !found }' "$1"
+}
+
+package_profile() {
+  local profile=/etc/profile.d/podman-docker.sh
+  [[ $(pacman -Qqo -- "$profile") == podman-docker ]] || return 1
+  [[ -r $profile ]] || return 1
+  printf '%s\n' "$(<"$profile")"
+  # shellcheck disable=SC2016 # The child shell must read the environment supplied by the profile.
+  env -u DOCKER_HOST bash -c '. "$1" && [[ ${DOCKER_HOST:-} == "$2" ]]' _ "$profile" "$expected_host"
+}
+
+manager_host() {
+  local manager
+  manager=$(systemctl --user show-environment) || return 1
+  grep -Fx -- "DOCKER_HOST=$expected_host" <<< "$manager"
+}
+
+storage() {
+  local facts
+  facts=$(podman info --format '{{.Host.Security.Rootless}} {{.Store.GraphDriverName}} {{.Store.GraphRoot}}') || return
+  printf '%s\n' "$facts"
+  [[ $facts == true\ * && $facts == *" ${XDG_DATA_HOME:-$HOME/.local/share}/containers/storage" ]]
+}
+
+compose() {
+  DOCKER_HOST="$compose_host" PODMAN_COMPOSE_PROVIDER=/usr/bin/docker-compose \
+    docker compose --project-name "track7-${run,,}" --file "$out/compose.yaml" "$@"
+}
+
+compose_up() {
+  compose up --abort-on-container-exit --exit-code-from check
+}
+
+activated() {
+  DOCKER_HOST="$compose_host" /usr/bin/docker-compose --project-name "track7-${run,,}" \
+    --file "$out/compose.yaml" ps || return
+  systemctl --user is-active podman.service
+}
+
+idle_exit() {
+  local attempt service
+  for (( attempt=0; attempt<20; attempt++ )); do
+    service=$(systemctl --user is-active podman.service) || :
+    [[ $service != inactive ]] || return 0
+    sleep 1
+  done
+  printf 'Service last observed: %s\n' "$service"
+  return 1
+}
+
+helper_lookup() {
+  local fixture="$out/helper" registry observed
+  printf -v registry '%s.invalid' track7
+  mkdir -p -- "$fixture"/{bin,home,runtime,config,docker} || return
+  printf '{"credHelpers":{"%s":"track7"}}\n' "$registry" > "$fixture/docker/config.json" || return
+  tee "$fixture/bin/docker-credential-track7" >/dev/null <<'HELPER' || return
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $1 == get ]]
+requested=$(head -n -0)
+[[ $requested == "$TRACK7_REGISTRY" ]]
+printf '%s\n' lookup > "$TRACK7_HELPER_MARKER"
+printf '%s\n' '{"Username":"track7-test","Secret":"fixture-only"}'
+HELPER
+  chmod u+x -- "$fixture/bin/docker-credential-track7" || return
+  observed=$(env -u REGISTRY_AUTH_FILE -u CONTAINER_HOST -u CONTAINER_CONNECTION \
+    PATH="$fixture/bin:$PATH" HOME="$fixture/home" XDG_RUNTIME_DIR="$fixture/runtime" \
+    XDG_CONFIG_HOME="$fixture/config" DOCKER_CONFIG="$fixture/docker" \
+    TRACK7_REGISTRY="$registry" TRACK7_HELPER_MARKER="$fixture/invoked" \
+    podman login --get-login "$registry") || return
+  [[ $observed == track7-test && -f $fixture/invoked ]]
+}
+
+build_probe() {
+  if [[ -n $blocked ]]; then
+    result build 'blocked by resources' 'operator assessment; no substitute probe'
+    return
+  fi
+  local workspace checkout status=0 iso bytes digest containers started first_stage
+  mkdir -p -- "$root/build" "$out/build-tools"
+  workspace=$(mktemp -d "$root/build/container-engine.XXXXXXXXXX")
+  printf '%s\n' "$workspace" > "$state/build-workspace"
+  checkout="$workspace/checkout"
+  git clone --quiet --shared -- "$root" "$checkout" > "$out/build-clone.log" 2>&1 || {
+    result build fail 'could not clone the committed checkout'; return;
+  }
+  git -C "$checkout" rev-parse HEAD > "$out/build-commit.txt"
+  printf 'stage\tstart_epoch\telapsed_seconds\ttimeout_seconds\texit_status\n' > "$out/build-stages.tsv"
+  # The builder writes a stage header before each synchronous timeout call. Observe
+  # that log name without sourcing builder code or changing timeout status or limits.
+  tee "$out/build-tools/timeout" >/dev/null <<'TIMING'
+#!/usr/bin/env bash
+set -uo pipefail
+stage=$(find "$TRACK7_CHECKOUT/evidence/archiso-build" -type f -path '*/logs/*.log' -printf '%T@ %f\n' |
+  LC_ALL=C sort -nr | awk 'NR == 1 { print $2 }')
+start=$EPOCHSECONDS
+SECONDS=0
+status=0
+/usr/bin/timeout "$@" || status=$?
+printf '%s\t%s\t%s\t%s\t%s\n' "${stage%.log}" "$start" "$SECONDS" "${3%s}" "$status" >> "$TRACK7_TIMING"
+exit "$status"
+TIMING
+  chmod u+x -- "$out/build-tools/timeout"
+  SECONDS=0
+  started=$EPOCHSECONDS
+  (cd -- "$checkout" && PATH="$out/build-tools:$PATH" TRACK7_CHECKOUT="$checkout" \
+    TRACK7_TIMING="$out/build-stages.tsv" ./operations/build) > "$out/build.log" 2>&1 || status=$?
+  printf 'exit_status\telapsed_seconds\n%s\t%s\n' "$status" "$SECONDS" > "$out/build-total.tsv"
+  first_stage=$(awk -F '\t' 'NR == 2 { print $2 }' "$out/build-stages.tsv")
+  if [[ -n $first_stage ]]; then
+    printf 'pre-stage\t%s\t%s\tnone\t0\n' "$started" "$(( first_stage - started ))" >> "$out/build-stages.tsv"
+  else
+    printf 'pre-stage\t%s\t%s\tnone\t%s\n' "$started" "$SECONDS" "$status" >> "$out/build-stages.tsv"
+  fi
+  if [[ -d $checkout/evidence/archiso-build ]]; then
+    cp -a -- "$checkout/evidence/archiso-build" "$out/builder-evidence"
+  fi
+  printf 'bytes\tsha256\n' > "$out/isos.tsv"
+  for iso in "$checkout"/{dist,build/archiso}/*/*.iso; do
+    [[ -f $iso ]] || continue
+    bytes=$(stat -c '%s' -- "$iso")
+    digest=$(sha256sum < "$iso")
+    printf '%s\t%s\n' "$bytes" "${digest%% *}" >> "$out/isos.tsv"
+    rm -- "$iso"
+  done
+  if containers=$(podman ps -aq) && [[ -z $containers ]]; then
+    rm -rf -- "$workspace"
+    rm -- "$state/build-workspace"
+    result build-cleanup pass 'no ISO or build workspace remains'
+  else
+    result build-cleanup fail 'workspace retained for uninstall after Podman reset'
+  fi
+  if (( status == 0 )); then
+    result build pass
+  else
+    result build fail "exit $status; see build.log and builder evidence"
+  fi
+}
+
+check packages pacman -Q -- podman podman-docker docker-compose containers-common
+check postconditions postconditions
+check subuid subordinate_ids /etc/subuid
+check subgid subordinate_ids /etc/subgid
+check package-profile package_profile
+# shellcheck disable=SC2016 # The login shell must resolve DOCKER_HOST independently.
+check login-host env -u DOCKER_HOST zsh -lc '[[ ${DOCKER_HOST:-} == "$1" ]]' track7 "$expected_host"
+check manager-host manager_host
+if [[ -n ${WAYLAND_DISPLAY:-} && -z ${SSH_CONNECTION:-} ]]; then
+  check graphical-host test "${DOCKER_HOST:-}" = "$expected_host"
+else
+  result graphical-host 'not observed' 'run from a fresh uwsm graphical terminal'
+fi
+if [[ ${DOCKER_HOST:-} == "$expected_host" ]]; then
+  compose_host=$DOCKER_HOST
+  result compose-endpoint inherited
+else
+  compose_host=$expected_host
+  result compose-endpoint explicit 'trial socket URL only; does not validate DEC-004 fallback'
+fi
+check docker-run docker run --rm "$image" sh -ec 'test -x /bin/sh && echo track7'
+printf 'track7\n' > "$out/bind-input"
+tee "$out/compose.yaml" >/dev/null <<YAML
+services:
+  check:
+    image: '$image'
+    command: [sh, -ec, 'grep -Fx track7 /input && cp /input /data/marker && grep -Fx track7 /data/marker']
+    volumes:
+      - data:/data
+      - ./bind-input:/input:ro
+volumes:
+  data: {}
+YAML
+check compose-up compose_up
+check socket-activation activated
+check compose-down compose down --volumes
+check socket-idle-exit idle_exit
+printf "FROM %s\nRUN test -x /bin/sh\n" "$image" > "$out/Containerfile"
+mkdir -- "$out/build-context"
+check buildx docker buildx build --tag "track7-buildx:${run,,}" --file "$out/Containerfile" "$out/build-context"
+check storage storage
+check credhelpers helper_lookup
+build_probe
+
+# The build and auxiliary checks are recorded independently of the daily-use gate.
+awk -F '\t' '$1 ~ /^(postconditions|docker-run|compose-up|buildx|socket-activation|socket-idle-exit)$/ && $2 != "pass" { failed=1 } END { exit failed }' "$out/results.tsv"

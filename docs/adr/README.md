@@ -106,6 +106,13 @@ stylesheet through `current/theme`; an unmarked user stylesheet stays user-owned
 theme procedure's no-user-CSS rule; no accepted ADR is superseded. The maintainer accepted it on 2026-11-23 after a
 plan 02-44 laboratory prototype.
 
+## Container engine
+
+[ADR 0035: Rootless Podman Container Engine](0035-rootless-podman-container-engine.md) is Proposed. It selects
+rootless Podman with Docker command compatibility and Compose through the user socket, pending Track 7
+reference-VM validation and maintainer approval. The unmodified build result informs P8 but does not gate
+acceptance; the Story 4.6 scope revision waits for acceptance.
+
 ## Numbering and filenames
 
 Use four digits and a short descriptive title: `NNNN-short-title.md`. Allocate the next unused number when creating an ADR. Do not reuse a number, even if an ADR is later rejected or superseded.

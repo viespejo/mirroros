@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Prototype only: plan 02-48 Track 7 (ADR 0035). Never used by production paths.
+set -euo pipefail
+umask 077
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+[[ $# -eq 3 && $1 == --expect-host && $3 == --confirm-reset ]] ||
+  fail 'Usage: uninstall --expect-host HOST --confirm-reset (deletes all rootless Podman data for this user)'
+[[ $EUID -ne 0 && $(hostname) == "$2" ]] || fail 'Run as the normal user on the named disposable reference VM.'
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+evidence="$root/evidence/prototypes/container-engine"
+state="$evidence/.installed"
+[[ -f $state/host && -f $state/uid && -f $state/packages-added ]] || fail 'No complete installation marker found.'
+[[ $(<"$state/host") == "$2" && $(<"$state/uid") == "$EUID" ]] || fail 'Installation marker does not match.'
+
+if pacman -Qq -- podman >/dev/null 2>&1; then
+  systemctl --user disable --now podman.socket
+  systemctl --user stop podman.service
+  podman system reset --force
+fi
+if [[ -f $state/build-workspace ]]; then
+  workspace=$(<"$state/build-workspace")
+  [[ $workspace == "$root/build/"* && ${workspace##*/} =~ ^container-engine\.[[:alnum:]]{10}$ &&
+    ${workspace%/*} == "$root/build" && ! -L $workspace ]] || fail 'Refusing an unexpected workspace path.'
+  rm -rf -- "$workspace"
+fi
+packages=()
+while IFS= read -r package; do
+  if pacman -Qq -- "$package" >/dev/null 2>&1; then
+    packages+=("$package")
+  fi
+done < "$state/packages-added"
+if (( ${#packages[@]} > 0 )); then
+  sudo pacman -R -- "${packages[@]}"
+fi
+systemctl --user daemon-reload
+if command -v podman >/dev/null || systemctl --user is-enabled --quiet podman.socket ||
+  systemctl --user is-active --quiet podman.socket podman.service; then
+  fail 'A prototype binary or unit remains.'
+fi
+if [[ -f $state/run ]]; then
+  run=$(<"$state/run")
+  [[ $run =~ ^[0-9]{8}T[0-9]{6}Z$ && -d $evidence/$run ]] || fail 'Invalid evidence run marker.'
+  printf 'uninstall\tpass\treset succeeded; prototype packages and user units absent\n' >> "$evidence/$run/results.tsv"
+fi
+rm -f -- "$state/host" "$state/uid" "$state/packages-before" "$state/packages-after" \
+  "$state/packages-added" "$state/build-workspace" "$state/run"
+rmdir -- "$state"

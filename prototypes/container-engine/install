@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Prototype only: plan 02-48 Track 7 (ADR 0035). Never used by production paths.
+set -euo pipefail
+umask 077
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+[[ $# -eq 2 && $1 == --expect-host ]] || fail 'Usage: install --expect-host HOST'
+[[ $EUID -ne 0 && $(hostname) == "$2" ]] || fail 'Run as the normal user on the named disposable reference VM.'
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+state="$root/evidence/prototypes/container-engine/.installed"
+packages=(podman podman-docker docker-compose)
+for package in docker docker-rootless-extras "${packages[@]}"; do
+  if pacman -Qq -- "$package" >/dev/null 2>&1; then
+    fail 'An engine or prototype package is already installed; use a clean VM.'
+  fi
+done
+[[ ! -e ${XDG_DATA_HOME:-$HOME/.local/share}/containers/storage ]] || fail 'Existing container storage found.'
+systemctl --user show-environment >/dev/null || fail 'The user systemd manager is not available.'
+mkdir -p -- "${state%/*}"
+mkdir -- "$state" || fail 'An installation marker already exists; review the previous run.'
+printf '%s\n' "$EUID" > "$state/uid"
+printf '%s\n' "$2" > "$state/host"
+pacman -Qq | LC_ALL=C sort > "$state/packages-before"
+status=0
+sudo pacman -S --needed -- "${packages[@]}" || status=$?
+pacman -Qq | LC_ALL=C sort > "$state/packages-after"
+LC_ALL=C comm -13 "$state/packages-before" "$state/packages-after" > "$state/packages-added"
+(( status == 0 )) || exit "$status"
+systemctl --user enable --now podman.socket
