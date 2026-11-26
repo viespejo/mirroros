@@ -32,7 +32,7 @@ gateway and username can optionally be remembered per profile?
 
 ## Scenario
 
-- ThinkPad T14s Gen 1 AMD running MirrorOS candidate `f075cf1` with `networkmanager-openconnect`
+- ThinkPad T14s Gen 1 AMD running MirrorOS candidate `4a3fa61` with `networkmanager-openconnect`
   (product step `system/vpn`) and the external NetworkManager/systemd-resolved DNS prototype that ADR 0024
   later turned into the `system/network` step.
 - An existing, inactive NetworkManager OpenConnect profile created privately by the maintainer, with

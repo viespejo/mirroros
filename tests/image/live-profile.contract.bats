@@ -4,7 +4,7 @@
 REPOSITORY_ROOT="$(cd -- "${BATS_TEST_DIRNAME}/../.." && pwd -P)"
 PROFILE="${REPOSITORY_ROOT}/image/archiso"
 AUDIT="${REPOSITORY_ROOT}/docs/procedures/iso-size-and-live-branding.md"
-VENDOR_BASELINE='824022d16d7ffd2646d7226b7b13e8b43592b020'
+VENDOR_BASELINE='e1236ad10ea45ea124709baa067c757b15e4417a'
 
 @test "the x86_64 declarations match the approved Keep rows plus ADR 0019 Plymouth" {
   run node --input-type=module - "$AUDIT" "${PROFILE}/packages.x86_64" <<'JS'

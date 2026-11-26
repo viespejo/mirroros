@@ -327,8 +327,8 @@ Technical interview for plan 02-28 (network/Wi-Fi panel). IDs continue from the
 
 These findings supplement, and do not rewrite, DEC-049 to DEC-066.
 
-- ADR 0028 was accepted at the explicit checkpoint before implementation (local governance commits `ca8246f`,
-  `058c0c8`). Its open-panel-only probe ships; ADR 0025's decision/consequence text was not rewritten.
+- ADR 0028 was accepted at the explicit checkpoint before implementation (local governance commits `3668d53`,
+  `533ca8a`). Its open-panel-only probe ships; ADR 0025's decision/consequence text was not rewritten.
 - Laboratory checkpoint approved on `a629c36`: configure and unchanged rerun (19 steps), command/license delivery,
   qmllint, four session suites (54 PASS), probe lifecycle, unavailable/recovery, DNS single-profile boundary,
   confirmation/Custom and Advanced passed. A temporary guest-only portal simulation exercised the 10 s recheck and

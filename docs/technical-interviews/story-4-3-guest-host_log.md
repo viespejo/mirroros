@@ -203,7 +203,7 @@ were accepted; Task 3 remains in progress. Exact authorizations and original chi
 execution log; retained, scanned evidence is under
 `evidence/desktop-shell-production/candidate-20261025T032813Z-amended/`.
 
-- Clean product candidate: `8c3c3cccc46421598b1fce47a330452c78230a80`. Reconstruction used an independently
+- Clean product candidate: `ba6a54634d66aa8cc9e40b2c15d4afa1f514c014`. Reconstruction used an independently
   verified base ISO plus explicit candidate input, not an unchanged final-source release ISO. Target configure
   passed; first running changed Hyprland only; identical second running changed nothing. The first rewrite's
   cause is unknown, and the maintainer reported opening the file without modifying it.

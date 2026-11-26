@@ -370,7 +370,7 @@ laboratory settings into HOME, or kill processes by name.
 
 ## Integration with pending work
 
-This change was developed in `feat/gtk4-theme` from `8a9ad72`, outside the dirty main checkout, and was later
+This change was developed in `feat/gtk4-theme` from `730b12b`, outside the dirty main checkout, and was later
 rebased onto main's Strata/portal work; the session default uses that work's single dconf owner. The notes below
 record the reconciliation constraints. Preserve that work's `default/theme.name`,
 source-name validation, Strata bridge and portal ownership. Shared GTK4 resources are no longer published as a

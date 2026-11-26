@@ -52,7 +52,7 @@ configurations under `~/.cache` that were removed afterwards; no product file wa
 | T6 | `general:fail_timeout = 5000` keeps the failure readable; the maintainer accepted the result. |
 | T7 | After installation, a Pango `size` attribute in the placeholder is ignored; a 5 px border matches Omarchy's 3 logical pixels at scale 1.6. |
 | T8 | A `31.5%, 8.4%` field brings the text close to Omarchy's; the maintainer accepted it. |
-| T9 | Installed `a4dc299` (DEC-012), tested after the commit rather than with a temporary configuration first: locking at scales 1.6, 1.2 and 0.8 generated the geometry for the focused monitor (605x91/5 px at 1.6) and kept the field's apparent size; the maintainer accepted it. |
+| T9 | Installed `1a95b61` (DEC-012), tested after the commit rather than with a temporary configuration first: locking at scales 1.6, 1.2 and 0.8 generated the geometry for the focused monitor (605x91/5 px at 1.6) and kept the field's apparent size; the maintainer accepted it. |
 
 During T4, repeated failures triggered `pam_faillock` (10 minutes); `$PAMFAIL` then reports the remaining time.
 
@@ -70,12 +70,12 @@ During T4, repeated failures triggered `pam_faillock` (10 minutes); `$PAMFAIL` t
 Investigate code-answerable details directly; ask the maintainer only about consequential alternatives.
 
 All were resolved: delivery, migration (configure replaces managed-header files; personal or linked files stay
-user-owned), greeter layout and documentation in `1f26a7b`; lock styling in `0811073`; the scale-following field
-(DEC-012) in `a4dc299`; VM qualification recorded in
+user-owned), greeter layout and documentation in `c4dbdb5`; lock styling in `bbab1ec`; the scale-following field
+(DEC-012) in `1a95b61`; VM qualification recorded in
 [greeter-plymouth.md](../procedures/greeter-plymouth.md#adr-0021-greeter-and-lock).
 
 ## Final plan state
 
-Approved with ADR 0021 (`fae03dd`) and materialized directly from this plan, without a separate implementation
+Approved with ADR 0021 (`dbc1602`) and materialized directly from this plan, without a separate implementation
 plan. Implemented and VM-qualified on the existing reference installation; clean-installation, multi-output and
 physical-hardware checks remain open. Closed.

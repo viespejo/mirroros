@@ -16,7 +16,7 @@ These approvals authorize those paths only, not the pending package proposals. N
 
 ## Evidence and reproducibility
 
-Audit inspection date: 2026-10-13. Source commit: `34b37f07380e8bbb35962dcd6efd13433164b400`. The working tree also contains unrelated untracked assets and interview documents; they are not changed by this task.
+Audit inspection date: 2026-10-13. Source commit: `3f0898deb2c9a016249716f62ffb79970d3b84c3`. The working tree also contains unrelated untracked assets and interview documents; they are not changed by this task.
 
 The declaration contains **131 packages**, in the order used below. Its SHA-256 is `2296c35e859c64643a3219ae9fbe14897e2bc4a9756afa450b8fdd7de047c72a`.
 

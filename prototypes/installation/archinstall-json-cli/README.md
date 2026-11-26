@@ -116,7 +116,7 @@ Run on a disposable disk over the serial console, together with the user. Record
 
 ## Result
 
-All runs were made at commit `144eff7` with `dirty: false`, against the qualified bundle A (`archinstall
+All runs were made at commit `270ed65` with `dirty: false`, against the qualified bundle A (`archinstall
 4.5-1`, source commit `78982a624824aa415f59bf88c515676a589e3c55`).
 
 | Run | Run-id | Provenance | Outcome |

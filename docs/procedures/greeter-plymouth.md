@@ -200,7 +200,7 @@ without prolonging a fast boot, exercise Esc and the existing no-splash path, an
 layout switching and power-menu cancellation without requesting a power operation. Native timing pauses and
 completion must be observed in real Plymouth. Physical-hardware checks are a separate qualification.
 
-Plan 02-20 Task 3 qualified commit `c595a09` (clean) in disposable QEMU/UEFI VMs (4 GiB, 2 vCPUs, virtio-vga).
+Plan 02-20 Task 3 qualified commit `9ec4efa` (clean) in disposable QEMU/UEFI VMs (4 GiB, 2 vCPUs, virtio-vga).
 Clean installs used the final-source ISO `dist/20261026T151813Z-73344428-54e5-43c3-9629-3ceb35f1c9cc/`
 (`mirroros-2026.10.26-x86_64.iso`, SHA-256 `945dbe0fbd3ce82984c266bf49ad6a872426c40fde0ed86efab8907277ac3cff`;
 all build controls passed; `plymouth` absent from the live package list). Installed versions: `plymouth`
@@ -211,16 +211,16 @@ recorded.
 
 | Check | Observed outcome |
 |---|---|
-| Automated contracts at `c595a09` | Node 44/44; branding, login, boot-splash, layout-indicator and lock Bats 47/47; mechanism 86/86 (`--jobs 1`); target, operations, engine apply and image 111/111. `bash -n` clean; ShellCheck clean except the pre-existing SC2034 in `capabilities/configure-steps`. Selected suites, not the whole repository. |
+| Automated contracts at `9ec4efa` | Node 44/44; branding, login, boot-splash, layout-indicator and lock Bats 47/47; mechanism 86/86 (`--jobs 1`); target, operations, engine apply and image 111/111. `bash -n` clean; ShellCheck clean except the pre-existing SC2034 in `capabilities/configure-steps`. Selected suites, not the whole repository. |
 | `btrfs-limine`, hibernation on, `es` | Installed, base postconditions passed, target configure 12 changed. `quiet splash` once on the normal entry; root, `zswap.enabled=0`, `resume=`, `resume_offset=` and `subvol=@` kept; the baseline snapshot entry keeps its original command line and historical initramfs. Hooks `base systemd plymouth … sd-btrfs-overlayfs fsck`; the normal image contains the theme and wordmark. |
 | `ext4-systemd-boot`, hibernation on | Same base and overlay results. Fallback entry keeps the base line; preset `default` and `fallback` kept; both images contain the theme; `editor no` and `timeout 3` unchanged. |
 | `btrfs-rescue`, hibernation off | Same results without resume parameters; `rootflags=subvol=@` kept; fallback entry unchanged. |
 | Attended boot and login, all three | Splash visible, Esc shows boot messages, greeter shows `Spanish`, login with a password containing `ñ`, logout returns to the themed greeter, login again. |
 | Unchanged running configure, all three | All 12 steps `unchanged`, outcome 0, no package, render, install, regeneration or `systemctl` command; boot files, images, state and service PIDs identical before and after. |
-| Existing installation | Copy of a pre-change (`8c51c7d`) `btrfs-limine` installation updated from a checkout: first run installed `plymouth`, published the themes and regenerated once, no service restart; reboot with splash, Esc, login and logout; reruns all unchanged. Repeated for `c595a09` (theme and bindings republished only). |
-| Attended greeter review | On the updated installation at `c595a09`: logo and splash agreement, field, selected user and indicator, keyboard-only switch to a second account with password cleared, generic failure and `Authenticating…` on a wrong password, `ñ` password failing in English (US) and passing after `SUPER+I`, lock starting in the resolved layout and restoring the previous one, small window usable. |
+| Existing installation | Copy of a pre-change (`ed15eb8`) `btrfs-limine` installation updated from a checkout: first run installed `plymouth`, published the themes and regenerated once, no service restart; reboot with splash, Esc, login and logout; reruns all unchanged. Repeated for `9ec4efa` (theme and bindings republished only). |
+| Attended greeter review | On the updated installation at `9ec4efa`: logo and splash agreement, field, selected user and indicator, keyboard-only switch to a second account with password cleared, generic failure and `Authenticating…` on a wrong password, `ñ` password failing in English (US) and passing after `SUPER+I`, lock starting in the resolved layout and restoring the previous one, small window usable. |
 | No-splash paths | Limine: editing the normal entry for one boot removed `quiet splash`; next boot had the splash again. systemd-boot: the fallback entry booted without splash. Live rescue on `btrfs-rescue`: removing `quiet splash` from the entry booted without splash; the next configure changed only `system/boot-splash`, rewrote the entry and did not regenerate the image. |
-| Secrets and whitespace | `gitleaks` found no leaks in the evidence directory or in commits `8c51c7d..c595a09`; `git diff --check` clean. |
+| Secrets and whitespace | `gitleaks` found no leaks in the evidence directory or in commits `ed15eb8..9ec4efa`; `git diff --check` clean. |
 
 Evidence: `evidence/greeter-plymouth/20261026T134735Z/reports/` (`btrfs-limine-*`, `ext4-systemd-boot-*`,
 `btrfs-rescue-*`, `existing-update/`). Earlier smoke runs under `evidence/greeter-plymouth/20261026T100647Z/`
@@ -245,9 +245,9 @@ This is VM evidence only. It makes no target-laptop, hardware-hibernation, full-
 ### ADR 0021 greeter and lock
 
 The [ADR 0021](../adr/0021-neutral-greeter-and-themed-lock.md) greeter layout and themed lock were qualified on the
-existing reference VM installation, updated from a checkout with running configure: first at `0811073`, then at
-`a4dc299` (lock field following the monitor scale, DEC-012 of the
-[interview log](../technical-interviews/greeter-lock-theming_log.md)). Both runs ended with outcome 0; at `a4dc299`
+existing reference VM installation, updated from a checkout with running configure: first at `bbab1ec`, then at
+`1a95b61` (lock field following the monitor scale, DEC-012 of the
+[interview log](../technical-interviews/greeter-lock-theming_log.md)). Both runs ended with outcome 0; at `1a95b61`
 only `desktop/lock` changed and the installed `hyprlock.conf` matched the commit. Versions: `sddm` 0.21.0-7,
 `qt6-declarative` 6.12.0-3, `hyprland` 0.57.0-1, `hyprlock` 0.9.6-3; Virtual-1 at 1920x1080, scale 1.6, unless
 noted. The maintainer attended every check and reviewed screenshots, which were not retained as evidence. No

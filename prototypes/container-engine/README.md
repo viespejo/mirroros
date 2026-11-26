@@ -71,7 +71,7 @@ changes belong to this prototype.
 | Uninstall and post-cleanup checks | Reset and removal ran; a second invocation completed verification and cleared the marker without another reset or package removal. All Track 7 packages and user units were absent and no images, containers or volumes remained. Only empty overlay metadata remained. |
 
 Run `20261126T114239Z` (2026-11-26 UTC): attended local QEMU lab using the basic reference hardware, with a clean
-MirrorOS install and configure from the ISO built from `125fa6f`. This was not a formal qualification run in the
+MirrorOS install and configure from the ISO built from `c19fabb`. This was not a formal qualification run in the
 fixed reference VM. Cosign `3.1.3-1` and Gitleaks `8.30.1-1` were installed in the guest as separate build
 prerequisites. Raw evidence is local and ignored at `evidence/prototypes/container-engine/20261126T114239Z/`.
 

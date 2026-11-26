@@ -25,7 +25,7 @@ does not meet the maintainer's requirement to keep unrelated public lookups on t
 
 An explicitly authorized external prototype combined NetworkManager with systemd-resolved and its local stub.
 The VPN supplied usable DNS servers and a search domain dynamically; no manual corporate DNS list was needed.
-The prototype is retained on the exploratory T14s, but is not reproduced by candidate `e3c3228`. A successful
+The prototype is retained on the exploratory T14s, but is not reproduced by candidate `962df55`. A successful
 configure rerun of that candidate would not prove delivery of the resolver integration.
 
 The question is how to deliver generic, reproducible DNS integration without embedding corporate information,
@@ -66,7 +66,7 @@ ADRs; unrelated accepted decisions and shell boundaries remain unchanged.
 ## Evidence
 
 The supervised 2026-11-06 prototype used NetworkManager 1.58.1-2 and systemd 262.1-1 on a recognized, unqualified
-T14s. The checked-out product baseline during the DNS experiment was clean `f075cf1`; prototype state was external.
+T14s. The checked-out product baseline during the DNS experiment was clean `4a3fa61`; prototype state was external.
 Sanitized records remain under ignored `evidence/hardware/acceptance-20261105T223002Z/`:
 
 - `dns-phase1-result.md`: backend/stub delivery, public resolution, failed first attempt and rollback limitations.

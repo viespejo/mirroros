@@ -16,7 +16,7 @@ PipeWire services and WirePlumber are enabled only for the
 selected user, under `default.target`, without starting or restarting a user manager or service.
 
 `alsa-utils` supplies the standard ALSA state/initialization units and udev rules. The T14s exploratory check on
-2026-11-06 (candidate `f075cf1` plus the authorized package installation) found that installation followed by a
+2026-11-06 (candidate `4a3fa61` plus the authorized package installation) found that installation followed by a
 normal reboot created the UCM `Mic ACP LED Capture Switch`; the physical microphone mute key, ALSA control and
 LED then agreed. MirrorOS does not write LED controls, patch UCM or invoke `alsactl` from configure. The first boot
 had no saved ALSA state and used initialization fallback; the restore process returned 99, whose exact cause

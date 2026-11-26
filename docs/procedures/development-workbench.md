@@ -891,7 +891,7 @@ PTY (120 columns, 40 rows), `TERM=foot`, `LC_ALL=C.UTF-8`, working directory
 The initial PATH is `/usr/bin:/bin`; full startup adds its declared user runtime.
 The guest had two virtual CPUs and MemTotal 3994812 kB; kernel
 7.2.10-arch1-1, Zsh 5.9.2, Starship 1.26.0. MirrorOS source remained
-`58523d5d9734249f08f9a3cf1e52de24be26552c` with only this procedure untracked.
+`56042ae54ebb0b64cb12e1fff6b747947bf084ca` with only this procedure untracked.
 The active zshrc SHA256 was
 `9f40fe088c6bc4ddeace574b974cd4d761885591f0486142cf9d5c942cf600cd`.
 
@@ -1388,7 +1388,7 @@ or pass the blocking Task 2/reconstruction gates. Do not repeat authentication o
 restart working sessions merely to reproduce these already attended outcomes.
 
 Read-only resume checks confirm the three guest branches and source bases:
-- MirrorOS workbench-prototype at 58523d5d9734249f08f9a3cf1e52de24be26552c;
+- MirrorOS workbench-prototype at 56042ae54ebb0b64cb12e1fff6b747947bf084ca;
   only this procedure is untracked.
 - Neovim workbench-neovim at 654973fa0a5e3d5b15e782f8fe449ac347df014f;
   preparation, compatibility and Sidekick changes remain dirty/unpublished.
@@ -2604,7 +2604,7 @@ No commit, push, additional VM launch or disk replacement has been authorized by
 ### Candidate and laboratory preparation
 
 The running candidate is the guest `~/mirroros`, branch `workbench-prototype`, based on
-`58523d5d9734249f08f9a3cf1e52de24be26552c` with uncommitted changes. This base SHA plus `dirty=yes` is not a
+`56042ae54ebb0b64cb12e1fff6b747947bf084ca` with uncommitted changes. This base SHA plus `dirty=yes` is not a
 content-addressed identity for the candidate; an approved commit and clean-clone gate remain pending.
 
 The maintainer authorized preserving the stale external prototype clones by rename after closing Neovim and Pi:
@@ -2721,7 +2721,7 @@ commit or push was performed. This advances Task 4, not the reconstructed-VM acc
 
 ### Inputs and execution
 
-- Guest product branch: `workbench-prototype`; base `58523d5d9734249f08f9a3cf1e52de24be26552c`, still dirty/uncommitted.
+- Guest product branch: `workbench-prototype`; base `56042ae54ebb0b64cb12e1fff6b747947bf084ca`, still dirty/uncommitted.
 - Product helper and declarations: `capabilities/workflow/pi/{init-pi,defaults/,skills/,npm-packages,external-skills,manual-skill.mjs}`.
   Payloads use the same deterministic tar/gzip/base64 commands as `workflow/pi/apply`; the helper was not modified.
 - Fixture: `/home/viespejo/.local/state/mirroros-lab/workbench-prototype/pi-product-fresh.kbHIXiav`.
@@ -2857,7 +2857,7 @@ bounded diagnostic script; whitespace checks pass. No unrelated suites were repe
 real mounted target. Scoped Gitleaks before log inspection and over source/scripts/manifests returned zero findings; redacted
 reports are retained alongside the ignored evidence. This is not the full repository negative-control/clean-clone gate.
 
-The product candidate remains dirty/uncommitted on `workbench-prototype`, base `58523d5d9734249f08f9a3cf1e52de24be26552c`.
+The product candidate remains dirty/uncommitted on `workbench-prototype`, base `56042ae54ebb0b64cb12e1fff6b747947bf084ca`.
 Fresh runtime helper execution is now demonstrated. Remaining Task 4 gates include startup remeasurement, product restoration
 and fresh graphical observations, source/repository validation, approved candidate commit and clean clone, and real target-root
 plus separate disposable VM reconstruction. Task 5 final graphical/provider acceptance remains blocked on reconstruction.
@@ -2904,7 +2904,7 @@ allowlisted diagnostic/results returned zero findings (12746 bytes), with the re
 Fixture startup copies, caches and databases are not exported as acceptance evidence. No Bats rerun was needed for this
 documentation-only product change. Full repository scans/negative control/clean clone remain separate pending gates.
 
-The candidate remains uncommitted on `workbench-prototype` at base `58523d5d9734249f08f9a3cf1e52de24be26552c`.
+The candidate remains uncommitted on `workbench-prototype` at base `56042ae54ebb0b64cb12e1fff6b747947bf084ca`.
 The earlier startup-remeasurement pending item is superseded by this result, subject to maintainer review of its isolation
 limits. Product restoration/fresh graphical observations, source validation, approved commit/clean clone, real target-root
 and separate disposable VM reconstruction remain pending; Task 5 remains blocked. No new build/VM/commit/push authorization
@@ -2996,7 +2996,7 @@ direct-script check only.
 
 The maintainer selected host-side validation and stated that eventual integration and commits will also be performed
 from the host. This does not authorize an immediate commit, push or modification of active host product checkouts.
-A temporary `git clone --no-local` was checked out at base `58523d5d9734249f08f9a3cf1e52de24be26552c`, then received exactly
+A temporary `git clone --no-local` was checked out at base `56042ae54ebb0b64cb12e1fff6b747947bf084ca`, then received exactly
 91 guest modified/new source files after path/type/parent-symlink checks. No credentials, runtime state, `.agents/`,
 outputs or unrelated untracked files were transferred. The candidate is still uncommitted; its base plus dirty status
 is not a content-addressed final candidate identity.
@@ -3016,8 +3016,8 @@ source location is not a durable dependency; regenerate a source-only candidate 
 
 The first run stopped at the history scan, which returned native 1 for two `generic-api-key` matches at
 `tests/install/confirmation/confirm-plan.contract.bats:691` in commit
-`004b1cb76eb570863704ff60ad30e79e0a3e994e`. Both are the same deliberate synthetic environment canary exported under two
-variable names in a contract test that checks non-disclosure. Commit `34b37f0` already replaces the literal with a generated
+`93c7eb43b0f7491ffdaaa3f80a8b7e9693bd5a5f`. Both are the same deliberate synthetic environment canary exported under two
+variable names in a contract test that checks non-disclosure. Commit `3f0898d` already replaces the literal with a generated
 canary; current source does not require a repair. Literal values are not reproduced here.
 
 The maintainer explicitly approved accepting exactly those two historical false positives. A fresh timestamped run
@@ -3039,8 +3039,8 @@ checks recorded here. Task 4 remains in progress; final private-provider accepta
 
 ### Candidate, clean clone and build
 
-The separately authorized host-local candidate commit is `dbbea4392c386dc9b6854de06fef2c1b10016016`, based on
-`58523d5d9734249f08f9a3cf1e52de24be26552c`: 91 files, 8846 insertions and 60 deletions. Its message cites plan 02-17
+The separately authorized host-local candidate commit is `17c1ee0927fe9746956aa11f769297d5f4fe2464`, based on
+`56042ae54ebb0b64cb12e1fff6b747947bf084ca`: 91 files, 8846 insertions and 60 deletions. Its message cites plan 02-17
 and the approved Cloud CLI/Atuin scope expansion. No active-host integration or MirrorOS push was performed.
 The preserved source bundle and clean-clone evidence are under HOST
 `evidence/development-workbench/clean-clone/20261020T134300Z/`.
@@ -3071,7 +3071,7 @@ target configure records. It is not the persistent graphical reconstruction desc
 
 The maintainer installed the new ISO in a separate VM, reported no installer errors, detached the ISO and confirmed
 disk boot and graphical login. No laboratory home state was copied as the reconstruction input.
-The installed identity independently reports clean `dbbea4392c386dc9b6854de06fef2c1b10016016`.
+The installed identity independently reports clean `17c1ee0927fe9746956aa11f769297d5f4fe2464`.
 
 - Target run: `20261020T154914Z-e94712f6-b8cf-4923-b2e1-94cd354c2264`, context `target`, user `viespejo`,
   15:49:07 to 15:55:10 UTC, outcome 0, all eight steps changed with passed postconditions.
@@ -3133,7 +3133,7 @@ content belong in retained evidence.
 ## Task 4 continuation: amendment application and greeter recovery
 
 This chronological addendum supersedes the previous pending amendment-commit and application statements.
-The separately authorized local commit `a3ab0039c15d640de81ca11c273cf8a9307fb62a`, parent `dbbea439`, contains
+The separately authorized local commit `dbeeb1572ebe1d5d673236629594553f90775a78`, parent `17c1ee09`, contains
 Starship, session/greeter repeat defaults, their contracts and the reconstruction documentation (eight files).
 Bounded validation passed three affected Bats contracts, Bash syntax/ShellCheck, Lua syntax and isolated input
 checks, TOML parsing, whitespace checks and zero-finding source/evidence scans. An initial supplemental Lua
@@ -3146,16 +3146,16 @@ An initial bundle verification outside a Git repository stopped before cloning; 
 Run from that checkout with distinct output directories:
 `sudo operations/configure --user viespejo --output <new-run-directory>`.
 
-- First run `20261020T231454Z-16292285-f0bc-4c3c-adc7-493704ff0933`: clean `a3ab003`, outcome 0,
+- First run `20261020T231454Z-16292285-f0bc-4c3c-adc7-493704ff0933`: clean `dbeeb15`, outcome 0,
   compositor changed, the other seven steps unchanged, all postconditions passed.
 - Second run `20261020T231504Z-03151ecd-7d4b-456d-aa07-ad72b4c96f0a`: same clean source, outcome 0,
   all eight steps unchanged with passed postconditions and no installation transactions.
-- Package/source TSVs are byte-identical between runs and their mappings match the preceding `dbbea439` running run.
+- Package/source TSVs are byte-identical between runs and their mappings match the preceding `17c1ee09` running run.
 - Both logs report existing `.pi` preserved and SDDM not started. No private-directory byte audit was performed.
 - HOST evidence: `evidence/development-workbench/amendment-application/20261020T231542Z/{first,second}/`.
   Its four-record-per-run export passed Gitleaks with zero findings before inspection (8137 bytes).
-- On-disk Starship, user-session and greeter files matched `a3ab003`; the installed code snapshot deliberately
-  remains clean `dbbea439`. Running configure from a new checkout does not replace that snapshot.
+- On-disk Starship, user-session and greeter files matched `dbeeb15`; the installed code snapshot deliberately
+  remains clean `17c1ee09`. Running configure from a new checkout does not replace that snapshot.
 
 ### Failed reentry and bounded A/B recovery
 
@@ -3170,10 +3170,10 @@ or repeated automatic restart was used. The maintainer then authorized one old-g
 
 - Saved the amended `/usr/share/mirroros/sddm/hyprland.lua` exclusively to
   `/usr/share/mirroros/sddm/hyprland.lua.before-ab-a3ab003`, root-owned mode 0600.
-- Restored only that active greeter file from the unchanged installed `dbbea439` snapshot, with type/hash guards
+- Restored only that active greeter file from the unchanged installed `17c1ee09` snapshot, with type/hash guards
   and atomic publication. Its SHA256 is `7facc9395965adad93096900969cfee087b2bdb696e2c6493b2fb2d4f68d8c74`.
 - Restarted SDDM once at 01:22:30 CEST. The greeter appeared; the maintainer subsequently logged in successfully.
-- The user-session configuration remained byte-identical to `a3ab003`. Fresh Wayland session 75 on VT7 was active;
+- The user-session configuration remained byte-identical to `dbeeb15`. Fresh Wayland session 75 on VT7 was active;
   `hyprctl -i 0 getoption input:repeat_delay` and `input:repeat_rate` reported 230 and 62, both explicitly set.
 
 The maintainer accepted this recovery. The A/B observation associates recovery with the old greeter configuration,
@@ -3184,21 +3184,21 @@ but does not isolate either repeat field or prove a general upstream cause. No b
 The maintainer authorized removing both explicit repeat fields only from the greeter in the isolated source clone,
 retaining user-session 230/62, Compose, shared layout resolution and all bindings. The greeter now exactly matches
 the tested old-file SHA256 above. The contract requires repeat values in the session and their absence in the greeter.
-It failed against `a3ab003` as expected, then passed after the minimal correction. `luac -p` and isolated Lua checks
+It failed against `dbeeb15` as expected, then passed after the minimal correction. `luac -p` and isolated Lua checks
 confirm both input policies. HOST diagnostic evidence:
 `evidence/development-workbench/greeter-correction/20261020T232415Z/`.
 
 The correction and these documentation updates remain uncommitted. They have not been applied through configure in
-the VM; its greeter is still the deliberately restored A/B file. Do not rerun uncorrected `a3ab003` configure: it would
+the VM; its greeter is still the deliberately restored A/B file. Do not rerun uncorrected `dbeeb15` configure: it would
 reapply the failing greeter variant. Further commit, deployment or service/session restart needs separate authorization.
-The ISO still contains `dbbea439`; no rebuild, push or active-host integration occurred. Final reconstruction evidence
+The ISO still contains `17c1ee09`; no rebuild, push or active-host integration occurred. Final reconstruction evidence
 must distinguish the original ISO, explicit checkout-based updates and this diagnostic intervention. Task 4 and the
 Task 5 final graphical/private-provider gate remain open.
 
 ## Task 4 continuation: committed greeter correction and converged application
 
 This addendum supersedes only the preceding uncommitted/undeployed correction status. The maintainer separately
-approved local commit `51ab92c3fa911be685eaa0cc972c0343794adf47`, parent `a3ab003`, containing the four reviewed
+approved local commit `7e6946b54b6efd227b9247d9393286cdfe33aa74`, parent `dbeeb15`, containing the four reviewed
 correction/test/documentation files. The isolated HOST checkout is `build/workbench-starship-amendment`.
 The verified bundle and commit evidence remain under
 `evidence/development-workbench/greeter-correction/20261020T232415Z/`. No push or active-host integration occurred.
@@ -3209,9 +3209,9 @@ services/sessions. The transferred bundle matched its HOST SHA256; the checkout 
 
 - First run: `20261020T232801Z-8058fe77-6c9b-498e-86ba-453d1fbd3928`.
 - Second run: `20261020T232811Z-548dffc4-fd61-4053-9b98-c83445565b04`.
-- Both record clean `51ab92c`, running context, outcome 0, all eight steps unchanged and all postconditions passed.
+- Both record clean `7e6946b`, running context, outcome 0, all eight steps unchanged and all postconditions passed.
 - Both complete logs report existing `.pi` preserved, no installation transactions and SDDM not started.
-- Package/source TSVs are byte-identical between runs; mappings also match the preceding `a3ab003` application.
+- Package/source TSVs are byte-identical between runs; mappings also match the preceding `dbeeb15` application.
 - Persistent Starship, user-session Hyprland and greeter files match corrected source. The restored A/B greeter
   is now the declared product result, not an outstanding configuration divergence.
 - The active compositor reports repeat delay 230 and rate 62. Configure did not restart SDDM; this is not a new
@@ -3220,8 +3220,8 @@ services/sessions. The transferred bundle matched its HOST SHA256; the checkout 
   The allowlisted records passed redacted Gitleaks with zero findings before review (7908 bytes).
 
 The maintainer accepted this application/rerun evidence without manual amendments. The installed snapshot and
-original target installation remain `dbbea439`; corrected running configuration comes from the explicit checkout
-update path. Do not describe this as target provisioning directly from `51ab92c` or an amended ISO reconstruction.
+original target installation remain `17c1ee09`; corrected running configuration comes from the explicit checkout
+update path. Do not describe this as target provisioning directly from `7e6946b` or an amended ISO reconstruction.
 Final clean-clone validation, resolution of that target/corrected-source evidence gap, whole-Task-4 review and the
 Task 5 attended graphical/private-provider gate remain pending. This documentation update authorizes no additional
 commit, build, VM/target operation, service restart, push or active-host integration.
@@ -3229,7 +3229,7 @@ commit, build, VM/target operation, service restart, push or active-host integra
 ## Task 4 continuation: final-source target and running reconstruction
 
 This chronological addendum resolves the preceding target/corrected-source identity gap. The separately approved
-local documentation commit `dfd5bf21c694b30f2e049dbf59ddcc616549d118`, parent `51ab92c`, was validated through a
+local documentation commit `6a2496632cb5f7784667cd72e48e83049cdd76d5`, parent `7e6946b`, was validated through a
 fresh bounded clean-clone gate. Required files/modes/output absence, lifecycle static checks and nine configure
 contracts passed. Current source and retained evidence scans reported zero findings. The exact-two historical
 canary exception, bounded Bats scope and preserved original prompt EOF exception remain explicit; this is not a
@@ -3238,7 +3238,7 @@ claim that all original raw checks returned zero. The verified complete source b
 
 ### Disposable live preparation failure and corrected input
 
-The maintainer authorized a separate disposable installation using the existing validated `dbbea439` ISO and final
+The maintainer authorized a separate disposable installation using the existing validated `17c1ee09` ISO and final
 committed runtime, not a new ISO build. The first standalone runtime archive mistakenly reused the reference
 harness's overlay subtree list without the generated `packages/` payload. That list is suitable for overlaying an
 existing embedded runtime, not for assembling a standalone one. The first installation stopped before configure
@@ -3249,7 +3249,7 @@ The failure was observed through attended screenshots; its full live records wer
 The corrected input includes the final committed embedded subtrees, a generated source identity and both Limine
 packages extracted directly from the checksum-validated original ISO. The native manifest loader rejects the old
 incomplete input and validates both package SHA256 values in the complete input. All 159 committed source files
-were byte-compared with `dfd5bf21`; source/input secret scans passed. Inputs and diagnostics remain under HOST
+were byte-compared with `6a249663`; source/input secret scans passed. Inputs and diagnostics remain under HOST
 `build/20261021T135624Z-complete-target-input/` and
 `evidence/development-workbench/20261021T135624Z-complete-target-input/` respectively. These are ignored outputs,
 not product source or a new laboratory provisioning framework.
@@ -3272,7 +3272,7 @@ Do not use the ISO's older launcher. This is explicit development code delivery,
 After reported installation success and a separately coordinated shutdown, the same disk booted with neither
 optical medium attached. The selected installed user is `viespejo`. Dedicated-key SSH used verified host identity,
 strict checking, no agent forwarding and no root SSH. Password/sudo entry stayed in visible attended terminals;
-only the dedicated public key was authorized. The installed identity independently reports clean `dfd5bf21`.
+only the dedicated public key was authorized. The installed identity independently reports clean `6a249663`.
 
 The maintainer authorized exporting only `configure-run.tsv`, `packages.tsv`, `sources.tsv` and `configure.log`,
 then separately authorized two installed `mirroros-configure` runs and their allowlisted exports. Each export was
@@ -3280,10 +3280,10 @@ checked for exact filenames, regular-file types and private ownership/modes, and
 HOST evidence root:
 `evidence/development-workbench/20261021T135624Z-complete-target-input/installed-boot/`.
 
-- `target/`: run `20261021T142057Z-6e44f2c8-8c51-4487-8513-04d3539498ef`, context target, clean `dfd5bf21`,
+- `target/`: run `20261021T142057Z-6e44f2c8-8c51-4487-8513-04d3539498ef`, context target, clean `6a249663`,
   outcome 0, all eight steps changed with passed postconditions; 14:20:51 through 14:27:07 UTC.
 - `running/first/`: run `20261021T144521Z-c5b1c242-d06d-452f-b467-8ca089a1d9fd`, context running,
-  clean `dfd5bf21`, outcome 0, all eight steps unchanged with passed postconditions.
+  clean `6a249663`, outcome 0, all eight steps unchanged with passed postconditions.
 - `running/second/`: run `20261021T144530Z-79fc1d44-77f4-4857-9251-36457d7c2f6b`, same identity/context,
   outcome 0, all eight steps unchanged with passed postconditions.
 - Both running logs are complete 616-byte records: existing `.pi` preserved, no installation transactions and
@@ -3324,7 +3324,7 @@ The subsequent complete checklist and private-provider confirmation apply to thi
 the earlier target/running source records correctly retain the older Neovim revision. No claim is made that those
 records were regenerated after this final external update.
 
-MirrorOS runtime identity remains clean `dfd5bf21`; pi-config remains the previously recorded `37ae549a`. These final
+MirrorOS runtime identity remains clean `6a249663`; pi-config remains the previously recorded `37ae549a`. These final
 procedure consolidations are documentation-only delivery, separate from the validated runtime. The active HOST
 MirrorOS/Neovim checkouts were not silently updated. Historical explicitly authorized host/publication/credential exceptions remain in the execution
 record and must not be replaced by a blanket claim that no such changes ever occurred. Final whole-task review

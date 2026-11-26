@@ -97,7 +97,7 @@ unchanged and is cited as prior context.
 
 ## DEC-038
 - **Question**: How is plan 02-16 committed?
-- **Context/Nuances**: Earlier plan executions made no commits; the 02-15 change was committed afterwards by the user as `55acd52 feat: add running-system graphical configure stage`. The history follows Conventional Commits.
+- **Context/Nuances**: Earlier plan executions made no commits; the 02-15 change was committed afterwards by the user as `eda3685 feat: add running-system graphical configure stage`. The history follows Conventional Commits.
 - **User Response**: Agreed with the recommendation.
 - **Decision**: (1) No commits during task execution; committing is the last step of the plan, after the human checkpoint is approved, and only after the user explicitly confirms the message and the files. (2) Two commits: `fix(install): keep engine-phase texts within the console width` (DEC-026: descriptions, regenerated fixtures and snapshots, the width test, and the wrapped engine-phase `ui_failure`), independent and revertible on its own; and `feat(install): configure the graphical environment from the guided installer` with everything else, including this interview's artifacts. (3) Before each commit: `gitleaks dir --no-banner --redact .` and `git diff --check` are clean, and nothing from `build/`, `dist/`, `evidence/`, or `.agents/` is included.
 - **Status**: Accepted

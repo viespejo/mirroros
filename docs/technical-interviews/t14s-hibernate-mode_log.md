@@ -46,7 +46,7 @@ Source finding: local todo `TODO-582784b9` (Finding 1: S4 entry aborts in `platf
 
 ## DEC-006
 - **Question**: Which format versions change?
-- **Context/Nuances**: The plan gains a resolved key (`hibernate_mode`) and an operation kind (`configure_hibernate_mode`); the policy gains a key with its own schema. Precedent: Story 2.6 (`88e0413`) advanced the plan from 3 to 4 for a content change; earlier plans are rejected with `plan_format_unsupported` and regeneration guidance, never migrated.
+- **Context/Nuances**: The plan gains a resolved key (`hibernate_mode`) and an operation kind (`configure_hibernate_mode`); the policy gains a key with its own schema. Precedent: Story 2.6 (`4fc54e7`) advanced the plan from 3 to 4 for a content change; earlier plans are rejected with `plan_format_unsupported` and regeneration guidance, never migrated.
 - **User Response**: A.
 - **Decision**: Installation plan advances from format 4 to 5 and installation policy from 3 to 4. Choices stay at 3 because the key is not editable. Target facts (2), target definition (1), `install-run.json`, and `approval-record.json` are unchanged, unless implementation finds a record that embeds the plan version, in which case it is adjusted and documented in the same change. An optional key with an implicit `platform` is rejected because it contradicts strict validation without reinterpretation. Plans are ephemeral, so the cost is nil.
 - **Status**: Accepted

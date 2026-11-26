@@ -67,7 +67,7 @@ Provenance is one of `measured`, `observed manually`, or `source-reviewed`. Ever
 cites its evidence run-id.
 
 Run-ids are shortened to the timestamp and the first UUID block; the evidence directory name is the
-full run-id. All runs were made at commit `144eff7` with `dirty: false`.
+full run-id. All runs were made at commit `270ed65` with `dirty: false`.
 
 | Short run-id | Engine | Kind |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ canary search result exists for it.
 | Upstream change exposure (pinned source review) | See below | See below |
 | Dependencies added to the live environment | `archinstall 4.5-1` and `python 3.14.7-1` (both in the qualified bundle), on top of the tools the finalization calls | `arch-install-scripts` and the tools the script calls |
 
-Line counts are `wc -l` over the files above at commit `144eff7`; "without blanks and comments" drops
+Line counts are `wc -l` over the files above at commit `270ed65`; "without blanks and comments" drops
 blank lines and lines starting with `#`. The JSON template counts fully because it holds no comments.
 
 ### Upstream change exposure

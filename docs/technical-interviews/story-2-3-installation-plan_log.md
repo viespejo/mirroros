@@ -155,7 +155,7 @@
 - **Status**: Accepted
 
 ## TODO-005
-- **Question**: Confirm on the rebuild that the 180-second `container-stop` deadline (`88d5244`, Story 2.2 follow-up) is sufficient.
+- **Question**: Confirm on the rebuild that the 180-second `container-stop` deadline (`ed1fa54`, Story 2.2 follow-up) is sufficient.
 - **Status**: Pending (during execution)
 
 ## DEC-017

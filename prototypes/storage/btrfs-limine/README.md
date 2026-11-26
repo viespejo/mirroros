@@ -80,7 +80,7 @@ session from the ISO on the serial console.
 
 ## Result
 
-Counted runs at commit `331155d` (`dirty: false`); the full comparison is in
+Counted runs at commit `6c285ad` (`dirty: false`); the full comparison is in
 [`../README.md`](../README.md).
 
 | Case | Result | Provenance | Run-id |

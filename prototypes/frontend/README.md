@@ -73,7 +73,7 @@ derives `<track>/<name>/<run-id>`.
 
 ## Result matrix
 
-Both evidence runs executed at commit `78af2aefc722ccfe1bf6a13368f701d0d0653957` with `dirty: false`,
+Both evidence runs executed at commit `e66eaa676ab55ba392bba265daaf1220c50c224a` with `dirty: false`,
 Gum `2.0.2 (879f048)`. Earlier runs were development runs or predate fix commits and do not count. Cells
 show the class and the short run-id (`a1144b57` for `terminal`, `c810f5e8` for `vt`).
 

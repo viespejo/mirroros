@@ -21,7 +21,7 @@
 - **Source path:** `/usr/share/archiso/configs/releng/`
 - **Import method:** Resolve and Cosign-verify the official Arch-owned OCI image digest; install Archiso from the signed official `extra` repository; run `pacman -Qkk archiso`; export the profile with `docker cp`; compare the complete path set, path types, file contents, symlink targets, and executable bits before committing the pure vendor snapshot.
 - **Pacman container note:** The OCI image's `NoExtract` rules excluded package-owned documentation and manual paths. For this import only, those two patterns were temporarily removed inside disposable acquisition containers so `pacman -Qkk archiso` could check every package-owned path. The configured `SigLevel` was unchanged, and no host configuration was modified.
-- **Vendor import commit:** `824022d16d7ffd2646d7226b7b13e8b43592b020`
+- **Vendor import commit:** `e1236ad10ea45ea124709baa067c757b15e4417a`
 
 ## Licensing and boot scope
 
@@ -31,7 +31,7 @@ The supported boot scope is **UEFI/OVMF only**, using systemd-boot. The reviewed
 
 ## Local delta
 
-- **Baseline:** vendor import commit `824022d16d7ffd2646d7226b7b13e8b43592b020`.
+- **Baseline:** vendor import commit `e1236ad10ea45ea124709baa067c757b15e4417a`.
 - **Functional summary:** Embed the MirrorOS installer entry point and tty1 startup integration, Node.js/Gum runtime declarations and executable permissions; preserve NoCloud orchestration. Apply the [approved package audit](../../docs/procedures/iso-size-and-live-branding.md): 62 retained x86_64 declarations, 69 removed declarations, associated service/agent/speech and BIOS resource cleanup. Set MirrorOS ISO metadata, live hostname, welcome and boot titles; add a live-only regular `/etc/os-release` override with Arch lineage. Preserve upstream technical paths, firmware, network configuration, SSH policy and package signature policy. Installed-system policy is separate. Under [ADR 0018](../../docs/adr/0018-native-live-display-and-installer-presentation.md), the single normal live entry preserves the firmware/kernel display choice without a MirrorOS mode request; the ADR 0017 preference and redundant native-display entry are removed. Both retained GRUB configurations carry the same reversal without expanding boot qualification. No package, persistent font, installed boot parameter, or graphical scaling policy changes.
 - **Shared live splash (ADR 0019):** Add official-repository `plymouth` as a live-only presentation dependency beyond the 62-declaration reduction baseline (63 current declarations). Its rolling version is recorded in the built native package manifest. Add its hook immediately after `udev` and `quiet splash` once to normal systemd-boot and retained GRUB lines, preserving other hooks, root arguments, firmware/kernel display choice, editor policy and installer startup. The builder installs official-repository `librsvg` in the build container (not a new live declaration), then renders/validates branding and copies the original MirrorOS theme from captured capabilities into container-local `/live-profile`; captured `/profile` stays read-only. No vendor import or third-party theme code is added. [Build procedure](../../docs/procedures/build.md#construction-and-timeouts) and [ADR 0019](../../docs/adr/0019-shared-symbol-and-live-splash.md) govern this additive delta; the previous no-package-change statement describes ADR 0018 only.
 - **Installer coexistence (ADR 0022):** Capture the original MirrorOS `operations/boot-first` command and `operations/lib/uefi-boot-entry.sh` alongside the existing installer/configure code. Declare ISO modes `0:0:755` for the command and `0:0:644` for the library in `profiledef.sh`, independent of checkout modes. The live engine uses the shared library for explicit firmware registration and delivers the installed command for manually restoring MirrorOS-first order; no automatic service or live launcher is added. [ADR 0022](../../docs/adr/0022-installer-coexistence-and-uefi-boot-entry.md) and the [build procedure](../../docs/procedures/build.md) govern this extension. Capture and static permission tests do not establish ISO build, firmware, or hardware qualification; those remain pending.
@@ -42,7 +42,7 @@ The supported boot scope is **UEFI/OVMF only**, using systemd-boot. The reviewed
 Run from `main` after the merge commit; `HEAD` then identifies the reviewed integration commit:
 
 ```sh
-VENDOR_BASELINE_COMMIT='824022d16d7ffd2646d7226b7b13e8b43592b020'
+VENDOR_BASELINE_COMMIT='e1236ad10ea45ea124709baa067c757b15e4417a'
 git diff --no-ext-diff --binary "$VENDOR_BASELINE_COMMIT" HEAD \
   -- image/archiso ':(exclude)image/archiso/UPSTREAM.md'
 git diff --stat "$VENDOR_BASELINE_COMMIT" HEAD \

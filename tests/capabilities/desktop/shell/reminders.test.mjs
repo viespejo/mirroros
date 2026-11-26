@@ -74,8 +74,8 @@ test('the prompt submits an argument vector and sends a transient invalid-input 
   assert.match(flow, /function dismiss\(\) \{\s*root\.opened = false\s*\}/);
 });
 
-// Reminders are delivered through the shared sender as mirroros-action (ddd1871); the reminder app name has no
-// special case since the Quattro engine (44fc705).
+// Reminders are delivered through the shared sender as mirroros-action (8d4f45c); the reminder app name has no
+// special case since the Quattro engine (5cd301f).
 test('reminders reach quiet mode through the shared sender application name', () => {
   assert.equal(Delivery.bypassesQuiet({ app: 'mirroros-action', urgency: NORMAL }), true);
   assert.equal(Delivery.bypassesQuiet({ app: 'reminder', urgency: CRITICAL }), false);

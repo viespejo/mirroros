@@ -441,10 +441,10 @@ emulated audio is done and the bundle handoff is verified.
   previous launcher is kept as `vm.before-audio.<timestamp>.bak` [DEC-027].
 - Guest booted with `vm boot --spice --gl --audio --ssh-port 2222`: one HDA
   card with an analog output and an analog input node.
-- Base: host bundle of `ec84d74` (SHA-256
+- Base: host bundle of `2ac3cab` (SHA-256
   `89522b0d1e2e5d2b003d84c4127c67aa41e32890c1f953b277f740b9ec01dd1d`), checksum
   verified in the guest, cloned on branch `story-4-4-panels-prototype`.
-- `configure` at `ec84d74` was run in the guest, with sudo entered by the
+- `configure` at `2ac3cab` was run in the guest, with sudo entered by the
   maintainer: all 19 step postconditions passed; only `system/audio` and
   `system/network` changed; `desktop/shell` was unchanged, so the prototype
   starts from the installed shell.
@@ -566,9 +566,9 @@ row or level; `auto_null` is not listed. Screenshot in ignored
 ### Handoff
 
 - Source: guest branch `story-4-4-panels-prototype` at
-  `053e7c304f6c93c30e5161ad263b3ebc41eb3176`, three commits over `ec84d74`.
+  `053e7c304f6c93c30e5161ad263b3ebc41eb3176`, three commits over `2ac3cab`.
 - Bundle: incremental, requires
-  `ec84d744778ed2efceb87760c959cfa82f86340f`. Guest and host SHA-256 matched:
+  `2ac3cabdc91a3e71da0dbc1f1a4ee65406bb4b29`. Guest and host SHA-256 matched:
   `326270bc47f5114080a6e08b044380763a5794d18a119fa38be134e2d063ae08`.
 - `git bundle verify` passed in the guest and on the host; the bundle never
   entered the active host branch.
@@ -634,7 +634,7 @@ summary in ignored `evidence/shell-panels/t14s-20261107/`.
   link (no Ethernet cable), one saved WPA2 profile on 5 GHz; `iw` not
   installed; Bluetooth with three paired devices, none using legacy PIN
   pairing, not pairable and not discoverable.
-- Delivery: the base bundle (`ec84d74`) and the prototype bundle (`053e7c3`)
+- Delivery: the base bundle (`2ac3cab`) and the prototype bundle (`053e7c3`)
   were copied to a temporary directory, their checksums matched, `git bundle
   verify` passed and the prototype branch was cloned clean. The prototype
   model tests passed there (audio 7, network 6, audio availability 5).
@@ -816,7 +816,7 @@ TODO-006 is resolved.
   outside the repository; nothing built or run. No candidate run deferred to
   Task 4.
 - 2026-11-07: Laboratory audio flag added and documented; guest configured at
-  `ec84d74`; Omarchy 4.5 re-extracted read-only and cleaned up. Shared
+  `2ac3cab`; Omarchy 4.5 re-extracted read-only and cleaned up. Shared
   container and audio panel prototyped on the guest branch (`a0c9a29`,
   `d597222`) and reviewed by the maintainer. Network panel, run without audio
   and handoff pending.

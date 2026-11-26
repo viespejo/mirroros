@@ -235,8 +235,8 @@ overrides, and mouse activation of the update notification's default button
 Reference VM `mirroros-ref` (2026-11-23), not reinstalled: google-chrome 158.0.8127.36-1.1, xdg-desktop-portal
 1.22.1-2, -hyprland 1.5.0-1, -gtk 1.15.3-2, strata-bin 1.2.1-1.1, Hyprland 0.57.2-1, foot 1.28.0-2, cliphist
 1:0.7.0-2. The deployed state was the 02-44 candidate `bd9a901`. Running configure for this plan ran from a
-checksummed Git bundle of HEAD `69010eb`, not from the installed snapshot, whose `identity.json` still reports the
-guided-install ISO revision `7caad84` (dirty). Records are in `evidence/story-4-5/02-45/browser-checks.md`
+checksummed Git bundle of HEAD `bddf2ec`, not from the installed snapshot, whose `identity.json` still reports the
+guided-install ISO revision `9f09968` (dirty). Records are in `evidence/story-4-5/02-45/browser-checks.md`
 (ignored, not committed).
 
 **Clean-install limit:** the only guided installation with Chrome is the 02-43 install from an explicitly approved

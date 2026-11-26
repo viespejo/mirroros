@@ -39,7 +39,7 @@ host-driven reconstruction acceptance.
 - Guest hostname `mirroros-ref`, user `viespejo`, Arch Linux, kernel
   7.2.11-arch1-1, Hyprland 0.56.2-4, uwsm 0.27.1-1, git 2.56.0-1,
   qt6-declarative 6.12.0-2. `quickshell` is not installed.
-- Installed MirrorOS runtime identity: `d9edb3dc`, clean, with no Git checkout
+- Installed MirrorOS runtime identity: `ac40d424`, clean, with no Git checkout
   in the guest. Guest `~/code/pi-config` is at `37ae549a` and `~/code/nvim` at
   `b0208048`.
 - Guest disk: 30 GiB with about 21 GiB free; 3.9 GiB RAM.
@@ -67,8 +67,8 @@ personally. A restore removes that key; repeat the authorization if needed.
 
 ## Prototype checkout
 
-- Base commit: `08f17de9943730050d4787c50d1cc138c83f5bf5` (host `main`). It
-  differs from the installed runtime identity `d9edb3dc` only in
+- Base commit: `42381107ca9160585c45d2f2d861ceb7465410bc` (host `main`). It
+  differs from the installed runtime identity `ac40d424` only in
   `capabilities/workflow/pi/defaults/APPEND_SYSTEM.md`, which does not affect
   the runtime.
 - Transfer: host `git bundle` of `HEAD` with SHA256
@@ -272,7 +272,7 @@ table is produced in Task 2.
   - Source: `fb04d2efdd760ee44736fd58df03dd371e8d2141`, clean guest branch
     `story-4-3-prototype`. No push, active-branch integration or VM shutdown.
   - `prototype.bundle` is incremental and requires base
-    `08f17de9943730050d4787c50d1cc138c83f5bf5`, confirmed present in the host
+    `42381107ca9160585c45d2f2d861ceb7465410bc`, confirmed present in the host
     repository. Restore only in a repository containing that base.
   - Guest and host bundle SHA256 matched:
     `3dc94f75c9eb3692b0c5ee9f40025a2335911cf160399a7b95b14d23d8a53b5e`.
@@ -371,7 +371,7 @@ table is produced in Task 2.
     Only selected shell/lock/Hyprland-provider source, attribution and 12
     current evidence files were retrieved; no bundle or integration.
   - Host Gitleaks default rules, redacted, ignoring allow comments: source,
-    selected evidence and prototype history (`08f17de..6d7314f`) all passed
+    selected evidence and prototype history (`4238110..6d7314f`) all passed
     before archives were retained. This does not cover all disposable evidence
     or replace the final Task 3 selected-export check.
   - Host ShellCheck scanned nine Bash files and exited 1: seven diagnostics,
@@ -476,7 +476,7 @@ deferred tests remain deferred and failed behavior remains failed.
   branch `story-4-3-prototype`. Its sole delta from product source is the
   211-line experimental recipe at `docs/procedures/desktop-shell-prototype.md`.
   No product change or attended rerun accompanied that documentation commit.
-- Bundle prerequisite: `08f17de9943730050d4787c50d1cc138c83f5bf5`.
+- Bundle prerequisite: `42381107ca9160585c45d2f2d861ceb7465410bc`.
   This is an incremental bundle, not a self-contained full-history clone.
 - Guest bundle directory:
   `~/mirroros/build/story-4-3-prototype/handoff-87f4cbd/`.

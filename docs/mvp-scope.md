@@ -76,7 +76,7 @@ never project-owned QML.
 | Capture extras | configure | Neutral Color, direct OCR and QR commands with Hyprland backends and Capture menu entries | Story 4.5 plan 02-41; SUPER+PRINT for Color, SUPER+CTRL+PRINT for direct OCR, QR menu-only. Direct OCR uses ordinary clipboard history and defaults to English plus Spanish only for an installation with Spanish language or formats. QR is copied as sensitive and excluded from history. Reference-VM checkpoint approved in plan 02-41 ([screenshots procedure](procedures/screenshots.md#color-direct-ocr-and-qr-code)) |
 | Keyboard shortcuts | configure | Hyprland native configuration | Conventions belong to Story 4.3, which delivers the approved Omarchy-first key table; each later slice binds its own reserved actions. The session provides `us` and `es` (`us` first); the greeter keeps the resolved layout; both default to Right Alt Compose; AltGr overrides use native ownership rules in the configure procedure |
 
-Story 4.3 source is delivered through configure at reviewed candidate `8c3c3cc` (plan 02-19). Clean-reference
+Story 4.3 source is delivered through configure at reviewed candidate `ba6a546` (plan 02-19). Clean-reference
 target/running application, an unchanged second running run, native binding reload, session stop/start, one
 shell-failure recovery and bounded attended lock/counter checks have evidence. Final acceptance remains open:
 mouse drag remains failed under the reference-VM-only DEC-029 exception, and quiet diagnostics retain a DEC-030

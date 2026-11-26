@@ -559,7 +559,7 @@ evidence and choose a new absent or empty `--output` directory for each rerun.
 ## Story 4.3 reconstruction checkpoint
 
 Plan 02-19 Task 3 has reference evidence at clean candidate
-`8c3c3cccc46421598b1fce47a330452c78230a80`; final story acceptance is still open. The installation used a
+`ba6a54634d66aa8cc9e40b2c15d4afa1f514c014`; final story acceptance is still open. The installation used a
 verified older base ISO plus explicit candidate input, not an unchanged candidate release ISO.
 
 | Context | Native run ID | Outcome |

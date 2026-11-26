@@ -430,7 +430,7 @@ test('layout bindings cycle through the owned keyboard-mode command and stay ina
 
 test('global shortcut bindings name shortcuts the shell registers', { skip: !lua && 'no Lua interpreter' }, () => {
   const globals = bindings.map(binding => binding.action).filter(action => action.startsWith('global '));
-  // The notification panel global was retired for the Omarchy 4.5 notification shortcuts (fa78db7).
+  // The notification panel global was retired for the Omarchy 4.5 notification shortcuts (9ee9235).
   assert.ok(!globals.includes('global mirroros:panel.notifications'));
   assert.equal(byChord.get('CTRL+SUPER+COMMA').action, 'qs ipc -p /usr/share/mirroros/shell call notifications keyboard');
   for (const name of ['bluetooth', 'network', 'audio', 'display', 'power', 'clock', 'weather', 'worldclock']) assert.ok(globals.includes(`global mirroros:panel.${name}`), name);

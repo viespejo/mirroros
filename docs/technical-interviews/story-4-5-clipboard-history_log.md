@@ -131,7 +131,7 @@ boundary table and interview handoff. Planned as 02-38 after plans 02-36 and 02-
 
 ## DEC-010
 - **Question**: What is the capability layout, the watcher unit design and the configure step position?
-- **Context/Nuances**: Plan 02-37 is committed (`025a20c`..`5737e9b`); `capabilities/configure-steps` has 24 steps.
+- **Context/Nuances**: Plan 02-37 is committed (`3e7323f`..`88b86f4`); `capabilities/configure-steps` has 24 steps.
   `wl-clipboard` is declared in `desktop/shell` and `workflow/tmux`, `fzf` in `workflow/shell`. User units follow
   `mirroros-bt-agent.service`: `cfg_tracked_file` into `/etc/systemd/user`, `cfg_user_unit_enable …
   graphical-session.target`, enable-only, starting at the next graphical login. Precedents for read-only session

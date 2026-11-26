@@ -37,7 +37,7 @@ Plan 02-03 answered it with a single-candidate contract check (points C1 to C10)
 
 ## Evidence
 
-Both counted runs used commit `78af2aefc722ccfe1bf6a13368f701d0d0653957` with `dirty: false` and Gum `2.0.2 (879f048)`. Raw results are under the ignored `evidence/prototypes/frontend/contract-check/<run-id>/`. The matrix is in [`prototypes/frontend/README.md`](../../prototypes/frontend/README.md#result-matrix).
+Both counted runs used commit `e66eaa676ab55ba392bba265daaf1220c50c224a` with `dirty: false` and Gum `2.0.2 (879f048)`. Raw results are under the ignored `evidence/prototypes/frontend/contract-check/<run-id>/`. The matrix is in [`prototypes/frontend/README.md`](../../prototypes/frontend/README.md#result-matrix).
 
 | Surface | `TERM` | Run ID |
 | --- | --- | --- |

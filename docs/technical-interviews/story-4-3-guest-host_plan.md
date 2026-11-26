@@ -90,7 +90,7 @@ The maintainer confirmed monitoring and approving the guest prototype work and a
 
 ## Verified handoff and future planning input
 
-The host has the incremental bundle at ignored `evidence/desktop-shell-prototype/handoff-6d7314f/`, verified against the guest checksum and with `git bundle verify`. Product source is `6d7314fbed2c2db0db5794529479669320fc6687`; handoff commit `87f4cbde9d2a0a54dd0064662d5e034605a8fd48` adds only the committed experimental recipe. Restoration requires base `08f17de9943730050d4787c50d1cc138c83f5bf5`. The isolated host review checkout is clean at the handoff commit; no product integration occurred.
+The host has the incremental bundle at ignored `evidence/desktop-shell-prototype/handoff-6d7314f/`, verified against the guest checksum and with `git bundle verify`. Product source is `6d7314fbed2c2db0db5794529479669320fc6687`; handoff commit `87f4cbde9d2a0a54dd0064662d5e034605a8fd48` adds only the committed experimental recipe. Restoration requires base `42381107ca9160585c45d2f2d861ceb7465410bc`. The isolated host review checkout is clean at the handoff commit; no product integration occurred.
 
 The 42 selected evidence files matched guest hashes and passed secret scans, alongside prototype history and selected source. The procedure records commands, measurements, accepted/rejected/unresolved directions and actual check scope. Non-graphical model/provenance/i18n checks passed; ShellCheck retains seven test-only diagnostics. Historical runtime and QML results were not rerun during the handoff. The maintainer selected A (Accept) for the overall Task 3 post-apply review, accepting the bounded experimental result and verified handoff without production adoption.
 
@@ -141,7 +141,7 @@ The subsequent production plan is 02-19, phase metadata 02-new-phase, with the s
 Plan 02-19 Tasks 1/2 are accepted; Task 3 received A (Accept) for its bounded evidence and listed limits. The
 [execution checkpoint](story-4-3-guest-host_log.md#production-execution-checkpoint--2026-10-25) and
 [active procedure](../procedures/desktop-shell.md#final-source-verification-checkpoint) record the actual
-candidate `8c3c3cc`, target/running identities, selected suites, attended outcomes and failed/blocked attempts.
+candidate `ba6a546`, target/running identities, selected suites, attended outcomes and failed/blocked attempts.
 These later execution results supersede historical pending-choice lists without rewriting prototype outcomes.
 
 Clean reconstruction, unchanged repeated running configure, qualified bounded production counter behavior,

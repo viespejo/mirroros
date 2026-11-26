@@ -39,7 +39,7 @@ The question is which engine, Archinstall JSON/CLI or native Arch commands, shou
 
 ## Evidence
 
-All runs used the boot-qualified bundle A, commit `144eff7`, and `dirty: false`. Raw results are under the ignored `evidence/prototypes/installation/<engine>/<run-id>/`; the comparison, with the provenance of every cell, is in [`prototypes/installation/README.md`](../../prototypes/installation/README.md).
+All runs used the boot-qualified bundle A, commit `270ed65`, and `dirty: false`. Raw results are under the ignored `evidence/prototypes/installation/<engine>/<run-id>/`; the comparison, with the provenance of every cell, is in [`prototypes/installation/README.md`](../../prototypes/installation/README.md).
 
 - **Counted unattended runs.** Each engine completed two runs with every postcondition passed. Native: `20261006T165554Z-f8e92294` (112 s) and `20261006T165859Z-5c61dee2` (84 s). Archinstall: `20261006T170225Z-04586fed` (110 s) and `20261006T170512Z-ace9ccf1` (121 s). Both engines pass the same postconditions, so the final installed state does not separate them.
 - **Failure injection (unreachable mirrorlist).** Native `20261006T170130Z-bacdedaf`: engine exit 1, pacman's own error preserved, disk partitioned and mounted. Archinstall `20261006T170810Z-64e01275`: engine exit 1, generic message, disk untouched. Both runs exit 3 and neither reports success.

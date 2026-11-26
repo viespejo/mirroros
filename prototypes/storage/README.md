@@ -28,7 +28,7 @@ Raw results: `evidence/prototypes/storage/<variant>/<run-id>/` (ignored).
 
 ## Counted runs
 
-All counted runs use commit `331155d7fee84c0d19ab7c87523a925ea4b80231` (commit 1) with `dirty: false`.
+All counted runs use commit `6c285ad17e8941f25ce9df9415c62dc3662b2cee` (commit 1) with `dirty: false`.
 Cells below cite the short run-id (timestamp and first UUID group); the full run-id names the ignored
 evidence directory `evidence/prototypes/storage/<variant>/<run-id>/`.
 
@@ -63,7 +63,7 @@ provenance and its evidence run-id (or source revision). Run-ids are the short i
 | `/home` retention | Marker survived D1 and D2. Measured, `…155452Z-9db16ef8`, `…160124Z-46c3c2c4`. | Marker survived D1 and D2 (`@home` is outside the restore). Measured, `…161057Z-99b85d90`, `…161735Z-5e1e7a85`. | Marker survived D1 and D2. Observed manually, `…181105Z-1b4408a0`, `…183708Z-0ddfe7ea`. |
 | Hibernation | Configuration postcondition passed; one real cycle resumed. Pending image: after the rescue session the disk boot was a normal boot, with no resume (`not_hibernated` after 180 s). Measured, `…160807Z-068dd7f5`; observed manually, `…191629Z-ee1b3c98`. | Same pattern; the session also restored `@` from the baseline before the disk boot. Measured, `…162419Z-696e5e5a`; observed manually, `…193917Z-792f4175`. | Cycle resumed. Pending image: the session shows no rescue script and a mount listing only; the disk boot was a normal boot, with no resume. Measured, `…162711Z-d0a9bcc1`; observed manually, `…195628Z-e239b0d8`. See [Evidence limits](#evidence-limits). |
 | Dependencies and provenance | Official repositories only. Source-reviewed, [`control/stage.sh`](control/stage.sh). | Adds `btrfs-progs`, `snapper`, `snap-pac`, `compsize` (official repositories). Source-reviewed, [`btrfs-rescue/stage.sh`](btrfs-rescue/stage.sh). | Adds `limine` and official dependencies, plus two AUR packages (single maintainer) pinned by AUR and upstream commits, built with Gradle and GraalVM `native-image` over the network; Maven Central dependencies pinned by version only; `base-devel` and `git` present. Source-reviewed, [`btrfs-limine/README.md`](btrfs-limine/README.md#limine-snapshot-tooling-provenance-review) (review date 2026-10-07). |
-| Maintenance cost | 150 variant lines (`stage.sh` 72, `recover` 59, `run` 19). Measured by `wc -l`, commit `331155d`. | 162 variant lines (`stage.sh` 50, `recover` 93, `run` 19) plus the 100-line shared Btrfs stage. Measured by `wc -l`, commit `331155d`. | 135 variant lines (`stage.sh` 81, `aur-build.sh` 35, `run` 19) plus the 100-line shared Btrfs stage; no recovery script, but a two-package AUR pin to maintain. Measured by `wc -l`, commit `331155d`. |
+| Maintenance cost | 150 variant lines (`stage.sh` 72, `recover` 59, `run` 19). Measured by `wc -l`, commit `6c285ad`. | 162 variant lines (`stage.sh` 50, `recover` 93, `run` 19) plus the 100-line shared Btrfs stage. Measured by `wc -l`, commit `6c285ad`. | 135 variant lines (`stage.sh` 81, `aur-build.sh` 35, `run` 19) plus the 100-line shared Btrfs stage; no recovery script, but a two-package AUR pin to maintain. Measured by `wc -l`, commit `6c285ad`. |
 | ESP occupancy with several snapshots | Not measured. Snapshots do not exist in this variant. | Not measured. Snapshots stay in `@snapshots`, not on the ESP (design, source-reviewed). | Not measured. The tools copy a kernel and initramfs per snapshot entry to the ESP and stop at `LIMIT_USAGE_PERCENT=85` (source-reviewed, [`btrfs-limine/README.md`](btrfs-limine/README.md)). Snapper held 2 snapshots before and 4 after damage in `…181105Z-1b4408a0` (measured), but the entry count and ESP usage were not collected. |
 | Architecture impact | None: this is the current baseline. Source-reviewed, [`docs/architecture.md`](../../docs/architecture.md). | Would amend the ext4 and systemd-boot statements and `docs/epics.md` lines 164 and 519; adds Snapper and a rescue recovery script to later recovery work. Source-reviewed. | Same amendments as `btrfs-rescue`, plus a Limine boot loader and an AUR build path routed through Story 3.2. Source-reviewed. |
 
@@ -104,14 +104,14 @@ prototypes/storage/guest/install`. Its hunks are, in file order:
    the unattended boot with exit status 32 (`umount: /mnt: target is busy`). Diagnosed with
    `fuser -vm /mnt` in a development run (`control`, `20261007T092852Z-1c084301`, observed in the
    guest serial log). The same failure occurs on a clean `HEAD`, so it is upstream drift and not a
-   change of this plan. `native-arch` stays untouched (ADR 0002 pins it to `144eff7`).
+   change of this plan. `native-arch` stays untouched (ADR 0002 pins it to `270ed65`).
 
 Every other function (`run`, `put`, `set_password`, `install_base`, localization, time and identity,
 system tweaks, and accounts) is identical to the original.
 
 ## Development validation (Task 5; not counted)
 
-All runs below are development evidence at commit `7423b2e` with `dirty: true`, not counted
+All runs below are development evidence at commit `927be52` with `dirty: true`, not counted
 comparison runs. Full run IDs identify the ignored evidence directories under
 `evidence/prototypes/storage/<variant>/` (or `installation/native-arch/` for the regression).
 

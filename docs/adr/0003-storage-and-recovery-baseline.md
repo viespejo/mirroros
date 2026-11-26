@@ -38,7 +38,7 @@ Plan 02-02 built three non-production prototypes on the native installation engi
 
 ## Evidence
 
-All counted runs used commit `331155d7fee84c0d19ab7c87523a925ea4b80231` with `dirty: false`, on the boot-qualified bundle A. Raw results are under the ignored `evidence/prototypes/storage/<variant>/<run-id>/`. The comparison, with the provenance of every cell, is in [`prototypes/storage/README.md`](../../prototypes/storage/README.md).
+All counted runs used commit `6c285ad17e8941f25ce9df9415c62dc3662b2cee` with `dirty: false`, on the boot-qualified bundle A. Raw results are under the ignored `evidence/prototypes/storage/<variant>/<run-id>/`. The comparison, with the provenance of every cell, is in [`prototypes/storage/README.md`](../../prototypes/storage/README.md).
 
 - **D1 and D2 recovery (measured for the automated rescue variants, observed manually for Limine).** In every case the system failed as confirmed and was recovered, the `/home` marker survived, and diagnostics were kept for D1 and not observable for D2 because the kernel never reached userspace.
   - `control`: D1 `20261007T155452Z-9db16ef8` and D2 `20261007T160124Z-46c3c2c4`; recovered from rescue media in 3 steps each.
@@ -46,7 +46,7 @@ All counted runs used commit `331155d7fee84c0d19ab7c87523a925ea4b80231` with `di
   - `btrfs-limine`: D1 `20261007T181105Z-1b4408a0` and D2 `20261007T183708Z-0ddfe7ea`; recovered by selecting a snapshot entry, with no rescue media.
 - **Hibernation (measured).** One real cycle resumed in each variant: `control` `20261007T160807Z-068dd7f5`, `btrfs-rescue` `20261007T162419Z-696e5e5a`, `btrfs-limine` `20261007T162711Z-d0a9bcc1`. The configuration postcondition passed in each.
 - **Pending hibernation image (observed manually).** `control` `20261007T191629Z-ee1b3c98`, `btrfs-rescue` `20261007T193917Z-792f4175`, `btrfs-limine` `20261007T195628Z-e239b0d8`. In all three the disk boot after the session was a normal boot with no resume.
-- **Dependencies and maintenance (source-reviewed and measured).** `control` uses official repositories only. The Btrfs options add `btrfs-progs`, `snapper`, `snap-pac`, and `compsize` from official repositories. `btrfs-limine` adds `limine` and two AUR packages, pinned by AUR and upstream commits in [`prototypes/storage/btrfs-limine/README.md`](../../prototypes/storage/btrfs-limine/README.md#limine-snapshot-tooling-provenance-review). MirrorOS-owned variant lines at commit `331155d`: 150 (`control`), 162 plus a 100-line shared Btrfs stage (`btrfs-rescue`), 135 plus the same shared stage (`btrfs-limine`).
+- **Dependencies and maintenance (source-reviewed and measured).** `control` uses official repositories only. The Btrfs options add `btrfs-progs`, `snapper`, `snap-pac`, and `compsize` from official repositories. `btrfs-limine` adds `limine` and two AUR packages, pinned by AUR and upstream commits in [`prototypes/storage/btrfs-limine/README.md`](../../prototypes/storage/btrfs-limine/README.md#limine-snapshot-tooling-provenance-review). MirrorOS-owned variant lines at commit `6c285ad`: 150 (`control`), 162 plus a 100-line shared Btrfs stage (`btrfs-rescue`), 135 plus the same shared stage (`btrfs-limine`).
 - **DEC-007 working hypothesis.** It is consistent with the evidence within the limits below: the control repaired both damages from rescue media, `btrfs-rescue` rolled back D1 and still regenerated the initramfs for D2, and Limine recovered both by booting a snapshot entry.
 - **Limits of the evidence.**
   - One reference VM and one run per case; nothing about the target laptop.

@@ -686,7 +686,7 @@ and [ADR 0025](../adr/0025-shell-panels.md).
 
 ## DEC-040
 - **Question**: How does plan 02-32 commit its changes?
-- **Context/Nuances**: The first 02-32 draft left changes uncommitted, as 02-31 did until `d3945dc`. The repository
+- **Context/Nuances**: The first 02-32 draft left changes uncommitted, as 02-31 did until `aa647cd`. The repository
   uses Conventional Commits split by concern (`feat(<scope>)` for code, `docs(<scope>)` for interview and validation
   records, e.g. 02-29/02-30). `.agents/` is outside authoritative source control. Several files (`Bar.qml`,
   `UPSTREAM.md`, `i18n-en.json`, `desktop-shell.md`) are touched by more than one task.

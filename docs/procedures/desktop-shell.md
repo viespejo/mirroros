@@ -2,7 +2,7 @@
 
 **Availability:** production source and configure delivery are integrated (plan 02-19 Tasks 1/2). Task 3 has
 clean-reference target/running evidence and bounded attended session results at candidate
-`8c3c3cccc46421598b1fce47a330452c78230a80`; the maintainer accepted this bounded Task 3 result with its listed
+`ba6a54634d66aa8cc9e40b2c15d4afa1f514c014`; the maintainer accepted this bounded Task 3 result with its listed
 limits. Mouse drag and quiet-runtime failures remain recorded under scoped exceptions. Nothing here claims a
 ready complete Story 4.3 environment or laptop qualification.
 
@@ -598,8 +598,8 @@ migration: move the setting by hand into `bar.widgets.<id>` and delete the `bar.
 ## Final-source verification checkpoint
 
 Plan 02-19 Task 3 received A (Accept) for its bounded evidence and explicit limits, not complete story readiness.
-The reference used a verified base ISO at source `d9edb3d` plus separately
-verified candidate inputs at `8c3c3cc`, not an unchanged final-source release ISO. Selected run evidence is under
+The reference used a verified base ISO at source `ac40d42` plus separately
+verified candidate inputs at `ba6a546`, not an unchanged final-source release ISO. Selected run evidence is under
 `evidence/desktop-shell-production/candidate-20261025T032813Z-amended/` (ignored, hash-checked and secret-scanned).
 
 | Check | Observed outcome |
@@ -645,7 +645,7 @@ its absence was subsequently confirmed. No production timeout was changed and no
   failing when the session ends inside its idle window, accepted with the `strata;gtk` selection. gnome-keyring's
   `discover_other_daemon: 1` is benign. Diagnostics outside this list are not waived, nothing was suppressed, and
   original suite exit 1 states remain visible. `check-selector-replacement` still exits 1 on a pre-existing
-  fixture defect (no theme selection link, since `410d4fa`), which is not a portal diagnostic. See the
+  fixture defect (no theme selection link, since `4640916`), which is not a portal diagnostic. See the
   [portals and files procedure](portals-and-files.md#laboratory-evidence).
   Private-bus inability to activate the real user manager remains a fixture limitation, not production evidence.
   Production journal checks confirmed the provider-warning categories. The reviewed QML baseline is separate.

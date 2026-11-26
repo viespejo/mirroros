@@ -48,7 +48,7 @@ Run on a disposable disk over the serial console, together with the user. Record
 
 ## Result
 
-All runs were made at commit `144eff7` with `dirty: false`, against the qualified bundle A.
+All runs were made at commit `270ed65` with `dirty: false`, against the qualified bundle A.
 
 | Run | Run-id | Provenance | Outcome |
 | --- | --- | --- | --- |
