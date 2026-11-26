@@ -103,7 +103,7 @@ This checkpoint selects no additional providers and does not qualify the complet
 | Version control | configure | Git and Lazygit | Lazygit is an approved editor integration; portable native settings, no personal state or pager/browser expansion |
 | Editor | configure | Neovim | Package delivered by installation; configuration applied by `configure` from an external configuration repository (Story 4.6, delivered by the bounded workbench in plan 02-17). The workbench synchronizes the current branch tip and prepares only the bounded external tools |
 | Coding agent | configure | Pi | Configuration applied from an external configuration repository (Story 4.6, delivered by the bounded workbench in plan 02-17). The workbench installs the executable in the user's NVM runtime and initializes `~/.pi` only when it is absent; an existing directory is never reconciled |
-| Container runtime | configure | Docker | Story 4.6 |
+| Container runtime | configure | Rootless Podman with Compose | Story 4.6 ([ADR 0035](adr/0035-rootless-podman-container-engine.md)) |
 | Command-line search utilities | configure | ripgrep, fd and fzf | Story 4.6, delivered by the bounded workbench in plan 02-17 through the shell step; the Story 4.6 host review (plan 02-46) found no missing utility |
 | Node.js runtime for Pi and `verify` | configure | NVM-managed Node.js for Pi; `verify` runtime open — selected by Story 5.2 | User-level installation for Pi; the `verify` runtime is a system runtime for Epic 5 verification, not a user's NVM installation; the live-ISO Node.js keeps its installer responsibilities |
 | Cloud CLI | configure | Google Cloud CLI | User-level SDK from a verified archive; authentication and Vertex AI setup stay attended |

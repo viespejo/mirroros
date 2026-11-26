@@ -7,7 +7,11 @@
 
 ## Status
 
-`Proposed`
+`Accepted`
+
+The maintainer accepted this ADR on 2026-11-26 at the plan 02-48 Track 7 gate (DEC-008), after reviewing
+passing daily-use and socket checks and package-provided `DOCKER_HOST`. The gate used an attended QEMU lab
+run rather than formal qualification of the fixed reference VM. The build result is evidence for P8 only.
 
 ## Date
 
@@ -64,7 +68,15 @@ rootful daemon to do.
 - Archiso [v89 release notes] (2026-07-25) added non-root `mkarchiso` via `unshare` on kernels with user namespace
   support. MirrorOS vendors the [v92 releng profile]. Upstream support does not prove that the current MirrorOS
   container build, nested namespace operations or export work rootless.
-- Reference-VM results, package-version confirmation and cleanup verification: pending Track 7.
+- [Track 7 results] (2026-11-26): the attended QEMU lab used the basic reference hardware and a clean configured
+  MirrorOS installation, not a formal run of the fixed reference VM. The guest confirmed the four package
+  versions above. All three daily uses and the socket postconditions passed. The packaged `DOCKER_HOST`
+  reached the login shell, uwsm user manager and graphical terminal; no DEC-004 fallback was needed.
+  Subordinate IDs, default rootless overlay storage and the credential-helper fixture also passed. Cleanup
+  verified the absence of the prototype packages and user units.
+- The unmodified build failed before starting the container: the shim's emulation notice was captured with
+  the ID, which the builder rejected. No ISO was produced; uninstall removed the retained resource and
+  workspace. This is P8 evidence only and does not validate the later rootless build stages.
 
 ## Decision
 
@@ -146,6 +158,7 @@ collision is addressed by P4 without recording private ranges.
 
 `None`
 
+[Track 7 results]: ../../prototypes/container-engine/README.md#results
 [interview log]: ../technical-interviews/story-4-6-container-engine_log.md
 [consolidated interview design]: ../technical-interviews/story-4-6-container-engine_plan.md
 [ADR 0003]: 0003-storage-and-recovery-baseline.md

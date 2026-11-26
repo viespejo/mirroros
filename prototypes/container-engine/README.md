@@ -1,6 +1,6 @@
 # Track 7 — Rootless Podman container engine
 
-**Status:** In progress; reference-VM execution and maintainer gate pending. See [ADR 0035].
+**Status:** Executed; maintainer approved the plan 02-48 gate on 2026-11-26. See [ADR 0035].
 
 ## Question
 
@@ -55,20 +55,43 @@ changes belong to this prototype.
 
 | Check | Outcome |
 | --- | --- |
-| Arch package versions | |
-| User socket enabled and listening; service initially inactive | |
-| Subordinate UID and GID entries | |
-| Packaged profile and `DOCKER_HOST` in `zsh -lc` | |
-| `DOCKER_HOST` in the uwsm user manager and graphical terminal | |
-| `docker run` | |
-| `docker compose up`, bind mount and named volume | |
-| API service activates on demand and exits when idle | |
-| `docker buildx build` through the shim | |
-| Storage driver and graphroot | |
-| `credHelpers` lookup | |
-| Unmodified `operations/build`; stage outcomes and durations | |
-| ISO metadata and build workspace cleanup | |
-| Uninstall and post-cleanup checks | |
+| Arch package versions | Guest observations: `podman` `6.2.1-1`, `podman-docker` `6.2.1-1`, `docker-compose` `5.8.0-1`, `containers-common` `1:0.70.0-2`, and `crun` `1.31-1` (Pacman's default OCI runtime provider). |
+| User socket enabled and listening; service initially inactive | Pass. |
+| Subordinate UID and GID entries | Pass; both present. |
+| Packaged profile and `DOCKER_HOST` in `zsh -lc` | Pass; the packaged script supplied the expected user socket. |
+| `DOCKER_HOST` in the uwsm user manager and graphical terminal | Pass in both after a fresh graphical login; Compose inherited the package value. No fallback needed. |
+| `docker run` | Pass with a public BusyBox image. |
+| `docker compose up`, bind mount and named volume | Pass; the service read the bind mount, wrote and read back the volume marker, and Compose cleanup passed. |
+| API service activates on demand and exits when idle | Pass for both activation and idle exit. |
+| `docker buildx build` through the shim | Pass for the trivial Containerfile. This did not exercise the Docker Buildx plugin. |
+| Storage driver and graphroot | Pass; rootless `overlay`, graphroot at the default `~/.local/share/containers/storage`. |
+| `credHelpers` lookup | Pass with the local fixture and no real registry authentication. |
+| Unmodified `operations/build`; stage outcomes and durations | Failed with exit `5` after 16 seconds; see below. P8 evidence only. |
+| ISO metadata and build workspace cleanup | No guest ISO was produced. The probe kept the workspace because the build left a container; uninstall removed the workspace. |
+| Uninstall and post-cleanup checks | Reset and removal ran; a second invocation completed verification and cleared the marker without another reset or package removal. All Track 7 packages and user units were absent and no images, containers or volumes remained. Only empty overlay metadata remained. |
+
+Run `20261126T114239Z` (2026-11-26 UTC): attended local QEMU lab using the basic reference hardware, with a clean
+MirrorOS install and configure from the ISO built from `125fa6f`. This was not a formal qualification run in the
+fixed reference VM. Cosign `3.1.3-1` and Gitleaks `8.30.1-1` were installed in the guest as separate build
+prerequisites. Raw evidence is local and ignored at `evidence/prototypes/container-engine/20261126T114239Z/`.
+
+### Unmodified build stages
+
+| Stage | Elapsed (s) | Limit (s) | Outcome |
+| --- | ---: | ---: | --- |
+| Preconditions and setup | 3 | — | Continued to pull. |
+| Image pull | 10 | 600 | Exit `0`. |
+| Image digest | 0 | 120 | Exit `0`. |
+| Image signature verification | 2 | 600 | Exit `0`. |
+| Container creation | 1 | 120 | Client exit `0`; the builder rejected the captured output as an invalid container ID. |
+| Container state | 0 | 120 | Exit `125`; unable to inspect the invalid ID. |
+| Container logs | 0 | 120 | Exit `125`; unable to retrieve logs with the invalid ID. |
+| Package installation, Limine tools, live splash, `mkarchiso`, manifest extraction and export | — | — | Not reached. |
+
+Elapsed times are measured in whole seconds. The Docker-emulation notice from the shim was captured together
+with the container ID. The builder retained the created resource rather than trusting the invalid ID. No shim
+setting or builder code was changed; the run does not establish whether later stages work under native rootless
+Podman.
 
 [ADR 0035]: ../../docs/adr/0035-rootless-podman-container-engine.md
 [the build procedure]: ../../docs/procedures/build.md

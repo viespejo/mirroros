@@ -836,7 +836,7 @@ The criterion-by-criterion closure record is in the [portals and files procedure
 **Requirements:** FR21, FR23
 
 As the MirrorOS user,
-I want Git, Neovim, Pi, Docker, Node.js, and command-line search utilities available,
+I want Git, Neovim, Pi, rootless Podman with Compose, Node.js, and command-line search utilities available,
 So that I can resume development without restoring personal content into MirrorOS.
 
 **Acceptance Criteria:**

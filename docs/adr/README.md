@@ -108,10 +108,10 @@ plan 02-44 laboratory prototype.
 
 ## Container engine
 
-[ADR 0035: Rootless Podman Container Engine](0035-rootless-podman-container-engine.md) is Proposed. It selects
-rootless Podman with Docker command compatibility and Compose through the user socket, pending Track 7
-reference-VM validation and maintainer approval. The unmodified build result informs P8 but does not gate
-acceptance; the Story 4.6 scope revision waits for acceptance.
+[ADR 0035: Rootless Podman Container Engine](0035-rootless-podman-container-engine.md) is Accepted. It selects
+rootless Podman with Docker command compatibility and Compose through the user socket. The maintainer accepted
+it on 2026-11-26 at the plan 02-48 Track 7 gate (DEC-008). The unmodified build result informs P8 but does not
+gate acceptance.
 
 ## Numbering and filenames
 
