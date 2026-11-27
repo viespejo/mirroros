@@ -347,7 +347,7 @@ Host requirements:
 - Readable `/usr/share/edk2/x64/OVMF_CODE.4m.fd` and `/usr/share/edk2/x64/OVMF_VARS.4m.fd`; Secure Boot disabled.
 - Bash, Git, Node.js, Bats, Gitleaks, coreutils and util-linux; `xorriso` for inspecting ISO metadata. Enough free space for the bundle and three growing sparse 32 GiB disks.
 - Working outbound network/DNS/TLS. Guest Ethernet uses SLIRP NAT and VirtIO, without forwarding.
-- For construction, all [build prerequisites](build.md#prerequisites-and-privilege-boundary), including trusted Docker daemon access, Cosign and Gitleaks. Docker access is root-equivalent and construction uses a privileged container.
+- For construction, all [build prerequisites](build.md#prerequisites-and-privilege-boundary), including local rootless Podman, Cosign and Gitleaks. The build container uses `--privileged` within rootless Podman, without granting host root.
 
 Do not attach host block devices, USB devices, host directories, credentials, shared filesystems or a NoCloud seed to these graphical runs. No seed is essential for exercising automatic startup. Physical Wi-Fi is a separate checklist, not authorization for passthrough or a physical installation.
 

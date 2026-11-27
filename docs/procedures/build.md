@@ -4,9 +4,9 @@ The `operations/build` command constructs a traceable installation ISO from the 
 
 ## Purpose and qualification boundary
 
-The build captures the Archiso profile, verifies the current official Arch Linux OCI image with Cosign, constructs the ISO with upstream `mkarchiso` inside a privileged Docker container, and publishes the ISO with its checksum, artifact metadata, and native package manifest. Run evidence is retained separately under `evidence/archiso-build/<run-id>/`.
+The build captures the Archiso profile, verifies the current official Arch Linux OCI image with Cosign, constructs the ISO with upstream `mkarchiso` inside an ephemeral privileged container under local rootless Podman, and publishes the ISO with its checksum, artifact metadata, and native package manifest. Run evidence is retained separately under `evidence/archiso-build/<run-id>/`.
 
-Boot, VM, installation, and UEFI qualification are outside this procedure. The artifact metadata explicitly records that boot qualification has not been performed.
+Boot, installation, and UEFI qualification are outside this procedure. The artifact metadata explicitly records that boot qualification has not been performed.
 
 ### Reduced live profile and identity
 
@@ -30,25 +30,25 @@ Run the command by path from any working directory; it does not need to be insta
 
 | Invocation | Behavior |
 | --- | --- |
-| `operations/build` | Builds with the shared `mirroros-pacman-cache` Docker volume mounted at the Pacman package cache path. |
+| `operations/build` | Builds with the shared rootless Podman volume `mirroros-pacman-cache` used for the live profile's Pacman package cache. |
 | `operations/build --no-cache` | Builds without mounting the shared cache volume; it does not remove or change that volume. |
 | `operations/build --help` | Prints help and exits `0` without performing construction. It is also available when invoked as root. |
 
-These are the only accepted forms. Unknown, repeated, or combined arguments exit `2` before Docker is invoked or build files are created. Construction must run as a normal user, not root. The shared lifecycle help header currently retains generic “help only” availability wording; this procedure is authoritative for build-specific behavior.
+These are the only accepted forms. Unknown, repeated, or combined arguments exit `2` before Podman is invoked or build files are created. Construction must run as a normal user, not root. The shared lifecycle help header currently retains generic “help only” availability wording; this procedure is authoritative for build-specific behavior.
 
 ## Prerequisites and privilege boundary
 
 Construction requires all of the following to be installed and usable by the invoking user:
 
-- Docker with direct access to its daemon (`docker info` must succeed).
+- Configured local rootless Podman with working subordinate UID/GID ranges. See [ADR 0035](../adr/0035-rootless-podman-container-engine.md) and the [container package sources](../../capabilities/workflow/containers/sources.md).
 - Cosign, Gitleaks, Git, Node.js, `flock`, and `timeout`.
 - A readable repository checkout containing `image/archiso/`, `image/archiso/UPSTREAM.md`, and the builder implementation.
 
-Docker daemon access is effectively root-equivalent: a user who can control the daemon can request privileged containers and access host resources. Run only with a Docker daemon you trust. The command rejects an effective UID of root and does not use `sudo`, start or repair Docker, change groups or socket permissions, install tools, or otherwise remediate the host. If a prerequisite is missing or Docker is inaccessible, resolve that condition yourself and retry; no construction is started.
+The builder invokes native `podman --remote=false --syslog=false` even when a remote connection is configured. It does not use the Docker shim or the Compose API socket. Before pulling an image or creating run directories, it rejects root callers and requires `podman --remote=false --syslog=false info --format '{{.Host.Security.Rootless}}'` to report `true`. If it cannot confirm rootless operation, check `podman --remote=false --syslog=false info` and the rootless configuration as the same normal user. Resolve missing prerequisites separately before retrying; the builder does not install tools, change host configuration, or fall back to `sudo` or a rootful engine.
 
 The image signature identity and issuer are maintained in `image/builder/arch-image-signature.conf`. The build pulls `docker.io/archlinux/archlinux:latest` for `linux/amd64`, requires exactly one usable digest, verifies that digest with Cosign, and runs the verified digest. An ambiguous digest or failed verification prevents container creation.
 
-Inside the container, the build performs a full Pacman update and installs Archiso and `librsvg` from signed official repositories. `librsvg` supplies the build-container renderer; it is not a new live declaration. The installed Archiso package version must exactly match the version recorded in `image/archiso/UPSTREAM.md`. A mismatch stops before ISO construction with status `2`; evaluate and import the upstream change through [the Archiso update procedure](update-archiso.md), then retry explicitly. The build never updates the profile automatically.
+Inside the container, the build performs a full Pacman update and installs Archiso, `librsvg`, and `libcap` from signed official repositories. `librsvg` supplies the build-container renderer; it is not a new live declaration. The installed Archiso package version must exactly match the version recorded in `image/archiso/UPSTREAM.md`. A mismatch stops before ISO construction with status `2`; evaluate and import the upstream change through [the Archiso update procedure](update-archiso.md), then retry explicitly. The build never updates the profile automatically.
 
 ### Updating the Cosign identity constants
 
@@ -83,13 +83,13 @@ Besides the profile, the build embeds the MirrorOS code the live environment run
 
 ## Construction and timeouts
 
-The builder creates a privileged, run-labeled Docker container with `--init` (so the container's PID 1 honors `SIGTERM` and `docker stop` completes promptly) and without `--rm`. It mounts only the captured profile as a read-only bind and, for the default invocation, the named Pacman cache volume. It does not pass the host environment, an env-file, or credential mounts. `/work` and `/out` remain inside the container. `SOURCE_DATE_EPOCH` is the run start time in seconds and is passed explicitly to `mkarchiso`.
+The builder creates a run-labeled Podman container with `--privileged` inside the invoking user's rootless namespace; this does not grant host root. It uses `--init` for signal handling and omits `--rm` so cleanup can verify the stopped state before removing the container. Package preparation uses UID 0 inside the container. The builder maps the invoking user to a non-root container UID/GID and runs `mkarchiso` as that user so Archiso can use nested user and mount namespaces. It mounts only the captured profile as a read-only bind and, for the default invocation, the named Pacman cache volume. It does not pass the host environment, an env-file, or credential mounts. `/work` and `/out` remain inside the container. `SOURCE_DATE_EPOCH` is the run start time in seconds and is passed explicitly to `mkarchiso`.
 
 **Limine snapshot tools stage.** Before `mkarchiso`, a stage in the same verified container prebuilds the Limine snapshot tools pinned in `image/builder/aur/limine-tools.json` ([ADR 0003](../adr/0003-storage-and-recovery-baseline.md), [ADR 0008](../adr/0008-installation-engine-execution-boundary.md)). The recipe lists the AUR packaging commit, the upstream commit, and the explicit `makedepends` of each package. The stage needs network access (AUR, GitLab, GitHub, and Maven Central) and runs `image/builder/lib/aur-build.sh` in the container. As root it installs the `makedepends` with `pacman -S --needed`; it then builds each package as an unprivileged user with `makepkg`, without sudoers and without `--syncdeps`, after verifying the AUR commit and replacing the movable `#tag=` source with the pinned `#commit=` and verifying that the build used it. The host recomputes the SHA-256 of each package, checks that the records match the recipe, and writes `packages.json` (name, version, file, SHA-256, AUR and upstream commits). The packages and `packages.json` are placed only in the private profile copy under `airootfs/usr/local/lib/mirroros/packages/`; they are never committed to Git. A pin mismatch or build failure fails the build with status `5` (or `6` when the recipe or the built records do not match) and no ISO is produced. The upstream Gradle dependencies are pinned by version only, which ADR 0003 records as an accepted limitation for Story 3.2.
 
 **Live splash preparation stage.** After the pinned Archiso check and Limine payload placement, the builder copies read-only `/profile` to container-local `/live-profile`. It reads the shared branding sources and Plymouth theme only from that copy's captured `airootfs/usr/local/lib/mirroros/capabilities/` snapshot. Container `rsvg-convert` renders the historical wordmark (1580x320) and shared symbol (320x320); the existing branding `install-assets` helper validates sources, PNG signatures/dimensions, and the complete delivery manifest before publication. Both source digests, renderer version and dimensions enter the manifest. The theme and daemon selection configuration are copied byte-for-byte from the same snapshot. No configure command runs on live. Generated assets remain container-local and outside source control. `mkarchiso` consumes `/live-profile`, including the Limine payload, never `/profile`. A copy, renderer, validation or theme-copy failure stops before `mkarchiso`, records the original status in `live-splash-preparation.log`/execution evidence, and follows the existing diagnostic and cleanup controls. The source capture and its secret-scan boundaries are unchanged; this is not an image-layer secret scan.
 
-The profile declares `plymouth`, inserts its initramfs hook immediately after `udev` without reordering the other hooks, and adds `quiet splash` once to normal systemd-boot and retained GRUB command lines. The Archiso `92-1` import adopts upstream's removal of `kms`, keeps the local omission of `memdisk`, and follows the renamed architecture-specific Memtest86+ EFI binaries. The unchanged Plymouth hook placement does not establish early graphics or splash readiness after the `kms` removal; build and attended UEFI/OVMF qualification remain pending. Retained upstream memtest entries for other architectures do not expand the x86_64 support scope. Root discovery, `%KERNEL_PARAMS%`, serial/NoCloud operation, firmware/kernel display choice, and automatic installer startup remain unchanged. See [live diagnostics and qualification](greeter-plymouth.md#live-splash-preparation-and-recovery) before an individually authorized boot; a successful build or double-based test is not real splash qualification.
+The profile declares `plymouth`, inserts its initramfs hook immediately after `udev` without reordering the other hooks, and adds `quiet splash` once to normal systemd-boot and retained GRUB command lines. The Archiso `92-1` import adopts upstream's removal of `kms`, keeps the local omission of `memdisk`, and follows the renamed architecture-specific Memtest86+ EFI binaries. The unchanged Plymouth hook placement does not establish early graphics or splash readiness after the `kms` removal; attended UEFI/OVMF splash qualification remains separate from construction. Retained upstream memtest entries for other architectures do not expand the x86_64 support scope. Root discovery, `%KERNEL_PARAMS%`, serial/NoCloud operation, firmware/kernel display choice, and automatic installer startup remain unchanged. See [live diagnostics and qualification](greeter-plymouth.md#live-splash-preparation-and-recovery) before an individually authorized boot; a successful build or double-based test is not real splash qualification.
 
 Stage output is displayed live and recorded with `tee` in private per-stage logs under `evidence/archiso-build/<run-id>/logs/`. After the build, the native package manifest is extracted from the ISO inside the container, and the effective container mirrorlist is copied into evidence. The exported ISO, manifest, and mirrorlist are checked before the container is removed.
 
@@ -99,15 +99,15 @@ The current operation timeouts are:
 | --- | ---: |
 | Image pull | 10 minutes |
 | Cosign verification | 10 minutes |
-| Package update and Archiso/librsvg installation | 30 minutes |
+| Package update and build dependency installation | 30 minutes |
 | Live splash preparation | 2 minutes |
 | Limine snapshot tools build | 60 minutes |
 | `mkarchiso` | 120 minutes |
 | ISO manifest and mirrorlist extraction | 30 minutes |
 | Output export | 15 minutes |
-| Individual Docker control requests | 2 minutes |
+| Individual Podman control requests | 2 minutes |
 
-A timeout is an execution failure, not proof that work inside Docker has stopped. When the container may still be active, the builder requests a stop with a 30-second grace period, waits at most 180 seconds for the Docker client, and verifies the stopped state before removal. If stopping or state verification fails, it preserves the container and records recovery guidance rather than force-removing it.
+A timeout is an execution failure, not proof that work inside the container has stopped. When the container may still be active, the builder requests a stop with a 30-second grace period, limits the Podman stop request to 180 seconds, and verifies the stopped state before removal. If stopping or state verification fails, it preserves the container and records recovery guidance rather than force-removing it.
 
 ## Outputs, evidence, and permissions
 
@@ -121,7 +121,7 @@ Each run uses an ID of the form `YYYYMMDDTHHMMSSZ-<uuid>`. Existing reserved run
 
 Run-specific directories are mode `0700`; run files are mode `0600` and owned by the invoking user. The builder holds an exclusive lock for the run, including cleanup, and does not unlink `run.lock`. Generated build, distribution, and evidence paths are local outputs; preserve the evidence needed for review or recovery.
 
-Artifact metadata records the execution and source identity, clean/dirty state and profile identity, architecture, verified image digest, exact Archiso version, `SOURCE_DATE_EPOCH`, tool versions, Cosign identity and issuer, the `embedded_code` block (ISO path, declared subtrees with per-subtree Git object hashes, or `dirty-path-list` and the embedded dirty-path list for a dirty run), the effective profile `pacman.conf` reference, mirrorlist hash, the `prebuilt_packages` block (ISO path and SHA-256 of `packages.json`, and each Limine package's name, version, file, SHA-256, AUR commit, and upstream commit), ISO name/size/SHA-256, manifest, control outcomes, traceability limitations, and the absence of boot qualification. The native package manifest records installed package names and versions, not per-package repository origin. Compare manifests between runs to review rolling-resolution changes; do not infer repository attribution from them.
+Artifact metadata records the execution and source identity, clean/dirty state and profile identity, architecture, verified image digest, exact Archiso version, `SOURCE_DATE_EPOCH`, tool versions, Cosign identity and issuer, the `embedded_code` block (ISO path, declared subtrees with per-subtree Git object hashes, or `dirty-path-list` and the embedded dirty-path list for a dirty run), the effective profile `pacman.conf` reference, mirrorlist hash, the `prebuilt_packages` block (ISO path and SHA-256 of `packages.json`, and each Limine package's name, version, file, SHA-256, AUR commit, and upstream commit), ISO name/size/SHA-256, manifest, control outcomes, traceability limitations, and the absence of boot qualification. New records report `podman` in `construction.tool_versions`; legacy metadata with `docker` remains valid. The native package manifest records installed package names and versions, not per-package repository origin. Compare manifests between runs to review rolling-resolution changes; do not infer repository attribution from them.
 
 ## Secret-scan scope
 
@@ -133,12 +133,12 @@ This is the proposed interpretation of architecture staging-tree language and PR
 
 ## Cache management
 
-The default build mounts the shared `mirroros-pacman-cache` volume. `--no-cache` omits that mount and leaves the volume untouched. Cache contents can affect download reuse, but do not pin rolling repository state or promise identical package resolution across runs.
+The default build mounts the shared `mirroros-pacman-cache` volume at `/mirroros-pacman-cache` and points the live build's Pacman package cache at it. The volume lives in the invoking user's rootless Podman storage (MirrorOS defaults to `~/.local/share/containers`), not in the checkout or the run workspace. Package preparation uses a separate container-local cache. `--no-cache` omits the shared mount and leaves the volume untouched. Cache contents can affect download reuse, but do not pin rolling repository state or promise identical package resolution across runs.
 
 Remove the cache only when it is unused and removal is explicitly intended:
 
 ```sh
-docker volume rm mirroros-pacman-cache
+podman --remote=false --syslog=false volume rm mirroros-pacman-cache
 ```
 
 Do not add `--force`. The build and recovery procedure never remove the shared volume.
@@ -163,10 +163,10 @@ The first primary failure or signal status takes precedence over a later cleanup
 Recovery is manual and applies only to resources positively tied to one run. Do not use it to recover, adopt, or remove resources from another run.
 
 1. **Identify the run and ensure it is no longer active.** Use the reported run ID and inspect `evidence/archiso-build/<run-id>/execution-result.json` and `run.lock`. The lock file remains after the run; do not unlink it. Check whether the lock is held, for example with `flock -n evidence/archiso-build/<run-id>/run.lock true`. If it is held, stop: the build or cleanup may still be running. Do not recover concurrently.
-2. **Confirm identity and authorization.** Read `container-identity.json` and use its actual container ID. Inspect that exact ID and verify both labels, `org.mirroros.stage=build` and `org.mirroros.run-id=<run-id>`, before acting. Docker access is root-equivalent; proceed only as an authorized normal user with direct access to the intended daemon. Do not identify a container by a guessed name alone.
+2. **Confirm identity and authorization.** Read `container-identity.json` and require `"engine": "podman"`. Do not reinterpret legacy Docker identities as Podman resources. Use native `podman --remote=false --syslog=false` as the normal user who ran the build, with the same local rootless storage. Inspect the exact recorded container ID and verify both labels, `org.mirroros.stage=build` and `org.mirroros.run-id=<run-id>`, before acting. Do not identify a container by a guessed name alone.
 3. **Refuse incomplete evidence.** If the run evidence directory, lock, execution result, or required container identity is missing, unreadable, or inconsistent with the resource, do not stop or remove a container based on assumptions. Preserve what exists and escalate for maintainer review.
 4. **Preserve diagnostics before removal.** Save output from the recorded container ID under that run's evidence directory with private permissions, then run a redacted Gitleaks scan over the retained evidence and keep its report. Do not overwrite existing records or discard a finding. If the evidence cannot be preserved and scanned, do not remove the container.
-5. **Stop only after confirming its state.** If the verified container is paused, unpause that exact ID only after confirming authorization and identity. Request `docker stop -t 30 <container-id>` under a 180-second client deadline, then inspect the same ID and verify its state is `exited` or `created`. If stop or verification fails, leave it in place for further authorized recovery; never use `docker rm -f`.
-6. **Remove only the verified stopped container.** After diagnostics are preserved and scanned, remove the exact recorded ID with `docker rm <container-id>`. Do not remove another run's resources or the shared Pacman cache volume. Keep the run evidence and published bundle for review.
+5. **Stop only after confirming its state.** If the verified container is paused, unpause that exact ID only after confirming authorization and identity. If it is active, request `podman --remote=false --syslog=false stop -t 30 <container-id>` under a 180-second client deadline. Inspect the same ID and require `created`, `initialized`, `stopped`, or `exited` before removal. If stop or verification fails, leave it in place for further authorized recovery; never force removal.
+6. **Remove only the verified stopped container.** After diagnostics are preserved and scanned, remove the exact recorded ID with `podman --remote=false --syslog=false rm <container-id>`. Do not remove another run's resources or the shared Pacman cache volume. Keep the run evidence and published bundle for review.
 
 If the required identity or evidence is absent, the safe outcome is refusal to remove resources—not guessing, adopting, or deleting them.

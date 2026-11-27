@@ -12,8 +12,9 @@ Reading this procedure or approving its plan authorizes no execution. Obtain exp
 running tests, a build, any VM run, or a commit. Request build and each of the three qualification invocations
 separately unless the maintainer explicitly authorizes a batch. Each default invocation includes both the
 installation boot and the disk-only login boot, and erases only the fresh disposable disk created by the harness.
-Build uses privileged Docker; qualification requires functional KVM as a normal user. Do not install tools,
-change permissions, start services, or repair the host as part of measurement.
+Construction uses [local rootless Podman](build.md#prerequisites-and-privilege-boundary); qualification requires
+functional KVM as a normal user. Do not install tools, change permissions, start services, or repair the host as
+part of measurement.
 
 ## Timing contract
 
