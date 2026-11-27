@@ -18,9 +18,9 @@ if [[ "$#" -eq 1 && "$1" == '--help' ]]; then
   lifecycle_discovery_print_help \
     'build' \
     'Build a traceable MirrorOS installation artifact from the fixed image/archiso profile.' \
-    'Run as a normal user with direct Docker access; require docker, cosign, gitleaks, git, node, flock, and timeout.' \
+    'Run as a normal user with local rootless Podman; require podman, cosign, gitleaks, git, node, flock, and timeout.' \
     'Accepts no arguments, a sole --no-cache, or a sole --help. The source is image/archiso.' \
-    'Creates private run work and evidence, uses a privileged ephemeral Docker container, and may publish dist/<run-id>/.' \
+    'Creates private run work and evidence, uses a privileged ephemeral container inside rootless Podman, and may publish dist/<run-id>/.' \
     'Run records and stage logs are retained under evidence/archiso-build/<run-id>/.'
   exit 0
 fi

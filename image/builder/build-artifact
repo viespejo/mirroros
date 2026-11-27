@@ -172,7 +172,7 @@ build_artifact_main() {
   fi
   preconditions_check_user "$EUID" || return $?
   preconditions_check_tools || return $?
-  preconditions_check_docker_access || return $?
+  preconditions_check_podman_access || return $?
   if container_validate_checkout; then
     :
   else

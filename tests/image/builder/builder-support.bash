@@ -42,24 +42,32 @@ builder_setup() {
     GIT_COMMITTER_EMAIL='mirroros-contract-tests@example.invalid' \
     git -C "$BUILDER_REPOSITORY_ROOT" -c commit.gpgsign=false commit -qm 'test fixture'
 
-  cat > "${BUILDER_DOUBLE_DIR}/docker" <<'EOF'
+  cat > "${BUILDER_DOUBLE_DIR}/podman" <<'EOF'
 #!/usr/bin/bash
-printf 'docker %s\n' "$*" >> "${BUILDER_CALL_LOG:?}"
+printf 'podman %s\n' "$*" >> "${BUILDER_CALL_LOG:?}"
+[[ "${1:-}" == '--remote=false' && "${2:-}" == '--syslog=false' ]] || exit 97
+shift 2
 state_path="${BUILDER_CALL_LOG%/*}/container.state"
 if [[ "${1:-}" == 'info' ]]; then
-  exit "${BUILDER_DOCKER_INFO_STATUS:-0}"
+  [[ "$#" -eq 3 && "$2" == '--format' && "$3" == '{{.Host.Security.Rootless}}' ]] || exit 97
+  printf '%s\n' "${BUILDER_PODMAN_ROOTLESS-true}"
+  exit "${BUILDER_PODMAN_INFO_STATUS:-0}"
+fi
+if [[ "${1:-}" == '--version' ]]; then
+  printf '%s\n' 'podman version 6.2.1'
+  exit 0
 fi
 if [[ "${1:-}" == 'pull' ]]; then
-  exit "${BUILDER_DOCKER_PULL_STATUS:-0}"
+  exit "${BUILDER_PODMAN_PULL_STATUS:-0}"
 fi
 if [[ "${1:-}" == 'image' && "${2:-}" == 'inspect' ]]; then
-  exit_status="${BUILDER_DOCKER_IMAGE_INSPECT_STATUS:-0}"
+  exit_status="${BUILDER_PODMAN_IMAGE_INSPECT_STATUS:-0}"
   if [[ "$exit_status" -ne 0 ]]; then exit "$exit_status"; fi
-  if [[ "${BUILDER_DOCKER_SCENARIO:-}" == 'ambiguous-digest' ]]; then
+  if [[ "${BUILDER_PODMAN_SCENARIO:-}" == 'ambiguous-digest' ]]; then
     printf '%s@sha256:%064d\n%s@sha256:%064d\n' \
       'docker.io/archlinux/archlinux' 1 \
       'docker.io/archlinux/archlinux' 2
-  elif [[ "${BUILDER_DOCKER_SCENARIO:-}" == 'unqualified-digest' ]]; then
+  elif [[ "${BUILDER_PODMAN_SCENARIO:-}" == 'unqualified-digest' ]]; then
     printf '%s@sha256:%064d\n' 'archlinux/archlinux' 1
   else
     printf '%s@sha256:%064d\n' 'docker.io/archlinux/archlinux' 1
@@ -67,9 +75,10 @@ if [[ "${1:-}" == 'image' && "${2:-}" == 'inspect' ]]; then
   exit 0
 fi
 if [[ "${1:-}" == 'create' ]]; then
-  exit_status="${BUILDER_DOCKER_CREATE_STATUS:-0}"
+  exit_status="${BUILDER_PODMAN_CREATE_STATUS:-0}"
   if [[ "$exit_status" -ne 0 ]]; then exit "$exit_status"; fi
-  printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' > "$state_path"
+  printf '%s\n' 'created' > "$state_path"
+  printf '%s\n' 'synthetic Podman warning' >&2
   printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
   exit 0
 fi
@@ -107,12 +116,12 @@ if [[ "${1:-}" == 'exec' ]]; then
       exit "${BUILDER_PACMAN_STATUS:-0}"
     fi
     if [[ "$script" == *'xorriso -osirrox'* ]]; then
-      sleep "${BUILDER_DOCKER_EXTRACTION_DELAY:-0}"
+      sleep "${BUILDER_PODMAN_EXTRACTION_DELAY:-0}"
       exit "${BUILDER_EXTRACTION_STATUS:-0}"
     fi
   fi
   if [[ "$command_name" == 'pacman' && "${1:-}" == '-Q' ]]; then
-    if [[ "${BUILDER_DOCKER_SCENARIO:-}" == 'version-mismatch' ]]; then
+    if [[ "${BUILDER_PODMAN_SCENARIO:-}" == 'version-mismatch' ]]; then
       printf '%s\n' 'archiso 999-1'
     else
       printf '%s\n' 'archiso 92-1'
@@ -120,7 +129,7 @@ if [[ "${1:-}" == 'exec' ]]; then
     exit 0
   fi
   if [[ "$command_name" == 'mkarchiso' ]]; then
-    sleep "${BUILDER_DOCKER_BUILD_DELAY:-0}"
+    sleep "${BUILDER_PODMAN_BUILD_DELAY:-0}"
     exit "${BUILDER_MKARCHISO_STATUS:-0}"
   fi
   if [[ "$command_name" == 'find' ]]; then
@@ -155,11 +164,11 @@ if [[ "${1:-}" == 'cp' ]]; then
   chmod 600 -- "$destination_path"
   exit 0
 fi
-if [[ "${1:-}" == 'inspect' ]]; then
-  if [[ "${2:-}" == '--format' ]]; then
+if [[ "${1:-}" == 'container' && "${2:-}" == 'inspect' ]]; then
+  if [[ "${3:-}" == '--format' && "${4:-}" == '{{.State.Status}}' ]]; then
     if [[ ! -f "$state_path" ]]; then exit 42; fi
     state="$(<"$state_path")"
-    if [[ "${BUILDER_DOCKER_SCENARIO:-}" == 'stop-unverified' && "$state" == 'exited' ]]; then
+    if [[ "${BUILDER_PODMAN_SCENARIO:-}" == 'stop-unverified' && "$state" == 'stopped' ]]; then
       state='running'
     fi
     printf '%s\n' "$state"
@@ -167,9 +176,9 @@ if [[ "${1:-}" == 'inspect' ]]; then
   fi
 fi
 if [[ "${1:-}" == 'stop' ]]; then
-  if [[ "${BUILDER_DOCKER_SCENARIO:-}" == 'stop-fails' ]]; then exit 43; fi
-  sleep "${BUILDER_DOCKER_STOP_DELAY:-0}"
-  printf '%s\n' 'exited' > "$state_path"
+  if [[ "${BUILDER_PODMAN_SCENARIO:-}" == 'stop-fails' ]]; then exit 43; fi
+  sleep "${BUILDER_PODMAN_STOP_DELAY:-0}"
+  printf '%s\n' 'stopped' > "$state_path"
   printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
   exit 0
 fi
@@ -178,13 +187,13 @@ if [[ "${1:-}" == 'logs' ]]; then
   exit 0
 fi
 if [[ "${1:-}" == 'rm' ]]; then
-  exit_status="${BUILDER_DOCKER_RM_STATUS:-0}"
+  exit_status="${BUILDER_PODMAN_RM_STATUS:-0}"
   if [[ "$exit_status" -ne 0 ]]; then exit "$exit_status"; fi
   rm -f -- "$state_path"
   printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
   exit 0
 fi
-exit "${BUILDER_DOCKER_STATUS:-0}"
+exit "${BUILDER_PODMAN_STATUS:-0}"
 EOF
   cat > "${BUILDER_DOUBLE_DIR}/cosign" <<'EOF'
 #!/usr/bin/bash
@@ -252,7 +261,7 @@ fi
 exec /usr/bin/mv "$@"
 EOF
   chmod 755 \
-    "${BUILDER_DOUBLE_DIR}/docker" \
+    "${BUILDER_DOUBLE_DIR}/podman" \
     "${BUILDER_DOUBLE_DIR}/cosign" \
     "${BUILDER_DOUBLE_DIR}/gitleaks" \
     "${BUILDER_DOUBLE_DIR}/rm" \
@@ -260,7 +269,7 @@ EOF
 
   : > "$BUILDER_CALL_LOG"
   : > "${BUILDER_TEST_ROOT}/gitleaks.count"
-  for tool_name in docker cosign gitleaks rm mv; do
+  for tool_name in podman cosign gitleaks rm mv; do
     ln -s -- "${BUILDER_DOUBLE_DIR}/${tool_name}" "${BUILDER_FILTERED_PATH_DIR}/${tool_name}"
   done
   repository_path="$(command -v node)"
@@ -283,19 +292,19 @@ builder_invoke() {
     cd -- "$BUILDER_OUTSIDE_DIR" || exit 125
     PATH="${BUILDER_DOUBLE_DIR}:${PATH}" \
       BUILDER_CALL_LOG="$BUILDER_CALL_LOG" \
-      BUILDER_DOCKER_INFO_STATUS="${BUILDER_DOCKER_INFO_STATUS:-0}" \
-      BUILDER_DOCKER_STATUS="${BUILDER_DOCKER_STATUS:-0}" \
+      BUILDER_PODMAN_INFO_STATUS="${BUILDER_PODMAN_INFO_STATUS:-0}" \
+      BUILDER_PODMAN_STATUS="${BUILDER_PODMAN_STATUS:-0}" \
       BUILDER_COSIGN_STATUS="${BUILDER_COSIGN_STATUS:-0}" \
       BUILDER_GITLEAKS_STATUS="${BUILDER_GITLEAKS_STATUS:-0}" \
       BUILDER_GITLEAKS_REAL="${BUILDER_GITLEAKS_REAL:-0}" \
-      BUILDER_DOCKER_SCENARIO="${BUILDER_DOCKER_SCENARIO:-}" \
-      BUILDER_DOCKER_PULL_STATUS="${BUILDER_DOCKER_PULL_STATUS:-0}" \
-      BUILDER_DOCKER_IMAGE_INSPECT_STATUS="${BUILDER_DOCKER_IMAGE_INSPECT_STATUS:-0}" \
-      BUILDER_DOCKER_CREATE_STATUS="${BUILDER_DOCKER_CREATE_STATUS:-0}" \
-      BUILDER_DOCKER_RM_STATUS="${BUILDER_DOCKER_RM_STATUS:-0}" \
-      BUILDER_DOCKER_STOP_DELAY="${BUILDER_DOCKER_STOP_DELAY:-0}" \
-      BUILDER_DOCKER_BUILD_DELAY="${BUILDER_DOCKER_BUILD_DELAY:-0}" \
-      BUILDER_DOCKER_EXTRACTION_DELAY="${BUILDER_DOCKER_EXTRACTION_DELAY:-0}" \
+      BUILDER_PODMAN_SCENARIO="${BUILDER_PODMAN_SCENARIO:-}" \
+      BUILDER_PODMAN_PULL_STATUS="${BUILDER_PODMAN_PULL_STATUS:-0}" \
+      BUILDER_PODMAN_IMAGE_INSPECT_STATUS="${BUILDER_PODMAN_IMAGE_INSPECT_STATUS:-0}" \
+      BUILDER_PODMAN_CREATE_STATUS="${BUILDER_PODMAN_CREATE_STATUS:-0}" \
+      BUILDER_PODMAN_RM_STATUS="${BUILDER_PODMAN_RM_STATUS:-0}" \
+      BUILDER_PODMAN_STOP_DELAY="${BUILDER_PODMAN_STOP_DELAY:-0}" \
+      BUILDER_PODMAN_BUILD_DELAY="${BUILDER_PODMAN_BUILD_DELAY:-0}" \
+      BUILDER_PODMAN_EXTRACTION_DELAY="${BUILDER_PODMAN_EXTRACTION_DELAY:-0}" \
       BUILDER_PACMAN_STATUS="${BUILDER_PACMAN_STATUS:-0}" \
       BUILDER_MKARCHISO_STATUS="${BUILDER_MKARCHISO_STATUS:-0}" \
       BUILDER_EXTRACTION_STATUS="${BUILDER_EXTRACTION_STATUS:-0}" \
@@ -315,21 +324,22 @@ builder_launch() {
   : > "${BUILDER_TEST_ROOT}/gitleaks.count"
   (
     cd -- "$BUILDER_OUTSIDE_DIR" || exit 125
-    exec env \
+    # Restore SIGINT ignored by the asynchronous shell so the builder can trap it.
+    exec env --default-signal=INT \
       PATH="${BUILDER_DOUBLE_DIR}:${PATH}" \
       BUILDER_CALL_LOG="$BUILDER_CALL_LOG" \
-      BUILDER_DOCKER_INFO_STATUS="${BUILDER_DOCKER_INFO_STATUS:-0}" \
-      BUILDER_DOCKER_STATUS="${BUILDER_DOCKER_STATUS:-0}" \
+      BUILDER_PODMAN_INFO_STATUS="${BUILDER_PODMAN_INFO_STATUS:-0}" \
+      BUILDER_PODMAN_STATUS="${BUILDER_PODMAN_STATUS:-0}" \
       BUILDER_COSIGN_STATUS="${BUILDER_COSIGN_STATUS:-0}" \
       BUILDER_GITLEAKS_STATUS="${BUILDER_GITLEAKS_STATUS:-0}" \
-      BUILDER_DOCKER_SCENARIO="${BUILDER_DOCKER_SCENARIO:-}" \
-      BUILDER_DOCKER_PULL_STATUS="${BUILDER_DOCKER_PULL_STATUS:-0}" \
-      BUILDER_DOCKER_IMAGE_INSPECT_STATUS="${BUILDER_DOCKER_IMAGE_INSPECT_STATUS:-0}" \
-      BUILDER_DOCKER_CREATE_STATUS="${BUILDER_DOCKER_CREATE_STATUS:-0}" \
-      BUILDER_DOCKER_RM_STATUS="${BUILDER_DOCKER_RM_STATUS:-0}" \
-      BUILDER_DOCKER_STOP_DELAY="${BUILDER_DOCKER_STOP_DELAY:-0}" \
-      BUILDER_DOCKER_BUILD_DELAY="${BUILDER_DOCKER_BUILD_DELAY:-0}" \
-      BUILDER_DOCKER_EXTRACTION_DELAY="${BUILDER_DOCKER_EXTRACTION_DELAY:-0}" \
+      BUILDER_PODMAN_SCENARIO="${BUILDER_PODMAN_SCENARIO:-}" \
+      BUILDER_PODMAN_PULL_STATUS="${BUILDER_PODMAN_PULL_STATUS:-0}" \
+      BUILDER_PODMAN_IMAGE_INSPECT_STATUS="${BUILDER_PODMAN_IMAGE_INSPECT_STATUS:-0}" \
+      BUILDER_PODMAN_CREATE_STATUS="${BUILDER_PODMAN_CREATE_STATUS:-0}" \
+      BUILDER_PODMAN_RM_STATUS="${BUILDER_PODMAN_RM_STATUS:-0}" \
+      BUILDER_PODMAN_STOP_DELAY="${BUILDER_PODMAN_STOP_DELAY:-0}" \
+      BUILDER_PODMAN_BUILD_DELAY="${BUILDER_PODMAN_BUILD_DELAY:-0}" \
+      BUILDER_PODMAN_EXTRACTION_DELAY="${BUILDER_PODMAN_EXTRACTION_DELAY:-0}" \
       BUILDER_PACMAN_STATUS="${BUILDER_PACMAN_STATUS:-0}" \
       BUILDER_MKARCHISO_STATUS="${BUILDER_MKARCHISO_STATUS:-0}" \
       BUILDER_EXTRACTION_STATUS="${BUILDER_EXTRACTION_STATUS:-0}" \
@@ -361,7 +371,7 @@ builder_make_filtered_path() {
     ln -s -- "$tool_path" "${BUILDER_FILTERED_PATH_DIR}/${tool_name}" 2>/dev/null || true
   done < <(find /usr/bin -mindepth 1 -maxdepth 1 \( -type f -o -type l \) -print0)
 
-  for tool_name in docker cosign gitleaks; do
+  for tool_name in podman cosign gitleaks; do
     [[ "$tool_name" == "$missing_tool" ]] && continue
     ln -sf -- "${BUILDER_DOUBLE_DIR}/${tool_name}" "${BUILDER_FILTERED_PATH_DIR}/${tool_name}"
   done

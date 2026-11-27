@@ -25,7 +25,8 @@ CONTAINER_TIMEOUT_BUILD=7200
 CONTAINER_TIMEOUT_LIMINE_TOOLS=3600
 CONTAINER_TIMEOUT_EXTRACTION=1800
 CONTAINER_TIMEOUT_EXPORT=900
-CONTAINER_TIMEOUT_DOCKER=120
+CONTAINER_TIMEOUT_PODMAN=120
+CONTAINER_PODMAN=(podman --remote=false --syslog=false)
 
 container_validate_checkout() {
   local config_path="${BUILDER_DIR}/arch-image-signature.conf"
@@ -127,7 +128,7 @@ container_run_capture_stage() {
   local command_status
 
   container_stage_header "$stage" || return 5
-  if timeout --signal=TERM --kill-after=60s "${timeout_seconds}s" "$@" > "$capture_path" 2>&1; then
+  if timeout --signal=TERM --kill-after=60s "${timeout_seconds}s" "$@" > "$capture_path" 2>> "$log_path"; then
     command_status=0
   else
     command_status=$?
@@ -165,7 +166,7 @@ container_verify_image() {
   local -a digest_matches=()
 
   if container_run_stage image-pull "$CONTAINER_TIMEOUT_PULL" \
-    docker pull --platform=linux/amd64 "$CONTAINER_IMAGE_TAG"; then
+    "${CONTAINER_PODMAN[@]}" pull --platform=linux/amd64 "$CONTAINER_IMAGE_TAG"; then
     :
   else
     status=$?
@@ -173,8 +174,8 @@ container_verify_image() {
     return 5
   fi
 
-  if container_run_capture_stage image-digest "$CONTAINER_TIMEOUT_DOCKER" \
-    docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$CONTAINER_IMAGE_TAG"; then
+  if container_run_capture_stage image-digest "$CONTAINER_TIMEOUT_PODMAN" \
+    "${CONTAINER_PODMAN[@]}" image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$CONTAINER_IMAGE_TAG"; then
     digest_output="$CONTAINER_CAPTURE_OUTPUT"
   else
     status=$?
@@ -228,7 +229,8 @@ container_create() {
   local status
   local identity_path="${EVIDENCE_RUN_DIR}/container-identity.json"
   local -a create_arguments=(
-    docker create
+    "${CONTAINER_PODMAN[@]}" create
+    --pull=never
     --privileged
     --init
     --platform=linux/amd64
@@ -243,23 +245,22 @@ container_create() {
   fi
   create_arguments+=("$CONTAINER_IMAGE_REFERENCE" sleep infinity)
   CONTAINER_CREATE_ATTEMPTED=1
-  if container_run_capture_stage container-create "$CONTAINER_TIMEOUT_DOCKER" "${create_arguments[@]}"; then
+  if container_run_capture_stage container-create "$CONTAINER_TIMEOUT_PODMAN" "${create_arguments[@]}"; then
     :
   else
     status=$?
     container_set_failure container-create 5 "$status"
     return 5
   fi
-  CONTAINER_ID="${CONTAINER_CAPTURE_OUTPUT//$'\r'/}"
-  CONTAINER_ID="${CONTAINER_ID//$'\n'/}"
-  if [[ ! "$CONTAINER_ID" =~ ^[a-f0-9]{64}$ ]]; then
-    printf '%s\n' 'MirrorOS build: Docker returned an invalid container ID; leaving the named resource for manual recovery.' >&2
+  if [[ ! "$CONTAINER_CAPTURE_OUTPUT" =~ ^[a-f0-9]{64}$ ]]; then
+    printf '%s\n' 'MirrorOS build: Podman returned an invalid container ID; leaving the named resource for manual recovery.' >&2
     build_outcome_add_leftover "container-name:${CONTAINER_NAME}"
     container_set_failure container-create 5 0
     return 5
   fi
 
-  printf '{\n  "container_id": "%s",\n  "name": "%s",\n  "labels": {\n    "org.mirroros.stage": "build",\n    "org.mirroros.run-id": "%s"\n  }\n}\n' \
+  CONTAINER_ID="$CONTAINER_CAPTURE_OUTPUT"
+  printf '{\n  "engine": "podman",\n  "container_id": "%s",\n  "name": "%s",\n  "labels": {\n    "org.mirroros.stage": "build",\n    "org.mirroros.run-id": "%s"\n  }\n}\n' \
     "$CONTAINER_ID" "$CONTAINER_NAME" "$RUN_ID" > "$identity_path" || {
       container_set_failure container-identity 5 ''
       return 5
@@ -275,8 +276,8 @@ container_check_expected_version() {
   local actual
   local status
 
-  if container_run_capture_stage archiso-version "$CONTAINER_TIMEOUT_DOCKER" \
-    docker exec "$CONTAINER_ID" pacman -Q archiso; then
+  if container_run_capture_stage archiso-version "$CONTAINER_TIMEOUT_PODMAN" \
+    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" pacman -Q archiso; then
     actual="${CONTAINER_CAPTURE_OUTPUT//$'\r'/}"
   else
     status=$?
@@ -300,8 +301,8 @@ container_find_iso() {
   local status
   local -a candidates=()
 
-  if container_run_capture_stage iso-discovery "$CONTAINER_TIMEOUT_DOCKER" \
-    docker exec "$CONTAINER_ID" find /out -maxdepth 1 -type f -name '*.iso' -print; then
+  if container_run_capture_stage iso-discovery "$CONTAINER_TIMEOUT_PODMAN" \
+    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" find /out -maxdepth 1 -type f -name '*.iso' -print; then
     :
   else
     status=$?
@@ -337,7 +338,7 @@ container_export_outputs() {
   expected_owner="$(id -u):$(id -g)"
 
   if container_run_stage export-iso "$CONTAINER_TIMEOUT_EXPORT" \
-    docker cp "${CONTAINER_ID}:${CONTAINER_ISO_PATH}" "$iso_destination"; then
+    "${CONTAINER_PODMAN[@]}" cp "${CONTAINER_ID}:${CONTAINER_ISO_PATH}" "$iso_destination"; then
     :
   else
     status=$?
@@ -345,7 +346,7 @@ container_export_outputs() {
     return 5
   fi
   if container_run_stage export-package-manifest "$CONTAINER_TIMEOUT_EXPORT" \
-    docker cp "${CONTAINER_ID}:/out/pkglist.x86_64.txt" "$manifest_destination"; then
+    "${CONTAINER_PODMAN[@]}" cp "${CONTAINER_ID}:/out/pkglist.x86_64.txt" "$manifest_destination"; then
     :
   else
     status=$?
@@ -353,7 +354,7 @@ container_export_outputs() {
     return 5
   fi
   if container_run_stage export-mirrorlist "$CONTAINER_TIMEOUT_EXPORT" \
-    docker cp "${CONTAINER_ID}:/out/mirrorlist" "$mirrorlist_destination"; then
+    "${CONTAINER_PODMAN[@]}" cp "${CONTAINER_ID}:/out/mirrorlist" "$mirrorlist_destination"; then
     :
   else
     status=$?
@@ -388,10 +389,8 @@ container_export_outputs() {
 container_read_state() {
   local status
 
-  if container_run_capture_stage container-state "$CONTAINER_TIMEOUT_DOCKER" \
-    docker inspect --format '{{.State.Status}}' "$CONTAINER_ID"; then
-    CONTAINER_CAPTURE_OUTPUT="${CONTAINER_CAPTURE_OUTPUT//$'\r'/}"
-    CONTAINER_CAPTURE_OUTPUT="${CONTAINER_CAPTURE_OUTPUT//$'\n'/}"
+  if container_run_capture_stage container-state "$CONTAINER_TIMEOUT_PODMAN" \
+    "${CONTAINER_PODMAN[@]}" container inspect --format '{{.State.Status}}' "$CONTAINER_ID"; then
     return 0
   else
     status=$?
@@ -413,13 +412,13 @@ container_stop_and_verify() {
     return 1
   fi
   case "$state" in
-    running|paused|restarting)
+    running|paused)
       if container_run_stage container-stop 180 \
-        docker stop -t 30 "$CONTAINER_ID"; then
+        "${CONTAINER_PODMAN[@]}" stop -t 30 "$CONTAINER_ID"; then
         :
       else
         status=$?
-        printf 'MirrorOS build: Docker stop failed for container %s (status %s).\n' "$CONTAINER_ID" "$status" >&2
+        printf 'MirrorOS build: Podman stop failed for container %s (status %s).\n' "$CONTAINER_ID" "$status" >&2
         return 1
       fi
       if container_read_state; then
@@ -428,17 +427,20 @@ container_stop_and_verify() {
         return 1
       fi
       ;;
-    created|exited)
+    created|initialized|stopped|exited)
       ;;
     *)
       printf 'MirrorOS build: refusing to remove container %s with unrecognized state %q.\n' "$CONTAINER_ID" "$state" >&2
       return 1
       ;;
   esac
-  if [[ "$state" != 'created' && "$state" != 'exited' ]]; then
-    printf 'MirrorOS build: container %s did not reach a verified stopped state (state %q).\n' "$CONTAINER_ID" "$state" >&2
-    return 1
-  fi
+  case "$state" in
+    created|initialized|stopped|exited) ;;
+    *)
+      printf 'MirrorOS build: container %s did not reach a verified stopped state (state %q).\n' "$CONTAINER_ID" "$state" >&2
+      return 1
+      ;;
+  esac
   CONTAINER_STOP_VERIFIED=1
 }
 
@@ -448,7 +450,7 @@ container_preserve_diagnostics() {
   local report_path="${EVIDENCE_RUN_DIR}/gitleaks-diagnostics.json"
 
   if [[ -n "$CONTAINER_ID" ]]; then
-    if container_run_stage container-logs "$CONTAINER_TIMEOUT_DOCKER" docker logs "$CONTAINER_ID"; then
+    if container_run_stage container-logs "$CONTAINER_TIMEOUT_PODMAN" "${CONTAINER_PODMAN[@]}" logs "$CONTAINER_ID"; then
       :
     else
       status=$?
@@ -494,7 +496,7 @@ container_remove_verified() {
     build_outcome_add_leftover "container:${CONTAINER_ID}"
     return 1
   fi
-  if container_run_stage container-remove "$CONTAINER_TIMEOUT_DOCKER" docker rm "$CONTAINER_ID"; then
+  if container_run_stage container-remove "$CONTAINER_TIMEOUT_PODMAN" "${CONTAINER_PODMAN[@]}" rm "$CONTAINER_ID"; then
     CONTAINER_ID=''
     CONTAINER_CREATE_ATTEMPTED=0
     return 0
@@ -523,7 +525,7 @@ container_cleanup_current() {
     status=1
     build_outcome_add_leftover "container-name:${CONTAINER_NAME}"
     build_outcome_add_leftover "build:${BUILD_RUN_DIR}"
-    guidance='Docker creation was attempted but no verified container ID was recorded. Do not adopt or remove a resource by name alone; inspect Docker and preserve evidence manually.'
+    guidance='Podman creation was attempted but no verified container ID was recorded. Do not adopt or remove a resource by name alone; inspect local rootless Podman and preserve evidence manually.'
   fi
 
   if container_preserve_diagnostics; then
@@ -588,10 +590,10 @@ container_build_limine_tools() {
     container_set_failure limine-tools-recipe 6 ''
     return 6
   fi
-  if container_run_stage limine-tools-copy "$CONTAINER_TIMEOUT_DOCKER" \
-    docker cp "$script_path" "${CONTAINER_ID}:${container_script}" && \
-    container_run_stage limine-tools-mode "$CONTAINER_TIMEOUT_DOCKER" \
-    docker exec "$CONTAINER_ID" chmod 0755 "$container_script"; then
+  if container_run_stage limine-tools-copy "$CONTAINER_TIMEOUT_PODMAN" \
+    "${CONTAINER_PODMAN[@]}" cp "$script_path" "${CONTAINER_ID}:${container_script}" && \
+    container_run_stage limine-tools-mode "$CONTAINER_TIMEOUT_PODMAN" \
+    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" chmod 0755 "$container_script"; then
     :
   else
     status=$?
@@ -599,7 +601,7 @@ container_build_limine_tools() {
     return 5
   fi
   if container_run_stage limine-tools "$CONTAINER_TIMEOUT_LIMINE_TOOLS" \
-    docker exec "$CONTAINER_ID" bash "$container_script" "$container_output" "${build_arguments[@]}"; then
+    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" bash "$container_script" "$container_output" "${build_arguments[@]}"; then
     :
   else
     status=$?
@@ -607,7 +609,7 @@ container_build_limine_tools() {
     return 5
   fi
   if container_run_stage limine-tools-export "$CONTAINER_TIMEOUT_EXPORT" \
-    docker cp "${CONTAINER_ID}:${container_output}" "$staging_directory"; then
+    "${CONTAINER_PODMAN[@]}" cp "${CONTAINER_ID}:${container_output}" "$staging_directory"; then
     :
   else
     status=$?
@@ -673,8 +675,8 @@ install -m 0644 -- "$theme/mirroros.plymouth" "$theme/mirroros.script" "$live_pr
 install -m 0644 -- "$theme/plymouthd.conf" "$live_profile/airootfs/etc/plymouth/plymouthd.conf"
 '
 
-  if container_run_stage live-splash-preparation "$CONTAINER_TIMEOUT_DOCKER" \
-    docker exec "$CONTAINER_ID" bash -Eeuo pipefail -c "$script" \
+  if container_run_stage live-splash-preparation "$CONTAINER_TIMEOUT_PODMAN" \
+    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" bash -Eeuo pipefail -c "$script" \
       mirroros-live-splash /profile /live-profile "$SOURCE_CAPTURE_EMBEDDED_ISO_PATH"; then
     return 0
   else
@@ -708,7 +710,7 @@ container_construct() {
     return "$CONTAINER_FAILURE_STATUS"
   fi
 
-  if container_run_stage container-start "$CONTAINER_TIMEOUT_DOCKER" docker start "$CONTAINER_ID"; then
+  if container_run_stage container-start "$CONTAINER_TIMEOUT_PODMAN" "${CONTAINER_PODMAN[@]}" start "$CONTAINER_ID"; then
     :
   else
     status=$?
@@ -716,7 +718,7 @@ container_construct() {
     return 5
   fi
   if container_run_stage package-preparation "$CONTAINER_TIMEOUT_PREPARE" \
-    docker exec "$CONTAINER_ID" bash -Eeuo pipefail -c "$prep_script"; then
+    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" bash -Eeuo pipefail -c "$prep_script"; then
     :
   else
     status=$?
@@ -728,8 +730,8 @@ container_construct() {
   else
     return "$CONTAINER_FAILURE_STATUS"
   fi
-  if container_run_stage container-workdirs "$CONTAINER_TIMEOUT_DOCKER" \
-    docker exec "$CONTAINER_ID" mkdir -p /work /out; then
+  if container_run_stage container-workdirs "$CONTAINER_TIMEOUT_PODMAN" \
+    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" mkdir -p /work /out; then
     :
   else
     status=$?
@@ -747,7 +749,7 @@ container_construct() {
     return "$CONTAINER_FAILURE_STATUS"
   fi
   if container_run_stage mkarchiso "$CONTAINER_TIMEOUT_BUILD" \
-    docker exec --env "SOURCE_DATE_EPOCH=${BUILD_SOURCE_DATE_EPOCH}" \
+    "${CONTAINER_PODMAN[@]}" exec --env "SOURCE_DATE_EPOCH=${BUILD_SOURCE_DATE_EPOCH}" \
       "$CONTAINER_ID" mkarchiso -v -w /work -o /out /live-profile; then
     :
   else
@@ -761,7 +763,7 @@ container_construct() {
     return "$CONTAINER_FAILURE_STATUS"
   fi
   if container_run_stage output-extraction "$CONTAINER_TIMEOUT_EXTRACTION" \
-    docker exec "$CONTAINER_ID" bash -Eeuo pipefail -c \
+    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" bash -Eeuo pipefail -c \
       "$extraction_script" mirroros-container "$CONTAINER_ISO_PATH"; then
     :
   else

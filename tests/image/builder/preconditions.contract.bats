@@ -24,7 +24,7 @@ teardown() {
   [ ! -e "$BUILDER_REPOSITORY_ROOT/evidence" ]
 }
 
-@test "unsupported and repeated invocation forms fail before files or Docker" {
+@test "unsupported and repeated invocation forms fail before files or Podman" {
   builder_invoke --unknown
   [ "$BUILDER_COMMAND_STATUS" -eq 2 ]
   grep -Fq 'unsupported argument(s)' "$BUILDER_STDERR_PATH"
@@ -57,12 +57,12 @@ teardown() {
   grep -Fq 'Retrieved: 2026-10-05' "$config_path"
 }
 
-@test "root is rejected with normal-user Docker guidance" {
+@test "root is rejected with normal-user Podman guidance" {
   local module_path="${BUILDER_REPOSITORY_ROOT}/image/builder/lib/preconditions.sh"
 
   run builder_run_module_function "$module_path" preconditions_check_user 0
   [ "$status" -eq 2 ]
-  [[ "$output" == *'do not run as root'*'normal user with direct Docker access'* ]]
+  [[ "$output" == *'do not run as root'*'normal user with local rootless Podman'* ]]
   [ ! -e "$BUILDER_REPOSITORY_ROOT/build" ]
   [ ! -s "$BUILDER_CALL_LOG" ]
 }
@@ -72,7 +72,7 @@ teardown() {
   local module_path="${BUILDER_REPOSITORY_ROOT}/image/builder/lib/preconditions.sh"
   local filtered_path
 
-  for tool_name in docker cosign gitleaks git node flock timeout; do
+  for tool_name in podman cosign gitleaks git node flock timeout; do
     builder_make_filtered_path "$tool_name"
     filtered_path="$(<"$BUILDER_PATH_FILE")"
     run env PATH="$filtered_path" /usr/bin/bash -c \
@@ -87,13 +87,21 @@ teardown() {
   [ ! -e "$BUILDER_REPOSITORY_ROOT/evidence" ]
 }
 
-@test "inaccessible Docker fails before run directories without remediation" {
-  BUILDER_DOCKER_INFO_STATUS=1 builder_invoke
+@test "unconfirmed local rootless Podman fails before resources without remediation" {
+  local rootless
+  for rootless in '' false TRUE 'true false' $'true\nfalse'; do
+    BUILDER_PODMAN_ROOTLESS="$rootless" builder_invoke
+    assert_rootless_preflight_failure
+  done
+  BUILDER_PODMAN_INFO_STATUS=1 builder_invoke
+  assert_rootless_preflight_failure
+}
+
+assert_rootless_preflight_failure() {
   [ "$BUILDER_COMMAND_STATUS" -eq 2 ]
-  grep -Fq 'Docker is unavailable to this user' "$BUILDER_STDERR_PATH"
+  grep -Fq 'could not confirm local rootless Podman' "$BUILDER_STDERR_PATH"
   grep -Fq 'no sudo fallback or host remediation' "$BUILDER_STDERR_PATH"
-  grep -Fxq 'docker info' "$BUILDER_CALL_LOG"
-  [ "$(wc -l < "$BUILDER_CALL_LOG")" -eq 1 ]
+  [ "$(<"$BUILDER_CALL_LOG")" = 'podman --remote=false --syslog=false info --format {{.Host.Security.Rootless}}' ]
   [ ! -e "$BUILDER_REPOSITORY_ROOT/build" ]
   [ ! -e "$BUILDER_REPOSITORY_ROOT/dist" ]
   [ ! -e "$BUILDER_REPOSITORY_ROOT/evidence" ]

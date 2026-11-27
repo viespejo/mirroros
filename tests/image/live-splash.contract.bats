@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Preparation contracts execute the container script locally with a renderer double, never Docker or mkarchiso.
+# Preparation contracts execute the container script locally with a renderer double, never Podman or mkarchiso.
 
 setup() {
   REPOSITORY_ROOT="$(cd -- "${BATS_TEST_DIRNAME}/../.." && pwd -P)"
@@ -33,12 +33,13 @@ source_identity() {
   (cd "$SOURCE" && find . -type f -print0 | sort -z | xargs -0 sha256sum && find . -printf '%y %m %p %l\n' | sort)
 }
 
-# Only replace Docker transport and its absolute profile arguments; execute the production script unchanged.
+# Only replace Podman transport and its absolute profile arguments; execute the production script unchanged.
 fixture_run_stage() {
-  [[ "$1" == live-splash-preparation && "$2" == 120 && "$3" == docker && "$4" == exec && "$5" == fixture ]] || {
+  [[ "$1" == live-splash-preparation && "$2" == 120 && "$3" == podman && \
+    "$4" == --remote=false && "$5" == --syslog=false && "$6" == exec && "$7" == fixture ]] || {
     printf 'Unexpected stage transport: %s\n' "$*" >&2; return 97;
   }
-  local -a command=("${@:6}")
+  local -a command=("${@:8}")
   [[ "${command[6]}" == /profile && "${command[7]}" == /live-profile ]] || {
     printf 'Unexpected profile arguments: %s\n' "${command[*]}" >&2; return 97;
   }

@@ -152,7 +152,7 @@ teardown() {
   done
 }
 
-@test "synthetic profile findings block construction before Docker container operations" {
+@test "synthetic profile findings block construction before Podman container operations" {
   local synthetic='ghp_'
   local fragment
   local index
@@ -168,9 +168,9 @@ teardown() {
   BUILDER_GITLEAKS_REAL=1 builder_invoke
   [ "$BUILDER_COMMAND_STATUS" -eq 2 ]
   grep -Fq 'Gitleaks detected a secret in the captured profile' "$BUILDER_STDERR_PATH"
-  [ "$(grep -c '^docker ' "$BUILDER_CALL_LOG")" -eq 1 ]
-  grep -Fxq 'docker info' "$BUILDER_CALL_LOG"
-  ! grep -Fq 'docker create' "$BUILDER_CALL_LOG"
+  [ "$(grep -c '^podman --remote=false --syslog=false ' "$BUILDER_CALL_LOG")" -eq 1 ]
+  grep -Fxq 'podman --remote=false --syslog=false info --format {{.Host.Security.Rootless}}' "$BUILDER_CALL_LOG"
+  ! grep -Fq 'podman --remote=false --syslog=false create' "$BUILDER_CALL_LOG"
 
   report_path="$(find "${BUILDER_REPOSITORY_ROOT}/evidence/archiso-build" -name 'gitleaks-profile.json' -print -quit)"
   [ -n "$report_path" ]

@@ -45,8 +45,8 @@ builder_wait_for_call() {
   local result_path
 
   for signal_name in INT TERM; do
-    BUILDER_DOCKER_BUILD_DELAY=1 builder_launch
-    builder_wait_for_call 'docker exec --env SOURCE_DATE_EPOCH='
+    BUILDER_PODMAN_BUILD_DELAY=1 builder_launch
+    builder_wait_for_call 'podman --remote=false --syslog=false exec --env SOURCE_DATE_EPOCH='
     kill -s "$signal_name" "$BUILDER_PROCESS_PID"
     builder_wait
 
@@ -61,26 +61,26 @@ builder_wait_for_call() {
     grep -Fq '"outcome": "interrupted"' "$result_path"
     grep -Fq "\"exit_status\": ${expected_status}" "$result_path"
     grep -Fq '"cleanup": {' "$result_path"
-    grep -Fq 'docker stop -t 30' "$BUILDER_CALL_LOG"
+    grep -Fq 'podman --remote=false --syslog=false stop -t 30' "$BUILDER_CALL_LOG"
 
-    logs_line="$(grep -n '^docker logs ' "$BUILDER_CALL_LOG" | cut -d: -f1)"
+    logs_line="$(grep -n '^podman --remote=false --syslog=false logs ' "$BUILDER_CALL_LOG" | cut -d: -f1)"
     scan_line="$(grep -n 'gitleaks dir .*gitleaks-diagnostics.json' "$BUILDER_CALL_LOG" | cut -d: -f1)"
-    remove_line="$(grep -n '^docker rm ' "$BUILDER_CALL_LOG" | cut -d: -f1)"
+    remove_line="$(grep -n '^podman --remote=false --syslog=false rm ' "$BUILDER_CALL_LOG" | cut -d: -f1)"
     [ "$logs_line" -lt "$scan_line" ]
     [ "$scan_line" -lt "$remove_line" ]
   done
 }
 
 @test "a second signal aborts interruption cleanup and preserves the first signal status" {
-  BUILDER_DOCKER_BUILD_DELAY=1 BUILDER_DOCKER_STOP_DELAY=2 builder_launch
-  builder_wait_for_call 'docker exec --env SOURCE_DATE_EPOCH='
+  BUILDER_PODMAN_BUILD_DELAY=1 BUILDER_PODMAN_STOP_DELAY=2 builder_launch
+  builder_wait_for_call 'podman --remote=false --syslog=false exec --env SOURCE_DATE_EPOCH='
   kill -TERM "$BUILDER_PROCESS_PID"
-  builder_wait_for_call 'docker stop -t 30 '
+  builder_wait_for_call 'podman --remote=false --syslog=false stop -t 30 '
   kill -INT "$BUILDER_PROCESS_PID"
   builder_wait
 
   [ "$BUILDER_COMMAND_STATUS" -eq 143 ]
   grep -Fq 'a second signal interrupted cleanup' "$BUILDER_STDERR_PATH"
-  ! grep -Fq 'docker rm ' "$BUILDER_CALL_LOG"
+  ! grep -Fq 'podman --remote=false --syslog=false rm ' "$BUILDER_CALL_LOG"
   [ -f "$(builder_last_evidence_run)/run.lock" ]
 }

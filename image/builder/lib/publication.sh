@@ -52,9 +52,9 @@ publication_write_metadata_input() {
     return 5
   fi
 
-  for tool in docker cosign gitleaks git node; do
+  for tool in podman cosign gitleaks git node; do
     case "$tool" in
-      docker) version="$(publication_tool_version docker --version)" ;;
+      podman) version="$(publication_tool_version podman --remote=false --syslog=false --version)" ;;
       cosign) version="$(publication_tool_version cosign version)" ;;
       gitleaks) version="$(publication_tool_version gitleaks version)" ;;
       git) version="$(publication_tool_version git --version)" ;;

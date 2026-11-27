@@ -154,6 +154,15 @@ function validBundleFixture() {
   return { metadata, files, metadataBytes, isoBytes, manifestBytes };
 }
 
+test('accepts native Podman and legacy Docker tool versions', () => {
+  const legacy = validMetadata();
+  const { docker, ...otherTools } = legacy.construction.tool_versions;
+  const current = validMetadata();
+  current.construction.tool_versions = { podman: '6.2.1', ...otherTools };
+  assert.equal(buildArtifactMetadata(legacy).construction.tool_versions.docker, docker);
+  assert.deepEqual(buildArtifactMetadata(current).construction.tool_versions, current.construction.tool_versions);
+});
+
 test('builds valid artifact metadata and execution results', () => {
   assert.equal(buildArtifactMetadata(validMetadata()).schema_version, 1);
   assert.equal(buildExecutionResult(validResult()).outcome, 'success');

@@ -28,7 +28,7 @@ preconditions_check_user() {
 
   if [[ "$effective_uid" -eq 0 ]]; then
     printf '%s\n' \
-      'MirrorOS build: do not run as root; run as a normal user with direct Docker access.' >&2
+      'MirrorOS build: do not run as root; run as a normal user with local rootless Podman.' >&2
     return 2
   fi
 }
@@ -36,7 +36,7 @@ preconditions_check_user() {
 preconditions_check_tools() {
   local tool
 
-  for tool in docker cosign gitleaks git node flock timeout; do
+  for tool in podman cosign gitleaks git node flock timeout; do
     if ! command -v "$tool" >/dev/null 2>&1; then
       printf 'MirrorOS build: required tool is missing: %s. Install it and retry; no host remediation is attempted.\n' \
         "$tool" >&2
@@ -45,12 +45,16 @@ preconditions_check_tools() {
   done
 }
 
-preconditions_check_docker_access() {
-  if docker info >/dev/null 2>&1; then
+preconditions_check_podman_access() {
+  local rootless
+
+  # --syslog is local-only: fail closed if the client or its configuration forces remote mode.
+  if rootless="$(podman --remote=false --syslog=false info --format '{{.Host.Security.Rootless}}' 2>/dev/null)" && \
+    [[ "$rootless" == 'true' ]]; then
     return 0
   fi
 
   printf '%s\n' \
-    'MirrorOS build: Docker is unavailable to this user. Start/configure Docker access yourself, then retry; no sudo fallback or host remediation is attempted.' >&2
+    'MirrorOS build: could not confirm local rootless Podman. As your normal user, check podman --remote=false --syslog=false info and your rootless Podman configuration, then retry; no sudo fallback or host remediation is attempted.' >&2
   return 2
 }
