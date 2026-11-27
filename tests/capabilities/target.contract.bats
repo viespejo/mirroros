@@ -218,7 +218,70 @@ NODE
   ln -s "$CFG_TEST_DIR/bin/npx" "$bin/npx"
 }
 
-@test "the twenty-eight-step configuration converges in the target and reruns without transactions" {
+target_containers_fixture() {
+  local root="$CFG_TEST_TARGET_ROOT"
+  mkdir -p "$root/usr/lib/systemd/user"
+  touch "$root/usr/lib/systemd/user/"{podman.socket,podman.service}
+  printf 'alice:100000:65536\n' | tee "$root/etc/subuid" > "$root/etc/subgid"
+}
+
+@test "target containers configure enables the exact user link offline and reruns unchanged" {
+  local link="$CFG_TEST_HOME/.config/systemd/user/sockets.target.wants/podman.socket"
+  printf 'CFG_STEPS=(workflow/containers)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
+  target_containers_fixture
+  run target_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'workflow/containers: changed'* ]]
+  [ "$(readlink -- "$link")" = /usr/lib/systemd/user/podman.socket ]
+  grep -Fxq 'runuser -u alice' "$CFG_TEST_CALLS"
+  for package in podman podman-docker docker-compose; do [ -f "$CFG_TEST_INSTALLED/$package" ]; done
+  cmp "$CFG_SOURCE_ROOT/capabilities/workflow/containers/nodocker" "$CFG_TEST_TARGET_ROOT/etc/containers/nodocker"
+  run target_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'workflow/containers: unchanged'* ]]
+  run grep -E 'systemctl |loginctl ' "$CFG_TEST_CALLS"
+  [ "$status" -eq 1 ]
+}
+
+@test "target containers configure preserves a conflicting wants link and a user unit mask" {
+  local dir="$CFG_TEST_HOME/.config/systemd/user" link
+  link="$dir/sockets.target.wants/podman.socket"
+  printf 'CFG_STEPS=(workflow/containers)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
+  target_containers_fixture
+  mkdir -p "${link%/*}"
+  ln -s /dev/null "$link"
+  run target_run --output "$CFG_TEST_DIR/wants-conflict"
+  [ "$status" -eq 4 ]
+  grep -Fq 'sockets.target.wants/podman.socket; review it and retry' "$CFG_TEST_DIR/wants-conflict/configure.log"
+  [ "$(readlink -- "$link")" = /dev/null ]
+  rm -- "$link"
+  ln -s /dev/null "$dir/podman.service"
+  run target_run --output "$CFG_TEST_DIR/unit-conflict"
+  [ "$status" -eq 4 ]
+  grep -Fq 'user/podman.service; review it and retry' "$CFG_TEST_DIR/unit-conflict/configure.log"
+  [ "$(readlink -- "$dir/podman.service")" = /dev/null ]
+  [ ! -L "$link" ]
+  run grep -E 'systemctl |loginctl ' "$CFG_TEST_CALLS"
+  [ "$status" -eq 1 ]
+}
+
+@test "target containers configure reports either missing subordinate ID without allocating ranges" {
+  local file
+  printf 'CFG_STEPS=(workflow/containers)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
+  for file in subuid subgid; do
+    target_containers_fixture
+    printf 'other:100000:65536\nalice:200000:0\n' > "$CFG_TEST_TARGET_ROOT/etc/$file"
+    run target_run --output "$CFG_TEST_DIR/missing-$file"
+    [ "$status" -eq 4 ]
+    grep -Fq "missing subordinate IDs for alice in /etc/$file." "$CFG_TEST_DIR/missing-$file/configure.log"
+    grep -Fq 'usermod --add-subuids/--add-subgids; then run podman system migrate' "$CFG_TEST_DIR/missing-$file/configure.log"
+    [ "$(< "$CFG_TEST_TARGET_ROOT/etc/$file")" = $'other:100000:65536\nalice:200000:0' ]
+  done
+  run grep -E 'pacman -S(yu)? |usermod |systemctl |loginctl ' "$CFG_TEST_CALLS"
+  [ "$status" -eq 1 ]
+}
+
+@test "the twenty-nine-step configuration converges in the target and reruns without transactions" {
   cp "$CFG_SOURCE_ROOT/capabilities/configure-steps" "$CFG_TEST_DIR/code/capabilities/configure-steps"
   chrome_configure_fixture
   mkdir -p "$CFG_TEST_TARGET_ROOT/usr/share/wayland-sessions" "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user" \
@@ -238,29 +301,31 @@ NODE
   printf '[D-BUS Service]\nName=org.freedesktop.FileManager1\n' \
     > "$CFG_TEST_TARGET_ROOT/usr/share/dbus-1/services/io.github.lgse.Strata.FileManager1.service"
   target_pi_node_fixture
+  target_containers_fixture
   cfg_test_boot_fixture btrfs-limine
   run target_run
   [ "$status" -eq 0 ]
-  [[ "$output" == *'== 1/28 visual/theme =='* ]]
-  [[ "$output" == *'== 2/28 visual/gtk4 =='* ]]
-  [[ "$output" == *'== 3/28 visual/gtk3 =='* ]]
-  [[ "$output" == *'== 5/28 desktop/portal =='* ]]
-  [[ "$output" == *'== 6/28 desktop/files =='* ]]
-  [[ "$output" == *'== 7/28 desktop/browser =='* ]]
-  [[ "$output" == *'== 13/28 system/audio =='* ]]
-  [[ "$output" == *'== 14/28 system/bluetooth =='* ]]
-  [[ "$output" == *'== 15/28 system/power =='* ]]
-  [[ "$output" == *'== 16/28 system/fingerprint =='* ]]
-  [[ "$output" == *'== 17/28 system/network =='* ]]
-  [[ "$output" == *'== 18/28 system/vpn =='* ]]
-  [[ "$output" == *'== 19/28 system/keyboard =='* ]]
-  [[ "$output" == *'== 21/28 desktop/screenshot =='* ]]
-  [[ "$output" == *'== 22/28 desktop/clipboard =='* ]]
-  [[ "$output" == *'== 23/28 desktop/shell =='* ]]
-  [[ "$output" == *'== 24/28 desktop/reminders =='* ]]
-  [[ "$output" == *'== 26/28 visual/branding =='* ]]
-  [[ "$output" == *'== 27/28 system/boot-splash =='* ]]
-  [[ "$output" == *'== 28/28 desktop/login =='* ]]
+  [[ "$output" == *'== 1/29 visual/theme =='* ]]
+  [[ "$output" == *'== 2/29 visual/gtk4 =='* ]]
+  [[ "$output" == *'== 3/29 visual/gtk3 =='* ]]
+  [[ "$output" == *'== 5/29 desktop/portal =='* ]]
+  [[ "$output" == *'== 6/29 desktop/files =='* ]]
+  [[ "$output" == *'== 7/29 desktop/browser =='* ]]
+  [[ "$output" == *'== 13/29 workflow/containers =='* ]]
+  [[ "$output" == *'== 14/29 system/audio =='* ]]
+  [[ "$output" == *'== 15/29 system/bluetooth =='* ]]
+  [[ "$output" == *'== 16/29 system/power =='* ]]
+  [[ "$output" == *'== 17/29 system/fingerprint =='* ]]
+  [[ "$output" == *'== 18/29 system/network =='* ]]
+  [[ "$output" == *'== 19/29 system/vpn =='* ]]
+  [[ "$output" == *'== 20/29 system/keyboard =='* ]]
+  [[ "$output" == *'== 22/29 desktop/screenshot =='* ]]
+  [[ "$output" == *'== 23/29 desktop/clipboard =='* ]]
+  [[ "$output" == *'== 24/29 desktop/shell =='* ]]
+  [[ "$output" == *'== 25/29 desktop/reminders =='* ]]
+  [[ "$output" == *'== 27/29 visual/branding =='* ]]
+  [[ "$output" == *'== 28/29 system/boot-splash =='* ]]
+  [[ "$output" == *'== 29/29 desktop/login =='* ]]
   cmp "$CFG_SOURCE_ROOT/capabilities/system/fingerprint/polkit-1" "$CFG_TEST_TARGET_ROOT/etc/pam.d/polkit-1"
   cmp "$CFG_SOURCE_ROOT/capabilities/visual/gtk3/base.css" \
     "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/gtk3/base.css"
@@ -341,7 +406,7 @@ NODE
   : > "$CFG_TEST_CALLS"
   run target_run
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 28 ]
+  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 29 ]
   cfg_test_no_install
   run grep -qE 'rsvg-convert --width' "$CFG_TEST_CALLS"
   [ "$status" -eq 1 ]

@@ -3,14 +3,85 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "screenshot follows the provider and clipboard is step 22 of 28 before shell with enable-only watchers" {
-  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[19]}" "${CFG_STEPS[20]}" "${CFG_STEPS[21]}" "${CFG_STEPS[22]}"' \
+@test "screenshot follows the provider and clipboard is step 23 of 29 before shell with enable-only watchers" {
+  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[20]}" "${CFG_STEPS[21]}" "${CFG_STEPS[22]}" "${CFG_STEPS[23]}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'28\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'29\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"
+}
+
+containers_running_fixture() {
+  local root="$MIRROROS_CONFIGURE_ROOT"
+  printf 'CFG_STEPS=(workflow/containers)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
+  mkdir -p "$root/usr/lib/systemd/user"
+  touch "$root/usr/lib/systemd/user/"{podman.socket,podman.service}
+  printf 'alice:100000:65536\n' | tee "$root/etc/subuid" > "$root/etc/subgid"
+  cat > "$CFG_TEST_DIR/bin/systemctl" <<'SYSTEMCTL'
+#!/usr/bin/bash
+set -eu
+printf 'systemctl %s\n' "$*" >> "$CFG_TEST_CALLS"
+[[ "$1" == --user && "$HOME" == "$CFG_TEST_HOME" && "$XDG_RUNTIME_DIR" == /run/user/1000 &&
+  "$DBUS_SESSION_BUS_ADDRESS" == unix:path=/run/user/1000/bus ]] || exit 97
+shift
+case "$*" in
+  'show --property=Version --value') [[ "${PODMAN_TEST_NO_MANAGER:-}" != 1 ]] ;;
+  'show --property=FragmentPath --value podman.socket'|'show --property=FragmentPath --value podman.service')
+    printf '%s\n' "${PODMAN_TEST_FRAGMENT:-/usr/lib/systemd/user/${*: -1}}" ;;
+  'show --property=DropInPaths --value podman.socket'|'show --property=DropInPaths --value podman.service') ;;
+  'is-enabled podman.socket')
+    if [[ -e "$CFG_TEST_DIR/socket-enabled" ]]; then printf 'enabled\n'; else printf 'disabled\n'; exit 1; fi ;;
+  'enable podman.socket') : > "$CFG_TEST_DIR/socket-enabled" ;;
+  'show --property=SubState --value podman.socket')
+    if [[ -e "$CFG_TEST_DIR/socket-listening" ]]; then printf 'listening\n'; else printf 'dead\n'; fi ;;
+  'start podman.socket') : > "$CFG_TEST_DIR/socket-listening" ;;
+  'show --property=ActiveState --value podman.service') printf '%s\n' "${PODMAN_TEST_API_STATE:-inactive}" ;;
+  *) exit 97 ;;
+esac
+SYSTEMCTL
+  chmod +x "$CFG_TEST_DIR/bin/systemctl"
+}
+
+@test "running containers configure enables and starts only the selected user socket and reruns unchanged" {
+  containers_running_fixture
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'workflow/containers: changed'* ]]
+  [ -f "$CFG_TEST_DIR/socket-enabled" ]
+  [ -f "$CFG_TEST_DIR/socket-listening" ]
+  [ "$(grep -E '^systemctl.* (enable|start|stop|restart) ' "$CFG_TEST_CALLS")" = \
+    $'systemctl --user enable podman.socket\nsystemctl --user start podman.socket' ]
+  grep -Fxq 'systemctl --user show --property=ActiveState --value podman.service' "$CFG_TEST_CALLS"
+  for package in podman podman-docker docker-compose; do [ -f "$CFG_TEST_INSTALLED/$package" ]; done
+  cmp "$CFG_SOURCE_ROOT/capabilities/workflow/containers/nodocker" "$MIRROROS_CONFIGURE_ROOT/etc/containers/nodocker"
+  : > "$CFG_TEST_CALLS"
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'workflow/containers: unchanged'* ]]
+  cfg_test_no_install
+  ! grep -E '^systemctl.* (enable|start|stop|restart) ' "$CFG_TEST_CALLS"
+}
+
+@test "running containers configure reports an unavailable manager and an effective unit conflict with no activation" {
+  containers_running_fixture
+  run env PODMAN_TEST_NO_MANAGER=1 "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/no-manager"
+  [ "$status" -eq 4 ]
+  grep -Fq 'log in as the selected user and retry' "$CFG_TEST_DIR/no-manager/configure.log"
+  run env PODMAN_TEST_FRAGMENT=/dev/null "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/conflict"
+  [ "$status" -eq 4 ]
+  grep -Eq 'fragment: /dev/null.*review the unit and retry' "$CFG_TEST_DIR/conflict/configure.log"
+  ! grep -E '^systemctl.* (enable|start|stop|restart) ' "$CFG_TEST_CALLS"
+}
+
+@test "running containers configure diagnoses an active API without stopping or restarting it" {
+  containers_running_fixture
+  touch "$CFG_TEST_DIR/"{socket-enabled,socket-listening}
+  run env PODMAN_TEST_API_STATE=active "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/active-api"
+  [ "$status" -eq 4 ]
+  grep -Fq 'close API clients, wait for idle exit, and retry' "$CFG_TEST_DIR/active-api/configure.log"
+  ! grep -E '^systemctl.* (enable|start|stop|restart) ' "$CFG_TEST_CALLS"
 }
 
 @test "system unit start activates only inactive units and reruns without change" {
@@ -902,6 +973,9 @@ shell_nothing_published() {
   done
   cmp "$CFG_SOURCE_ROOT/capabilities/workflow/shell/starship.toml" "$CFG_TEST_HOME/.config/starship.toml"
   grep -q '^add_newline = false$' "$CFG_TEST_HOME/.config/starship.toml"
+  grep -Fqx '$container\' "$CFG_TEST_HOME/.config/starship.toml"
+  run grep -Fq -e '$docker_context' -e '[docker_context]' "$CFG_TEST_HOME/.config/starship.toml"
+  [ "$status" -eq 1 ]
   for commit in cc6906ea7ea18a5058e8b4862d4086148434ddde 91cafe4a09b6670cb8e761aa413e5f7b9e00816f \
     e6683f20e5c38d3e5447f45845d04ddda75d0f23 85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5 \
     989b23277ab33e8d5e82df6aed936e846db9d8b8 964ddf789b022b6958b27d02d7fa54f552de21e9; do

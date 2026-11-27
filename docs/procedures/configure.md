@@ -162,7 +162,7 @@ sources/logs, metadata, output, failures and attended capture behavior. See [scr
 
 ## Consequential effects
 
-The twenty-eight steps run in this order:
+The twenty-nine steps run in this order:
 
 | Step | Applied state |
 |---|---|
@@ -178,6 +178,7 @@ The twenty-eight steps run in this order:
 | `workflow/tmux` | tmux with managed native files, TPM and identified plugin sources, the compiled tmux-thumbs helper, wl-clipboard, inetutils, Rust, base-devel, and Sesh built by the user from a reviewed recipe; no `/etc/tmux.conf` |
 | `workflow/editor` | Lazygit, tree-sitter-cli, unzip and Go, managed Lazygit and `vim` wrapper files, the external Neovim configuration at `~/code/nvim` linked from `~/.config/nvim`, and its locked plugins, tools and parsers prepared by the user |
 | `workflow/pi` | ffmpeg, the external pi-config at `~/code/pi-config`, the Pi executable in the user's NVM prefix selected from pi-config's exact declaration, the pi-config runtime dependencies, the identified Google Cloud CLI archive under `~/.local/opt`, the `pi-editor` and `gcloud` links, and the initialize-only `~/.pi` defaults with their npm packages and owned skills |
+| `workflow/containers` | Arch rootless Podman, the Docker CLI shim, Compose, and the notice-suppression marker; subordinate ID checks and per-user API socket enablement |
 | `system/audio` | PipeWire, WirePlumber, pipewire-pulse, pipewire-alsa and playerctl; owned volume/media commands, user audio units enabled only, and the approved A2DP preference |
 | `system/bluetooth` | BlueZ and bluez-utils; bluetooth.service enabled and started only if inactive and the Bluetooth subsystem exists |
 | `system/power` | UPower, brightnessctl, power-profiles-daemon and libnotify; owned commands, enable-only user watcher, PPD enabled and started only if inactive, and a tracked logind power-key drop-in with change-triggered reload |
@@ -491,6 +492,60 @@ recorded only after the effective parameters, the referenced boot files and the 
 are checked; a failed or interrupted regeneration stays pending and is retried by the next run. Configure never
 reboots. See the [greeter and Plymouth procedure](greeter-plymouth.md) for diagnostics and recovery, and its
 [VM qualification record](greeter-plymouth.md#vm-qualification-record) for the bounded VM evidence.
+
+## Rootless containers
+
+`docker` invokes Podman. The packaged login profile supplies `DOCKER_HOST`; MirrorOS does not add a second
+export. See [ADR 0035](../adr/0035-rootless-podman-container-engine.md) and the
+[package sources](../../capabilities/workflow/containers/sources.md).
+
+- With `--target-root`, configure writes the selected user's `~/.config/systemd/user/sockets.target.wants/podman.socket`
+  link to `/usr/lib/systemd/user/podman.socket` without contacting a user manager. At first login, check the socket
+  before running any API client.
+- On a running system, log in as the selected user before running configure. It enables and starts only the
+  user socket if needed. From that session, use `systemctl --user is-enabled podman.socket`,
+  `systemctl --user show --property=SubState --value podman.socket`, and
+  `systemctl --user show --property=ActiveState --value podman.service` to verify `enabled`, `listening`, and
+  `inactive`, respectively. These checks do not activate the API. If the API is active, close clients, wait for
+  idle exit, then retry. Configure never stops or restarts the API.
+- For missing `/etc/subuid` or `/etc/subgid` entries, have an administrator select unused ranges using
+  `usermod --add-subuids` and/or `usermod --add-subgids`. Then, as the selected user, run
+  `podman system migrate` before retrying configure. Review any reported unit conflict before retrying;
+  configure leaves conflicting files and links untouched.
+
+### Compose networks on a VPN
+
+The default rootless network and a Compose-created bridge are separate paths. A Compose bridge subnet can overlap
+an active VPN route even when the host and one tested destination work. Configure does not change Podman's default
+subnet pools, existing project networks, NetworkManager, DNS, or firewall policy.
+
+1. Connect the VPN and establish a working host baseline against an authorized resource: private DNS resolution
+   and TCP to its IP address and port, without relying on DNS for the TCP check.
+2. On the host, inspect active routes with `ip -4 route show table all` and `ip -6 route show table all`. As the
+   selected user, use `podman network ls` and `podman network inspect <network>` to check existing bridge subnets
+   and identify the project's actual network. Compare prefixes locally, including routes on all relevant VPN
+   interfaces. Assess default-route coverage separately from a specific overlapping destination prefix. Do not
+   publish private destinations or raw routes.
+3. If a Compose network overlaps a VPN prefix, choose a project-local subnet that does not overlap active LAN or
+   VPN prefixes or existing container subnets. There is no universal replacement range. For a project using the
+   implicit `default` network, merge this into its Compose configuration and supply a locally reviewed
+   `COMPOSE_SUBNET` value. If the project uses a named network, configure that network instead.
+
+   ```yaml
+   networks:
+     default:
+       ipam:
+         config:
+           - subnet: "${COMPOSE_SUBNET:?Set a locally reviewed subnet}"
+   ```
+
+4. Validate the resolved configuration privately with `docker compose config --quiet`. An existing bridge must
+   be recreated for the change to apply. Schedule the project interruption, check its data and volume policy,
+   and bring down only that project with `docker compose down` (do not pass `--volumes`), then start it again.
+   Do not remove shared or external networks as part of this procedure.
+5. Inspect the effective subnet again and independently repeat TCP by IP and private DNS from the project and a
+   container on the default rootless network. Recheck for overlap when VPN or local routes change. Record only
+   pass, fail, or blocked. A missing or failing host baseline does not count as a pass.
 
 ## Evidence
 

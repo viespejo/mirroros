@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# Prerequisites: a selected non-root user with subordinate UID and GID ranges.
+# Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, TARGET_USER, STEP_DIR and shared helpers.
+# Postconditions: Arch packages and shim marker present; the packaged user socket enabled;
+#   in running context only, the socket is listening and the API service is inactive.
+set -Eeuo pipefail
+
+cfg_subordinate_ids_require
+cfg_packages_ensure "$STEP_DIR/packages"
+cfg_system_file "$STEP_DIR/nodocker" /etc/containers/nodocker 0644
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+cfg_require cfg_system_file_present /etc/containers/nodocker
+cfg_podman_socket_apply

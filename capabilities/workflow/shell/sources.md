@@ -33,6 +33,11 @@ and `add_newline = false`. Configure installs it to `~/.config/starship.toml` us
 same absent-or-marked ownership policy; unrelated files and symbolic links are preserved.
 It contains no credentials or personal paths and does not load host configuration at runtime.
 
+Starship already omitted the local Unix endpoint from the Docker context indicator. The managed
+prompt removes that module entirely, so remote Docker contexts are no longer shown either.
+The `container` module and `DOCKER_HOST` discovery for Compose are unchanged; no Podman
+indicator is added.
+
 ## Zplug and plugin sources
 
 Zplug is the selected plugin manager. `install-plugins` runs as the target user during
