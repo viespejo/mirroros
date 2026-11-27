@@ -27,6 +27,8 @@ CONTAINER_TIMEOUT_EXTRACTION=1800
 CONTAINER_TIMEOUT_EXPORT=900
 CONTAINER_TIMEOUT_PODMAN=120
 CONTAINER_PODMAN=(podman --remote=false --syslog=false)
+# Leave IDs 1 through 65535 available to the nested Archiso namespace.
+CONTAINER_BUILD_ID=65536
 
 container_validate_checkout() {
   local config_path="${BUILDER_DIR}/arch-image-signature.conf"
@@ -232,6 +234,8 @@ container_create() {
     "${CONTAINER_PODMAN[@]}" create
     --pull=never
     --privileged
+    "--userns=keep-id:uid=${CONTAINER_BUILD_ID},gid=${CONTAINER_BUILD_ID}"
+    "--user=${CONTAINER_BUILD_ID}:${CONTAINER_BUILD_ID}"
     --init
     --platform=linux/amd64
     --name "$CONTAINER_NAME"
@@ -241,7 +245,8 @@ container_create() {
   )
 
   if [[ "$BUILD_NO_CACHE" -eq 0 ]]; then
-    create_arguments+=(--mount 'type=volume,source=mirroros-pacman-cache,target=/var/cache/pacman/pkg')
+    # Mount at a new path so Podman does not inherit the image cache directory's ownership.
+    create_arguments+=(--mount 'type=volume,source=mirroros-pacman-cache,target=/mirroros-pacman-cache')
   fi
   create_arguments+=("$CONTAINER_IMAGE_REFERENCE" sleep infinity)
   CONTAINER_CREATE_ATTEMPTED=1
@@ -593,7 +598,7 @@ container_build_limine_tools() {
   if container_run_stage limine-tools-copy "$CONTAINER_TIMEOUT_PODMAN" \
     "${CONTAINER_PODMAN[@]}" cp "$script_path" "${CONTAINER_ID}:${container_script}" && \
     container_run_stage limine-tools-mode "$CONTAINER_TIMEOUT_PODMAN" \
-    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" chmod 0755 "$container_script"; then
+    "${CONTAINER_PODMAN[@]}" exec --user=0:0 "$CONTAINER_ID" chmod 0755 "$container_script"; then
     :
   else
     status=$?
@@ -601,7 +606,7 @@ container_build_limine_tools() {
     return 5
   fi
   if container_run_stage limine-tools "$CONTAINER_TIMEOUT_LIMINE_TOOLS" \
-    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" bash "$container_script" "$container_output" "${build_arguments[@]}"; then
+    "${CONTAINER_PODMAN[@]}" exec --user=0:0 "$CONTAINER_ID" bash "$container_script" "$container_output" "${build_arguments[@]}"; then
     :
   else
     status=$?
@@ -648,7 +653,7 @@ container_prepare_live_splash() {
   local script='
 source_profile="$1"
 live_profile="$2"
-cp -a -- "$source_profile" "$live_profile"
+cp -a --no-preserve=ownership -- "$source_profile/." "$live_profile"
 capabilities="$live_profile/airootfs$3/capabilities"
 branding="$capabilities/visual/branding"
 svg="$branding/mirroros-wordmark.svg"
@@ -686,9 +691,58 @@ install -m 0644 -- "$theme/plymouthd.conf" "$live_profile/airootfs/etc/plymouth/
   fi
 }
 
+container_prepare_build_user() {
+  local status
+  # shellcheck disable=SC2016 # This script is interpreted inside the container.
+  local script='
+build_id="$1"
+for kind in uid gid; do
+  if ! awk -v end="$build_id" '\''$1 <= 1 && $1 + $3 >= end { covered=1 } END { exit !covered }'\'' "/proc/self/${kind}_map"; then
+    printf "MirrorOS build: the container %s map does not cover IDs 1 through %s. Check the rootless Podman subordinate ID ranges.\n" "$kind" "$((build_id - 1))" >&2
+    exit 1
+  fi
+done
+getent group "$build_id" >/dev/null || groupadd --gid "$build_id" mirroros-build
+getent passwd "$build_id" >/dev/null || useradd --no-create-home --uid "$build_id" --gid "$build_id" -K SUB_UID_COUNT=0 -K SUB_GID_COUNT=0 mirroros-build
+for kind in uid gid; do
+  printf "%s:1:%s\n" "$build_id" "$((build_id - 1))" >> "/etc/sub${kind}"
+done
+setcap cap_setuid=ep /usr/bin/newuidmap
+setcap cap_setgid=ep /usr/bin/newgidmap
+install -d -m 0700 -o "$build_id" -g "$build_id" /work /out /live-profile
+chown -R -- "$build_id:$build_id" /etc/pacman.d/gnupg
+if [[ "$2" == 1 ]]; then
+  chown -- "$build_id:$build_id" /var/cache/pacman/pkg
+else
+  mountpoint -q /mirroros-pacman-cache
+  rmdir -- /var/cache/pacman/pkg
+  ln -s -- /mirroros-pacman-cache /var/cache/pacman/pkg
+fi
+setpriv --reuid "$build_id" --regid "$build_id" --clear-groups bash -ec '\''
+  test -w /var/cache/pacman/pkg || { printf "MirrorOS build: the Pacman cache is not writable by the container build user.\n" >&2; exit 1; }
+  unshare --fork --pid --mount --map-auto --map-root-user -- true
+'\''
+'
+
+  if container_run_stage container-workdirs "$CONTAINER_TIMEOUT_PODMAN" \
+    "${CONTAINER_PODMAN[@]}" exec --user=0:0 "$CONTAINER_ID" bash -Eeuo pipefail -c "$script" \
+      mirroros-build-user "$CONTAINER_BUILD_ID" "$BUILD_NO_CACHE"; then
+    return 0
+  else
+    status=$?
+    container_set_failure container-workdirs 5 "$status"
+    return 5
+  fi
+}
+
 container_construct() {
   local status
-  local prep_script='pacman -Syu --noconfirm && pacman -S --needed --noconfirm archiso librsvg'
+  # Package and Limine preparation use the container config, not the live profile config.
+  local prep_script='install -d -m 0755 /var/tmp/mirroros-preparation-cache
+    sed -i -e '\''/^[[:space:]]*CacheDir[[:space:]]*=/d'\'' \
+      -e '\''/^\[options\]$/a CacheDir = /var/tmp/mirroros-preparation-cache'\'' /etc/pacman.conf
+    pacman -Syu --noconfirm
+    pacman -S --needed --noconfirm archiso librsvg libcap'
   # shellcheck disable=SC2016 # This script is interpreted inside the container.
   local extraction_script='xorriso -osirrox on -indev "$1" -extract /arch/pkglist.x86_64.txt /out/pkglist.x86_64.txt && cp /etc/pacman.d/mirrorlist /out/mirrorlist'
 
@@ -718,7 +772,7 @@ container_construct() {
     return 5
   fi
   if container_run_stage package-preparation "$CONTAINER_TIMEOUT_PREPARE" \
-    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" bash -Eeuo pipefail -c "$prep_script"; then
+    "${CONTAINER_PODMAN[@]}" exec --user=0:0 "$CONTAINER_ID" bash -Eeuo pipefail -c "$prep_script"; then
     :
   else
     status=$?
@@ -730,15 +784,12 @@ container_construct() {
   else
     return "$CONTAINER_FAILURE_STATUS"
   fi
-  if container_run_stage container-workdirs "$CONTAINER_TIMEOUT_PODMAN" \
-    "${CONTAINER_PODMAN[@]}" exec "$CONTAINER_ID" mkdir -p /work /out; then
+  if container_build_limine_tools; then
     :
   else
-    status=$?
-    container_set_failure container-workdirs 5 "$status"
-    return 5
+    return "$CONTAINER_FAILURE_STATUS"
   fi
-  if container_build_limine_tools; then
+  if container_prepare_build_user; then
     :
   else
     return "$CONTAINER_FAILURE_STATUS"
@@ -750,6 +801,7 @@ container_construct() {
   fi
   if container_run_stage mkarchiso "$CONTAINER_TIMEOUT_BUILD" \
     "${CONTAINER_PODMAN[@]}" exec --env "SOURCE_DATE_EPOCH=${BUILD_SOURCE_DATE_EPOCH}" \
+      "--user=${CONTAINER_BUILD_ID}:${CONTAINER_BUILD_ID}" \
       "$CONTAINER_ID" mkarchiso -v -w /work -o /out /live-profile; then
     :
   else

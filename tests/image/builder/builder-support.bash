@@ -89,7 +89,9 @@ if [[ "${1:-}" == 'start' ]]; then
 fi
 if [[ "${1:-}" == 'exec' ]]; then
   shift
-  while [[ "${1:-}" == '--env' ]]; do shift 2; done
+  while [[ "${1:-}" == '--env' || "${1:-}" == --user=* ]]; do
+    if [[ "$1" == '--env' ]]; then shift 2; else shift; fi
+  done
   container_id="${1:-}"
   shift || true
   command_name="${1:-}"
@@ -111,6 +113,9 @@ if [[ "${1:-}" == 'exec' ]]; then
     done
     if [[ "$script" == *'source_profile="$1"'* ]]; then
       exit "${BUILDER_LIVE_SPLASH_STATUS:-0}"
+    fi
+    if [[ "$script" == *'build_id="$1"'* ]]; then
+      exit "${BUILDER_BUILD_USER_STATUS:-0}"
     fi
     if [[ "$script" == *'pacman -Syu'* ]]; then
       exit "${BUILDER_PACMAN_STATUS:-0}"

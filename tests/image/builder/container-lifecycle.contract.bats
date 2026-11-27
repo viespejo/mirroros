@@ -32,13 +32,14 @@ builder_last_result() {
   create_call="$(grep '^podman --remote=false --syslog=false create ' "$BUILDER_CALL_LOG")"
   [[ "$create_call" == *'--pull=never'* ]]
   [[ "$create_call" == *'--privileged'* ]]
+  [[ "$create_call" == *'--userns=keep-id:uid=65536,gid=65536 --user=65536:65536'* ]]
   [[ "$create_call" == *'--init'* ]]
   [[ "$create_call" == *'--platform=linux/amd64'* ]]
   [[ "$create_call" == *'--name mirroros-archiso-build-'* ]]
   [[ "$create_call" == *'--label org.mirroros.stage=build'* ]]
   [[ "$create_call" == *'--label org.mirroros.run-id='* ]]
   [[ "$create_call" == *'target=/profile,readonly'* ]]
-  [[ "$create_call" == *'source=mirroros-pacman-cache,target=/var/cache/pacman/pkg'* ]]
+  [[ "$create_call" == *'source=mirroros-pacman-cache,target=/mirroros-pacman-cache'* ]]
   [[ "$create_call" != *'--rm'* ]]
   [[ "$create_call" != *'--env'* ]]
   [[ "$create_call" != *'--env-file'* ]]
@@ -46,7 +47,10 @@ builder_last_result() {
   ! grep -Fq 'podman --remote=false --syslog=false volume rm' "$BUILDER_CALL_LOG"
 
   grep -Fq 'podman --remote=false --syslog=false exec --env SOURCE_DATE_EPOCH=' "$BUILDER_CALL_LOG"
-  grep -Fq 'mkarchiso -v -w /work -o /out /live-profile' "$BUILDER_CALL_LOG"
+  grep -Eq '^podman --remote=false --syslog=false exec --env SOURCE_DATE_EPOCH=[0-9]+ --user=65536:65536 [a-f0-9]{64} mkarchiso -v -w /work -o /out /live-profile$' "$BUILDER_CALL_LOG"
+  grep -Fq 'CacheDir = /var/tmp/mirroros-preparation-cache' "$BUILDER_CALL_LOG"
+  grep -Fq 'mirroros-build-user 65536 0' "$BUILDER_CALL_LOG"
+  grep -Fq 'ln -s -- /mirroros-pacman-cache /var/cache/pacman/pkg' "$BUILDER_CALL_LOG"
   grep -Fq 'xorriso -osirrox on' "$BUILDER_CALL_LOG"
   local preparation_line
   local version_line
@@ -88,7 +92,8 @@ builder_last_result() {
   local create_call
   create_call="$(grep '^podman --remote=false --syslog=false create ' "$BUILDER_CALL_LOG")"
   [[ "$create_call" != *'mirroros-pacman-cache'* ]]
-  if grep -Eq '^podman --remote=false --syslog=false volume |mirroros-pacman-cache' "$BUILDER_CALL_LOG"; then return 1; fi
+  grep -Fq 'mirroros-build-user 65536 1' "$BUILDER_CALL_LOG"
+  if grep -Eq '^podman --remote=false --syslog=false (volume |create .*mirroros-pacman-cache)' "$BUILDER_CALL_LOG"; then return 1; fi
 }
 
 @test "ambiguous digest and failed Cosign verification stop before container creation" {
@@ -126,10 +131,18 @@ builder_last_result() {
   grep -Fq 'does not match profile version' "$BUILDER_STDERR_PATH"
   grep -Fq 'docs/procedures/update-archiso.md' "$BUILDER_STDERR_PATH"
   ! grep -Fq 'podman --remote=false --syslog=false exec --env SOURCE_DATE_EPOCH=' "$BUILDER_CALL_LOG"
-  ! grep -Fq 'podman --remote=false --syslog=false exec aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa mkarchiso' \
-    "$BUILDER_CALL_LOG"
+  if grep -Fq 'mkarchiso -v' "$BUILDER_CALL_LOG"; then return 1; fi
   [ ! -e "$(builder_last_evidence_run)/execution-result.json.tmp" ]
   grep -Fq '"failed_stage": "archiso-version"' "$(builder_last_result)"
+}
+
+@test "build-user preparation failure blocks mkarchiso and preserves its diagnostic log" {
+  BUILDER_BUILD_USER_STATUS=19 builder_invoke
+  [ "$BUILDER_COMMAND_STATUS" -eq 5 ]
+  if grep -Fq 'mkarchiso -v' "$BUILDER_CALL_LOG"; then return 1; fi
+  grep -Fq '"failed_stage": "container-workdirs"' "$(builder_last_result)"
+  grep -Fq '"container-workdirs": 19' "$(builder_last_result)"
+  [ -f "$(builder_last_evidence_run)/logs/container-workdirs.log" ]
 }
 
 @test "mkarchiso failure records its original status and exports diagnostics before removal" {
@@ -211,7 +224,7 @@ builder_last_result() {
 @test "live splash preparation follows version and Limine checks and precedes mkarchiso" {
   builder_invoke
   [ "$BUILDER_COMMAND_STATUS" -eq 0 ]
-  grep -Fq 'pacman -S --needed --noconfirm archiso librsvg' "$BUILDER_CALL_LOG"
+  grep -Fq 'pacman -S --needed --noconfirm archiso librsvg libcap' "$BUILDER_CALL_LOG"
   local version_line limine_line splash_line build_line
   version_line="$(grep -n 'pacman -Q archiso' "$BUILDER_CALL_LOG" | cut -d: -f1)"
   limine_line="$(grep -n 'bash /usr/local/bin/mirroros-aur-build' "$BUILDER_CALL_LOG" | cut -d: -f1)"
