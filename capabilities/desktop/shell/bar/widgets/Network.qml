@@ -250,7 +250,7 @@ Panel {
   function toggleNetwork() {
     if (!networkManagerAvailable) return
     Networking.wifiEnabled = !Networking.wifiEnabled
-    Qt.callLater(function() { root.refresh(true) })
+    Qt.callLater(function() { root.refresh() })
   }
 
   function activateHeader() {
@@ -310,9 +310,30 @@ Panel {
   // the panel closes, the device is replaced, or the widget is destroyed —
   // without a closed instance ever claiming the scanner.
   property var scannerDevice: null
+  property bool otherNetworksOpen: false
+
+  function toggleOtherNetworks() {
+    if (!opened || !wifiDevice) return
+    if (otherNetworksOpen) {
+      stopOtherNetworks()
+    } else {
+      otherNetworksOpen = true
+      scanning = true
+      scanRestart.start()
+    }
+  }
+
+  function stopOtherNetworks() {
+    otherNetworksOpen = false
+    scanRestart.stop()
+    scanDone.stop()
+    scanning = false
+    setScannerEnabled(false)
+    syncWifiNetworks()
+  }
 
   function setScannerEnabled(enabled) {
-    var nextDevice = opened ? wifiDevice : null
+    var nextDevice = enabled && opened && otherNetworksOpen ? wifiDevice : null
 
     if (scannerDevice && scannerDevice !== nextDevice)
       scannerDevice.scannerEnabled = false
@@ -331,7 +352,7 @@ Panel {
   // what makes the SUPER+CTRL+W keybind land here with navigation ready.
   onOpenedChanged: {
     if (opened) {
-      refresh(true)
+      refresh()
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
       focusSection = hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 ? "wifi" : "dns")
@@ -351,10 +372,7 @@ Panel {
       // MirrorOS (ADR 0028): network-status pings, so nothing may outlive the
       // open panel; a run still in flight is stopped and its output ignored.
       detailsProc.running = false
-      // Drop a restart armed by this open: without it a close/reopen inside
-      // the 100ms window reuses the running timer and re-enables the scanner
-      // almost immediately, undoing the deferral #6605 restored.
-      scanRestart.stop()
+      stopOtherNetworks()
       // Reset throughput tracking so the next open doesn't compute a fake
       // rate from a sample taken minutes ago.
       prevSampleTime = 0
@@ -366,7 +384,6 @@ Panel {
       routerPingLatency = -1
       internetPingLatency = -1
       internetPingPacketLoss = 0
-      setScannerEnabled(false)
     }
   }
 
@@ -407,8 +424,8 @@ Panel {
   }
 
   onWifiDeviceChanged: {
-    setScannerEnabled(true)
-    syncWifiNetworks()
+    stopOtherNetworks()
+    if (focusSection === "otherNetworks" && !wifiDevice) focusSection = "advanced"
     resetActiveApSignal()
   }
 
@@ -601,26 +618,14 @@ Panel {
     onTriggered: root.checkConnectivity()
   }
 
-  function refresh(scanWifi) {
+  function refresh() {
     checkConnectivity()
-    if (scanWifi === undefined) scanWifi = false
     // MirrorOS (ADR 0028): network-status pings the gateway and the internet
     // probe, so it and its dependants run only while the panel is open.
     if (opened) {
       if (!detailsProc.running) detailsProc.running = true
       refreshDns()
       refreshBand()
-    }
-    // A closed panel has no nearby-network list to fill, and bare refresh()
-    // reaches here from action completion, timeouts and construction.
-    if (opened && wifiDevice) {
-      if (scanWifi) {
-        scanning = true
-        setScannerEnabled(false)
-        scanRestart.start()
-      } else {
-        setScannerEnabled(true)
-      }
     }
     syncWifiNetworks()
   }
@@ -741,7 +746,7 @@ Panel {
       if (!network) continue
       checkActionCompletion(network)
       var row = Model.wifiRow(network)
-      if (row) nets.push(row)
+      if (row && (otherNetworksOpen || row.connected || row.known)) nets.push(row)
     }
     wifiNetworks = Model.sortWifiRows(nets)
     wifiStationAvailable = !!wifiDevice
@@ -1065,7 +1070,7 @@ Panel {
     interval: 100
     repeat: false
     onTriggered: {
-      if (root.opened && root.wifiDevice) {
+      if (root.opened && root.otherNetworksOpen && root.wifiDevice) {
         root.setScannerEnabled(true)
         scanDone.start()
       }
@@ -1228,10 +1233,6 @@ Panel {
 
     onPressed: function(b) {
       if (root.opened) root.close()
-      // open() is enough: onOpenedChanged runs refresh(true), which defers the
-      // PHY scan past the first frame. The bare refresh() that used to follow
-      // took the no-scan branch and set scannerEnabled synchronously, undoing
-      // that deferral and stalling the open on NetworkManager's AP flood.
       else root.open()
     }
   }
@@ -1322,7 +1323,7 @@ Panel {
               root.focusSection = "wifi"
               if (root.selectedIndex < 0) root.selectedIndex = 0
             } else {
-              root.focusSection = "advanced"
+              root.focusSection = root.wifiStationAvailable ? "otherNetworks" : "advanced"
             }
           } else if (root.focusSection === "dnsConfirm") {
             if (dy < 0) {
@@ -1334,7 +1335,7 @@ Panel {
               root.focusSection = "wifi"
               if (root.selectedIndex < 0) root.selectedIndex = 0
             } else {
-              root.focusSection = "advanced"
+              root.focusSection = root.wifiStationAvailable ? "otherNetworks" : "advanced"
             }
           } else if (root.focusSection === "vpn") {
             // MirrorOS: vertical keys walk the VPN rows, then leave the section
@@ -1348,11 +1349,15 @@ Panel {
               root.focusSection = "wifi"
               if (root.selectedIndex < 0) root.selectedIndex = 0
             } else {
-              root.focusSection = "advanced"
+              root.focusSection = root.wifiStationAvailable ? "otherNetworks" : "advanced"
             }
-          } else if (root.focusSection === "advanced") {
-            if (dy < 0) {
-              if (root.wifiNetworks.length > 0) {
+          } else if (root.focusSection === "advanced" || root.focusSection === "otherNetworks") {
+            if (dy > 0 && root.focusSection === "otherNetworks") {
+              root.focusSection = "advanced"
+            } else if (dy < 0) {
+              if (root.focusSection === "advanced" && root.wifiStationAvailable) {
+                root.focusSection = "otherNetworks"
+              } else if (root.wifiNetworks.length > 0) {
                 root.focusSection = "wifi"
                 root.selectedIndex = root.wifiNetworks.length - 1
                 root.wifiActionFocused = false
@@ -1366,7 +1371,7 @@ Panel {
           } else {  // wifi
             // k from the top row escapes back up to the DNS row rather than
             // wrapping around to the bottom of the list; j from the last row
-            // reaches Advanced.
+            // reaches Other networks or Advanced.
             if (dy < 0 && root.selectedIndex <= 0) {
               if (root.vpnShown) {
                 root.focusSection = "vpn"
@@ -1376,7 +1381,7 @@ Panel {
               }
               root.wifiActionFocused = false
             } else if (dy > 0 && root.selectedIndex >= root.wifiNetworks.length - 1) {
-              root.focusSection = "advanced"
+              root.focusSection = root.wifiStationAvailable ? "otherNetworks" : "advanced"
               root.wifiActionFocused = false
             }
             else root.selectByDelta(dy)
@@ -1401,6 +1406,7 @@ Panel {
             else root.dismissDnsConfirmation()
           }
           else if (root.focusSection === "vpn") root.activateVpn()
+          else if (root.focusSection === "otherNetworks") root.toggleOtherNetworks()
           else if (root.focusSection === "advanced") root.openAdvanced()
           else root.activateSelected()
         }
@@ -1910,6 +1916,21 @@ Panel {
             }
           }
         }
+      }
+
+      Button {
+        visible: root.wifiStationAvailable
+        text: root.otherNetworksOpen ? "Hide other networks" : "Other networks"
+        bordered: true
+        hasCursor: root.cursorActive && root.focusSection === "otherNetworks"
+        foreground: root.bar.foreground
+        fontFamily: root.bar.fontFamily
+        onHovered: function(isHovered) {
+          if (!isHovered) return
+          root.cursorActive = true
+          root.focusSection = "otherNetworks"
+        }
+        onClicked: root.toggleOtherNetworks()
       }
 
       // MirrorOS: nmtui for enterprise networks and anything beyond the panel.

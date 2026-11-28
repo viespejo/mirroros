@@ -74,3 +74,8 @@ statement above about Omarchy 4.0.6 concerns the DNS backend and still holds.
 The DNS presets (DHCP, Cloudflare, Google, Custom) keep the exact v4.5.0 server values and are applied only to the
 profile the user confirms in the panel; DHCP remains the untouched default, so no public DNS provider is imposed
 (ADR 0024). Exit codes are documented in each command's usage header.
+
+MirrorOS keeps active Wi-Fi discovery behind the panel's **Other networks** button. Opening the panel shows the
+connected and known rows available from Quickshell without enabling its scanner. Expanding **Other networks**
+enables discovery for unsaved networks; hiding them, closing the panel, or changing Wi-Fi devices releases the
+scanner. This is a MirrorOS UI change, not a NetworkManager profile change.

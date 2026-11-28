@@ -27,6 +27,17 @@ const wired = [
 
 const samples = (lost, total) => Array.from({ length: total }, (_, index) => index < lost ? null : 10);
 
+test('active Wi-Fi discovery is opt-in and stops when the panel closes', () => {
+  assert.match(panel, /property bool otherNetworksOpen: false/);
+  assert.match(panel, /onOpenedChanged: \{\s*if \(opened\) \{\s*refresh\(\)/);
+  assert.match(panel, /enabled && opened && otherNetworksOpen \? wifiDevice : null/);
+  assert.match(panel, /text: root\.otherNetworksOpen \? "Hide other networks" : "Other networks"[\s\S]*?onClicked: root\.toggleOtherNetworks\(\)/);
+  assert.match(panel, /else if \(root\.focusSection === "otherNetworks"\) root\.toggleOtherNetworks\(\)/);
+  assert.match(panel, /detailsProc\.running = false\s*stopOtherNetworks\(\)/);
+  assert.match(panel, /function stopOtherNetworks\(\) \{\s*otherNetworksOpen = false\s*scanRestart\.stop\(\)\s*scanDone\.stop\(\)\s*scanning = false\s*setScannerEnabled\(false\)/);
+  assert.match(panel, /otherNetworksOpen \|\| row\.connected \|\| row\.known/);
+});
+
 test('verbose status feeds the header, profile identity and ping rows', () => {
   const info = Model.parseKeyValue(wired);
   assert.equal(info.uuid, '00000000-0000-4000-8000-000000000001');
