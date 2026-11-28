@@ -1,0 +1,33 @@
+# /etc/gitconfig supplies portable MirrorOS defaults. This file is yours to edit.
+# Uncomment only the recommendations you want.
+
+# Choose at most one pull policy: rebase local commits, or allow only fast-forward pulls.
+# [pull]
+# 	rebase = true
+# 	ff = only
+
+# Set an upstream on the first push of a new branch.
+# [push]
+# 	autoSetupRemote = true
+
+# Drop remote-tracking branches whose upstream was deleted.
+# [fetch]
+# 	prune = true
+
+# Temporarily stash changes and update related local branch tips during rebase.
+# [rebase]
+# 	autoStash = true
+# 	updateRefs = true
+
+# Reuse recorded conflict resolutions.
+# [rerere]
+# 	enabled = true
+
+# Start new repositories on main.
+# [init]
+# 	defaultBranch = main
+
+# Store HTTPS credentials with libsecret. Use gh auth login and gh auth setup-git
+# instead if you prefer the GitHub CLI to handle GitHub credentials.
+# [credential]
+# 	helper = /usr/lib/git-core/git-credential-libsecret

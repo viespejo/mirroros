@@ -281,7 +281,7 @@ target_containers_fixture() {
   [ "$status" -eq 1 ]
 }
 
-@test "the twenty-nine-step configuration converges in the target and reruns without transactions" {
+@test "the thirty-one-step configuration converges in the target and reruns without transactions" {
   cp "$CFG_SOURCE_ROOT/capabilities/configure-steps" "$CFG_TEST_DIR/code/capabilities/configure-steps"
   chrome_configure_fixture
   mkdir -p "$CFG_TEST_TARGET_ROOT/usr/share/wayland-sessions" "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user" \
@@ -293,6 +293,7 @@ target_containers_fixture() {
   mkdir -p "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/system"
   printf '[Unit]\nDescription=packaged resolver\n' > "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/system/systemd-resolved.service"
   printf '[Unit]\nDescription=packaged hypridle\n' > "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user/hypridle.service"
+  touch "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user/gcr-ssh-agent.socket"
   printf '[Desktop Entry]\nExec=foot\n' > "$CFG_TEST_HOME/.local/share/applications/foot.desktop"
   printf '[Desktop Entry]\nExec=uwsm start hyprland.desktop\n' > "$CFG_TEST_TARGET_ROOT/usr/share/wayland-sessions/hyprland-uwsm.desktop"
   printf '/bin/bash\n/usr/bin/zsh\n' > "$CFG_TEST_TARGET_ROOT/etc/shells"
@@ -305,27 +306,31 @@ target_containers_fixture() {
   cfg_test_boot_fixture btrfs-limine
   run target_run
   [ "$status" -eq 0 ]
-  [[ "$output" == *'== 1/29 visual/theme =='* ]]
-  [[ "$output" == *'== 2/29 visual/gtk4 =='* ]]
-  [[ "$output" == *'== 3/29 visual/gtk3 =='* ]]
-  [[ "$output" == *'== 5/29 desktop/portal =='* ]]
-  [[ "$output" == *'== 6/29 desktop/files =='* ]]
-  [[ "$output" == *'== 7/29 desktop/browser =='* ]]
-  [[ "$output" == *'== 13/29 workflow/containers =='* ]]
-  [[ "$output" == *'== 14/29 system/audio =='* ]]
-  [[ "$output" == *'== 15/29 system/bluetooth =='* ]]
-  [[ "$output" == *'== 16/29 system/power =='* ]]
-  [[ "$output" == *'== 17/29 system/fingerprint =='* ]]
-  [[ "$output" == *'== 18/29 system/network =='* ]]
-  [[ "$output" == *'== 19/29 system/vpn =='* ]]
-  [[ "$output" == *'== 20/29 system/keyboard =='* ]]
-  [[ "$output" == *'== 22/29 desktop/screenshot =='* ]]
-  [[ "$output" == *'== 23/29 desktop/clipboard =='* ]]
-  [[ "$output" == *'== 24/29 desktop/shell =='* ]]
-  [[ "$output" == *'== 25/29 desktop/reminders =='* ]]
-  [[ "$output" == *'== 27/29 visual/branding =='* ]]
-  [[ "$output" == *'== 28/29 system/boot-splash =='* ]]
-  [[ "$output" == *'== 29/29 desktop/login =='* ]]
+  [[ "$output" == *'== 1/31 visual/theme =='* ]]
+  [[ "$output" == *'== 2/31 visual/gtk4 =='* ]]
+  [[ "$output" == *'== 3/31 visual/gtk3 =='* ]]
+  [[ "$output" == *'== 5/31 desktop/portal =='* ]]
+  [[ "$output" == *'== 6/31 desktop/files =='* ]]
+  [[ "$output" == *'== 7/31 desktop/browser =='* ]]
+  [[ "$output" == *'== 12/31 workflow/git =='* ]]
+  [[ "$output" == *'== 13/31 workflow/ssh =='* ]]
+  [[ "$output" == *'== 15/31 workflow/containers =='* ]]
+  [[ "$output" == *'== 16/31 system/audio =='* ]]
+  [[ "$output" == *'== 17/31 system/bluetooth =='* ]]
+  [[ "$output" == *'== 18/31 system/power =='* ]]
+  [[ "$output" == *'== 19/31 system/fingerprint =='* ]]
+  [[ "$output" == *'== 20/31 system/network =='* ]]
+  [[ "$output" == *'== 21/31 system/vpn =='* ]]
+  [[ "$output" == *'== 22/31 system/keyboard =='* ]]
+  [[ "$output" == *'== 24/31 desktop/screenshot =='* ]]
+  [[ "$output" == *'== 25/31 desktop/clipboard =='* ]]
+  [[ "$output" == *'== 26/31 desktop/shell =='* ]]
+  [[ "$output" == *'== 27/31 desktop/reminders =='* ]]
+  [[ "$output" == *'== 29/31 visual/branding =='* ]]
+  [[ "$output" == *'== 30/31 system/boot-splash =='* ]]
+  [[ "$output" == *'== 31/31 desktop/login =='* ]]
+  [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/sockets.target.wants/gcr-ssh-agent.socket")" = \
+    /usr/lib/systemd/user/gcr-ssh-agent.socket ]
   cmp "$CFG_SOURCE_ROOT/capabilities/system/fingerprint/polkit-1" "$CFG_TEST_TARGET_ROOT/etc/pam.d/polkit-1"
   cmp "$CFG_SOURCE_ROOT/capabilities/visual/gtk3/base.css" \
     "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/gtk3/base.css"
@@ -406,7 +411,7 @@ target_containers_fixture() {
   : > "$CFG_TEST_CALLS"
   run target_run
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 29 ]
+  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 31 ]
   cfg_test_no_install
   run grep -qE 'rsvg-convert --width' "$CFG_TEST_CALLS"
   [ "$status" -eq 1 ]

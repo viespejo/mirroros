@@ -74,6 +74,16 @@ fp_assert_rerun() {
   cmp "$FP_STEP/sudo" "$HW_TEST_ROOT/etc/pam.d/sudo"
 }
 
+@test "a fingerprint marker satisfies configure without re-enabling the user unit" {
+  mkdir -p "$XDG_STATE_HOME/mirroros"
+  : > "$XDG_STATE_HOME/mirroros/fingerprint-invited"
+  run hardware_run --output "$CFG_TEST_DIR/first"
+  [ "$status" -eq 0 ]
+  [ ! -L "$CFG_TEST_HOME/.config/systemd/user/graphical-session.target.wants/mirroros-fingerprint-invite.service" ]
+  fp_assert_rerun
+  ! grep -q '^systemctl ' "$CFG_TEST_CALLS"
+}
+
 @test "a locally edited sudo stack stops the step with exit 4 and is never overwritten" {
   fp_packaged_sudo
   printf 'auth\t\trequired\tpam_faillock.so\n' >> "$HW_TEST_ROOT/etc/pam.d/sudo"

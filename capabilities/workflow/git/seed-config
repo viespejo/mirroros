@@ -1,0 +1,22 @@
+#!/usr/bin/bash
+# Runs as the selected user. Never replace either global Git config path.
+set -Eeuo pipefail
+
+legacy="$HOME/.gitconfig"
+seed="$HOME/.config/git/config"
+existing_config() {
+  [[ -e "$legacy" || -L "$legacy" || -e "$seed" || -L "$seed" ]]
+}
+
+case "$1" in
+  check) existing_config ;;
+  apply)
+    if existing_config; then
+      printf 'user-owned: ~/.gitconfig or ~/.config/git/config; left untouched\n'
+    else
+      mkdir -p -- "${seed%/*}"
+      (set -o noclobber; printf '%s\n' "$2" > "$seed")
+      printf 'changed\n'
+    fi ;;
+  *) exit 6 ;;
+esac

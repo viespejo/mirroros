@@ -1,0 +1,14 @@
+# managed by MirrorOS configure
+[Unit]
+Description=MirrorOS Git identity invitation
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+# notify-send waits until the notification is dismissed or its action is taken.
+TimeoutStartSec=infinity
+ExecStart=/usr/share/mirroros/git/git-invite
+
+[Install]
+WantedBy=graphical-session.target

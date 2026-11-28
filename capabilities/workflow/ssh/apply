@@ -1,0 +1,22 @@
+#!/usr/bin/bash
+# Prerequisites: validated packages and a non-root target user.
+# Context: TARGET_USER, STEP_DIR and shared helpers.
+# Postconditions: gcr-4 is present, its socket is enabled offline, and SSH_AUTH_SOCK has one owner.
+set -Eeuo pipefail
+
+environment=.config/environment.d/60-mirroros-ssh-agent.conf
+source_file="$STEP_DIR/${environment##*/}"
+unit=gcr-ssh-agent.socket
+path="/usr/lib/systemd/user/$unit"
+cfg_ssh_agent_unique "$environment" || exit 4
+cfg_packages_ensure "$STEP_DIR/packages"
+cfg_user_file "$source_file" "$environment" 0644
+cfg_user_unit_enable "$unit" "$path" sockets.target
+
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+cfg_require cfg_system_file_present "$path"
+cfg_require cfg_ssh_agent_unique "$environment"
+if ! cfg_ssh_agent_present "$unit" "$path" "$environment" "$source_file"; then
+  printf 'Postcondition failed: review the user-owned SSH socket or environment file, then rerun configure.\n' >&2
+  exit 4
+fi

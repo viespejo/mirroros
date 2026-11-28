@@ -11,6 +11,8 @@ CFG_STEPS=(
   workflow/shell
   workflow/tmux
   workflow/editor
+  workflow/git
+  workflow/ssh
   workflow/pi
   workflow/containers
   system/audio

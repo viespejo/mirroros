@@ -147,12 +147,13 @@ fp_no_escalation() { ! grep -Eq '^(sudo|pacman|systemctl) ' "$CFG_TEST_CALLS"; }
   HW_NOTIFY_ACTION=setup run "$FP_DIR/fingerprint-invite"
   [ "$status" -eq 0 ]
   [ -e "$XDG_STATE_HOME/mirroros/fingerprint-invited" ]
+  grep -qxF 'systemctl --user disable mirroros-fingerprint-invite.service' "$CFG_TEST_CALLS"
   grep -qxF 'notify-send --wait -u critical -h string:mirroros-glyph:󰈷 -A setup=Set up Fingerprint reader Use your fingerprint for sudo and authorization prompts.' "$CFG_TEST_CALLS"
   grep -qxF 'uwsm app -- foot -e /usr/share/mirroros/hardware/fingerprint-setup' "$CFG_TEST_CALLS"
   : > "$CFG_TEST_CALLS"
   HW_NOTIFY_ACTION=setup run "$FP_DIR/fingerprint-invite"
   [ "$status" -eq 0 ]
-  [ ! -s "$CFG_TEST_CALLS" ]
+  [ "$(< "$CFG_TEST_CALLS")" = 'systemctl --user disable mirroros-fingerprint-invite.service' ]
 }
 
 @test "a dismissed invitation launches nothing and is not sent again" {
@@ -174,7 +175,7 @@ fp_no_escalation() { ! grep -Eq '^(sudo|pacman|systemctl) ' "$CFG_TEST_CALLS"; }
   rm "$CFG_TEST_DIR/fingerprint-prints"
   HW_FPRINT_LIST_FAIL=1 run "$FP_DIR/fingerprint-invite"
   [ "$status" -eq 0 ]
-  ! grep -Eq '^(notify-send|busctl|uwsm) ' "$CFG_TEST_CALLS"
+  ! grep -Eq '^(notify-send|busctl|uwsm|systemctl) ' "$CFG_TEST_CALLS"
   [ ! -e "$XDG_STATE_HOME/mirroros/fingerprint-invited" ]
 }
 
@@ -183,6 +184,6 @@ fp_no_escalation() { ! grep -Eq '^(sudo|pacman|systemctl) ' "$CFG_TEST_CALLS"; }
   HW_NOTIFICATIONS=false run "$FP_DIR/fingerprint-invite"
   [ "$status" -eq 0 ]
   grep -q 'NameHasOwner s org.freedesktop.Notifications' "$CFG_TEST_CALLS"
-  ! grep -q '^notify-send ' "$CFG_TEST_CALLS"
+  ! grep -Eq '^(notify-send|systemctl) ' "$CFG_TEST_CALLS"
   [ ! -e "$XDG_STATE_HOME/mirroros/fingerprint-invited" ]
 }

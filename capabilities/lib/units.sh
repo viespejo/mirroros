@@ -42,7 +42,7 @@ cfg_unit_reload() {
 cfg_user_unit_enable() {
   local unit="$1" path="$2" target="$3" result
   cfg_context
-  [[ "$unit" =~ ^[a-z0-9@._-]+\.service$ && "$path" =~ ^/[a-z0-9@._/-]+$ && "$path" != *..* &&
+  [[ "$unit" =~ ^[a-z0-9@._-]+\.(service|socket)$ && "$path" =~ ^/[a-z0-9@._/-]+$ && "$path" != *..* &&
     "$target" =~ ^[a-z0-9._-]+\.target$ ]] || exit 6
   result="$(cfg_exec runuser -u "$TARGET_USER" -- bash -c '
     set -Eeuo pipefail
@@ -72,6 +72,24 @@ cfg_user_unit_enabled() {
     dir="$HOME/.config/systemd/user"
     [[ -e "$dir/$1" || -L "$dir/$1" || -e "$dir/$2.wants/$1" || -L "$dir/$2.wants/$1" ]]
   ' bash "$1" "$2"
+}
+
+# shellcheck disable=SC2016 # Resolve the state path as the selected user in either configure context.
+cfg_user_unit_marked() {
+  local marker="$1"
+  cfg_context
+  [[ "$marker" =~ ^[a-z0-9-]+$ ]] || exit 6
+  cfg_exec runuser -u "$TARGET_USER" -- bash -c '
+    [[ -e "${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/$1" ]]
+  ' bash "$marker"
+}
+
+cfg_user_unit_enable_until_marked() {
+  if ! cfg_user_unit_marked "$4"; then cfg_user_unit_enable "$1" "$2" "$3"; fi
+}
+
+cfg_user_unit_enabled_or_marked() {
+  cfg_user_unit_marked "$3" || cfg_user_unit_enabled "$1" "$2"
 }
 
 cfg_subordinate_ids_require() {

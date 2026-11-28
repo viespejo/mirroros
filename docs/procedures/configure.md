@@ -162,7 +162,7 @@ sources/logs, metadata, output, failures and attended capture behavior. See [scr
 
 ## Consequential effects
 
-The twenty-nine steps run in this order:
+The thirty steps run in this order:
 
 | Step | Applied state |
 |---|---|
@@ -177,12 +177,14 @@ The twenty-nine steps run in this order:
 | `workflow/shell` | Zsh with managed startup files, Zplug and identified plugin sources, shell tools, Starship, a marked bashrc source block, and Zsh as the login shell when it was Bash |
 | `workflow/tmux` | tmux with managed native files, TPM and identified plugin sources, the compiled tmux-thumbs helper, wl-clipboard, inetutils, Rust, base-devel, and Sesh built by the user from a reviewed recipe; no `/etc/tmux.conf` |
 | `workflow/editor` | Lazygit, tree-sitter-cli, unzip and Go, managed Lazygit and `vim` wrapper files, the external Neovim configuration at `~/code/nvim` linked from `~/.config/nvim`, and its locked plugins, tools and parsers prepared by the user |
+| `workflow/git` | Git and GitHub CLI, portable system defaults, create-only user seed, and the Git identity command and invitation ([sources](../../capabilities/workflow/git/sources.md)) |
+| `workflow/ssh` | Per-user GCR SSH agent socket and environment, with competing-owner detection ([sources](../../capabilities/workflow/ssh/sources.md)) |
 | `workflow/pi` | ffmpeg, the external pi-config at `~/code/pi-config`, the Pi executable in the user's NVM prefix selected from pi-config's exact declaration, the pi-config runtime dependencies, the identified Google Cloud CLI archive under `~/.local/opt`, the `pi-editor` and `gcloud` links, and the initialize-only `~/.pi` defaults with their npm packages and owned skills |
 | `workflow/containers` | Arch rootless Podman, the Docker CLI shim, Compose, and the notice-suppression marker; subordinate ID checks and per-user API socket enablement |
 | `system/audio` | PipeWire, WirePlumber, pipewire-pulse, pipewire-alsa and playerctl; owned volume/media commands, user audio units enabled only, and the approved A2DP preference |
 | `system/bluetooth` | BlueZ and bluez-utils; bluetooth.service enabled and started only if inactive and the Bluetooth subsystem exists |
 | `system/power` | UPower, brightnessctl, power-profiles-daemon and libnotify; owned commands, enable-only user watcher, PPD enabled and started only if inactive, and a tracked logind power-key drop-in with change-triggered reload |
-| `system/fingerprint` | fprintd and libfprint on every target; the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate before `pam_fprintd`; the owned reader, enrollment and invitation commands, and the invitation user unit enabled only; fails on a locally edited `/etc/pam.d/sudo` ([sources](../../capabilities/system/fingerprint/sources.md)) |
+| `system/fingerprint` | fprintd and libfprint on every target; the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate before `pam_fprintd`; the owned reader, enrollment and invitation commands, and the invitation user unit enabled only while its marker is absent; fails on a locally edited `/etc/pam.d/sudo` ([sources](../../capabilities/system/fingerprint/sources.md)) |
 | `system/network` | NetworkManager/systemd-resolved backend and stub, resolver enablement, private migration/recovery and isolated target DNS; no provider/profile edits |
 | `system/vpn` | NetworkManager OpenConnect plugin, with an offline registration check; no corporate profile or connection |
 | `system/keyboard` | `mirroros-kanata` built by the user from a reviewed recipe, shipping Kanata, the `mirroros-kanata` system user, the udev grant of the built-in i8042 keyboard and `/dev/uinput`, the `uinput` modules-load entry, the never-enabled session-bound template unit and its polkit rule; the Ferris map and `keyboard-mode` under `/usr/share/mirroros/keyboard`, and the mode restore user unit enabled only. Nothing is started and the user joins no group ([ADR 0033](../adr/0033-session-bound-keyboard-remapping-with-kanata.md), [sources](../../capabilities/system/keyboard/sources.md)) |
@@ -492,6 +494,38 @@ recorded only after the effective parameters, the referenced boot files and the 
 are checked; a failed or interrupted regeneration stays pending and is retried by the next run. Configure never
 reboots. See the [greeter and Plymouth procedure](greeter-plymouth.md) for diagnostics and recovery, and its
 [VM qualification record](greeter-plymouth.md#vm-qualification-record) for the bounded VM evidence.
+
+## Git identity and SSH agent
+
+MirrorOS delivers portable defaults in `/etc/gitconfig`; an existing file without the managed header stays
+untouched. If neither `~/.gitconfig` nor `~/.config/git/config` exists, configure creates the latter with
+commented recommendations only. The seed belongs to you: configure never overwrites it or `~/.gitconfig`.
+
+Use **Setup › Config › Git** to run `mirroros-setup-git` in Foot. It remembers the primary name and email and
+can apply a separate pair to repositories with a matching github.com remote. Leave an input empty to keep
+its current value. For a repository-specific override, set `user.name` and `user.email` with `git config --local`
+inside that repository. Configure does not collect identities.
+
+At graphical login, the one-time invitation offers the same command if there is no global email. It marks itself
+done and disables its user unit before notifying. To be eligible for another invitation, remove
+`${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/git-invited` and rerun configure before logging in again.
+A global email still suppresses the notification; the menu command remains available.
+
+GitHub CLI is installed without authentication or a credential helper. Run `gh auth login` and, if you choose
+GitHub CLI as the HTTPS credential helper, `gh auth setup-git` yourself. Neither sets commit authorship.
+For synchronized external repositories, keep `origin` on HTTPS for configure. If you prefer SSH for pushes,
+set a remote `pushurl` with `git remote set-url --push origin <ssh-url>` or use `pushInsteadOf`, not `insteadOf`.
+
+MirrorOS enables the GCR SSH agent socket for the selected user and manages
+`~/.config/environment.d/60-mirroros-ssh-agent.conf`. Log out and back in after configuring a running system;
+configure does not start the socket. When a passphrase-protected key is first used, `gcr-prompter` offers to
+remember its passphrase in the login keyring. The agent does not replace GitHub CLI authentication.
+
+Restore your `~/.ssh` files yourself. Keep `~/.ssh` at mode `0700` and use `chmod 600` on each private key and
+on `~/.ssh/config`. MirrorOS does not deliver SSH client configuration or read or load keys during configure.
+If configure reports a competing SSH agent or socket assignment, follow the reported next action and retry.
+Also remove any unwanted agent startup such as `eval $(ssh-agent)` from your shell startup files: configure
+cannot detect it there, and it can override the socket in that shell.
 
 ## Rootless containers
 

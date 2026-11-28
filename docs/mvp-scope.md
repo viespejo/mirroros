@@ -101,6 +101,8 @@ This checkpoint selects no additional providers and does not qualify the complet
 | Capability | Origin | Provider | Notes |
 |---|---|---|---|
 | Version control | configure | Git and Lazygit | Lazygit is an approved editor integration; portable native settings, no personal state or pager/browser expansion |
+| Version control | configure | Git and GitHub CLI | Managed portable Git defaults, create-only user seed, and attended post-install identity setup; GitHub authentication and credential-helper registration are user actions |
+| SSH agent | configure | GCR SSH agent | Per-user socket and managed environment; configure detects competing owners without modifying SSH client configuration or keys |
 | Editor | configure | Neovim | Package delivered by installation; configuration applied by `configure` from an external configuration repository (Story 4.6, delivered by the bounded workbench in plan 02-17). The workbench synchronizes the current branch tip and prepares only the bounded external tools |
 | Coding agent | configure | Pi | Configuration applied from an external configuration repository (Story 4.6, delivered by the bounded workbench in plan 02-17). The workbench installs the executable in the user's NVM runtime and initializes `~/.pi` only when it is absent; an existing directory is never reconciled |
 | Container runtime | configure | Rootless Podman with Compose | Story 4.6 ([ADR 0035](adr/0035-rootless-podman-container-engine.md)) |

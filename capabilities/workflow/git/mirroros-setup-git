@@ -1,0 +1,49 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Run interactively as the session user. This command does not authenticate to GitHub.
+set -Eeuo pipefail
+umask 077
+
+prompt_identity() {
+  local label="$1" field key current input
+  shift
+  for field in name email; do
+    key="user.$field"
+    current=$(git config "$@" --get "$key" 2>/dev/null) || current=''
+    if [[ -n "$current" ]]; then
+      IFS= read -r -p "$label $field [$current]: " input || return 1
+    else
+      IFS= read -r -p "$label $field: " input || return 1
+    fi
+    if [[ -n "$input" ]]; then
+      git config "$@" --replace-all "$key" "$input" 2>/dev/null || {
+        printf 'Could not save the Git %s. Check your Git config and retry.\n' "$field" >&2
+        return 1
+      }
+    fi
+  done
+}
+
+prompt_identity Primary --global
+IFS= read -r -p 'Configure a separate github.com identity? [y/N] ' answer
+case "$answer" in y|Y|yes|YES|Yes) ;; *) exit 0 ;; esac
+
+identity="$HOME/.config/git/identity-github"
+mkdir -p -- "${identity%/*}"
+prompt_identity GitHub --file "$identity"
+if ! git config --file "$identity" --get user.name >/dev/null 2>&1 ||
+   ! git config --file "$identity" --get user.email >/dev/null 2>&1; then
+  printf 'Enter both a GitHub name and email before enabling the conditional identity.\n' >&2
+  exit 1
+fi
+
+# In Git's URL glob, the SCP-style pattern needs an explicit slash after the owner.
+for pattern in 'https://github.com/**' 'git@github.com:*/**'; do
+  key="includeIf.hasconfig:remote.*.url:$pattern.path"
+  # shellcheck disable=SC2088 # Git expands this tilde when reading the include.
+  include='~/.config/git/identity-github'
+  values=$(git config --global --get-all "$key") || values=''
+  if ! grep -qxF -- "$include" <<< "$values"; then
+    git config --global --add "$key" "$include"
+  fi
+done

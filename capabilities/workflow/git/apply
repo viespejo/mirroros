@@ -1,0 +1,25 @@
+#!/usr/bin/bash
+# Prerequisites: validated packages and a non-root target user.
+# Context: TARGET_USER, STEP_DIR and shared helpers.
+# Postconditions: Git packages and config files are present; the invitation is enabled or marked done.
+set -Eeuo pipefail
+
+cfg_packages_ensure "$STEP_DIR/packages"
+cfg_system_file "$STEP_DIR/gitconfig" /etc/gitconfig 0644
+cfg_user_script "$STEP_DIR/seed-config" apply "$(< "$STEP_DIR/user-config")"
+if [[ "$CFG_USER_SCRIPT_RESULT" == user-owned:* ]]; then cfg_log "$CFG_USER_SCRIPT_RESULT"; fi
+
+for command in mirroros-setup-git git-invite; do
+  cfg_tracked_file "$STEP_DIR/$command" "/usr/share/mirroros/git/$command" 0755
+  cfg_require cfg_tracked_file_present "/usr/share/mirroros/git/$command"
+done
+unit=mirroros-git-invite.service
+path="/etc/systemd/user/$unit"
+cfg_tracked_file "$STEP_DIR/$unit" "$path" 0644
+cfg_user_unit_enable_until_marked "$unit" "$path" graphical-session.target git-invited
+
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+cfg_require cfg_system_file_present /etc/gitconfig
+cfg_require cfg_user_script "$STEP_DIR/seed-config" check
+cfg_require cfg_tracked_file_present "$path"
+cfg_require cfg_user_unit_enabled_or_marked "$unit" graphical-session.target git-invited

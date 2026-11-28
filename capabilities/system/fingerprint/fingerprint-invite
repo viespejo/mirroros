@@ -9,7 +9,7 @@
 # It invites only when a reader is present, the user has no prints and the marker
 # ${XDG_STATE_HOME:-~/.local/state}/mirroros/fingerprint-invited is absent. It waits at most
 # MIRROROS_FINGERPRINT_INVITE_WAIT_SECONDS (default 30) for the notification server; when none appears it exits
-# without the marker, so the next login tries again. Once the marker exists it never invites again.
+# without the marker, so the next login tries again. Once the marker exists it disables its own user unit.
 #
 # MirrorOS divergences: a marker file instead of omarchy-done; prints from fprintd instead of a lock PAM file; a
 # bounded wait for org.freedesktop.Notifications; notify-send with a setup action instead of omarchy-notification-send.
@@ -21,7 +21,8 @@ marker="${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/fingerprint-invited"
 wait_seconds="${MIRROROS_FINGERPRINT_INVITE_WAIT_SECONDS:-30}"
 [[ $wait_seconds =~ ^[0-9]+$ ]] || wait_seconds=30
 
-[[ ! -e $marker ]] || exit 0
+disable_invitation() { systemctl --user disable mirroros-fingerprint-invite.service; }
+if [[ -e $marker ]]; then disable_invitation; exit 0; fi
 "$here/fingerprint-reader" || exit 0
 # Without an answer from fprintd there is nothing to set up yet.
 list=$(fprintd-list "$USER" 2>/dev/null) || exit 0
@@ -40,6 +41,7 @@ done
 
 mkdir -p -- "${marker%/*}"
 : > "$marker"
+disable_invitation
 action=$(notify-send --wait -u critical -h 'string:mirroros-glyph:󰈷' -A setup="Set up" "Fingerprint reader" \
   "Use your fingerprint for sudo and authorization prompts.") || exit 0
 [[ $action == setup ]] || exit 0

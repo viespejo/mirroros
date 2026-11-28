@@ -1,0 +1,20 @@
+# managed by MirrorOS configure
+[merge]
+	conflictStyle = zdiff3
+	tool = nvimdiff
+[diff]
+	colorMoved = default
+	algorithm = histogram
+[column]
+	ui = auto
+[branch]
+	sort = -committerdate
+[tag]
+	sort = version:refname
+[commit]
+	verbose = true
+[help]
+	autocorrect = prompt
+[mergetool]
+	keepBackup = false
+	prompt = false

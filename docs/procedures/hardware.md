@@ -439,7 +439,8 @@ password-only authentication. Only USB readers are detected; platform readers an
   command. Both run `/usr/share/mirroros/hardware/fingerprint-setup` in Foot as the session user: it enrolls the
   right index finger and verifies it. fprintd asks polkit for authorization, so the agent dialog may appear. The
   command never runs `pacman`, `sudo` or `systemctl` and never writes `/etc`. The invitation marker is
-  `~/.local/state/mirroros/fingerprint-invited`; removing it allows one more invitation. Without a notification
+  `${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/fingerprint-invited`; once it exists the invitation disables its
+  user unit. Remove the marker and rerun configure to re-enable it for the next login. Without a notification
   server the invitation writes no marker and tries again at the next login.
 - **Re-enrollment and deletion.** When prints exist the command offers `[r]` enroll again, `[d]` delete or `[q]`
   quit. After deletion both stacks prompt for the password only; the lock must show no fingerprint line and keep

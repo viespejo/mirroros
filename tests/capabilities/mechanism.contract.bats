@@ -3,11 +3,11 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "screenshot follows the provider and clipboard is step 23 of 29 before shell with enable-only watchers" {
-  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[20]}" "${CFG_STEPS[21]}" "${CFG_STEPS[22]}" "${CFG_STEPS[23]}"' \
+@test "Git and SSH follow editor; screenshot follows the provider and clipboard is step 25 of 31 before shell" {
+  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[10]}" "${CFG_STEPS[11]}" "${CFG_STEPS[12]}" "${CFG_STEPS[22]}" "${CFG_STEPS[23]}" "${CFG_STEPS[24]}" "${CFG_STEPS[25]}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'29\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'31\nworkflow/editor\nworkflow/git\nworkflow/ssh\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"

@@ -412,6 +412,74 @@ cfg_session_agent_unique() {
   (( conflicts == 0 )) || return 4
 }
 
+cfg_ssh_agent_conflict() {
+  printf 'Conflict: MirrorOS gcr-ssh-agent.socket (gcr-4) and %s both claim the SSH agent role (SSH_AUTH_SOCK).\n' "$1" >&2
+  printf 'Next action: %s, then rerun configure.\n' "$2" >&2
+}
+
+# Check the scoped system and user enablement paths before delivery and again as a postcondition.
+# shellcheck disable=SC2016,SC2088 # Read HOME in the user's Bash; show home-relative paths in diagnostics.
+cfg_ssh_agent_unique() {
+  local managed="$1" file unit directory user_conflicts kind relative conflicts=0 status
+  local assignment='^[[:space:]]*SSH_AUTH_SOCK[[:space:]]*='
+  cfg_context
+  for file in "$(cfg_path /etc/systemd/user)"/*.wants/ssh-agent.{socket,service}; do
+    [[ -e "$file" || -L "$file" ]] || continue
+    unit=${file##*/} directory=${file%/*}
+    cfg_ssh_agent_conflict "/etc/systemd/user/${directory##*/}/$unit (openssh)" "sudo systemctl --global disable $unit"
+    conflicts=1
+  done
+  for file in "$(cfg_path /etc/environment.d)"/*.conf; do
+    [[ -f "$file" ]] || continue
+    if grep -qE "$assignment" "$file"; then
+      cfg_ssh_agent_conflict "/etc/environment.d/${file##*/}" 'remove the competing SSH_AUTH_SOCK assignment from that file'
+      conflicts=1
+    else
+      status=$?
+      [[ "$status" == 1 ]] || return 4
+    fi
+  done
+  user_conflicts="$(cfg_exec runuser -u "$TARGET_USER" -- env -u BASH_ENV -u ENV bash --noprofile --norc -c '
+    set -u
+    for file in "$HOME"/.config/systemd/user/*.wants/ssh-agent.{socket,service}; do
+      [[ -e "$file" || -L "$file" ]] || continue
+      printf "unit\t%s\n" "${file#"$HOME"/}"
+    done
+    for file in "$HOME"/.config/environment.d/*.conf; do
+      [[ -f "$file" ]] || continue
+      relative=${file#"$HOME"/}
+      if [[ "$relative" == "$1" && ! -L "$file" ]] &&
+        grep -Eq "^[[:space:]]*#.*managed by MirrorOS configure" "$file"; then continue; fi
+      if grep -qE "$2" "$file"; then
+        printf "environment\t%s\n" "$relative"
+      else
+        [[ "$?" == 1 ]] || exit 4
+      fi
+    done
+  ' bash "$managed" "$assignment")" || return 4
+  while IFS=$'\t' read -r kind relative; do
+    case "$kind" in
+      unit) cfg_ssh_agent_conflict "~/$relative (openssh)" "systemctl --user disable ${relative##*/}" ;;
+      environment) cfg_ssh_agent_conflict "~/$relative" 'remove the competing SSH_AUTH_SOCK assignment from that file' ;;
+      *) continue ;;
+    esac
+    conflicts=1
+  done <<< "$user_conflicts"
+  (( conflicts == 0 )) || return 4
+}
+
+# A user-owned override is preserved, but it cannot satisfy the SSH agent postcondition.
+# shellcheck disable=SC2016 # Resolve HOME inside the selected user's Bash.
+cfg_ssh_agent_present() {
+  cfg_context
+  cfg_exec runuser -u "$TARGET_USER" -- env -u BASH_ENV -u ENV bash --noprofile --norc -c '
+    link="$HOME/.config/systemd/user/sockets.target.wants/$1"
+    override="$HOME/.config/systemd/user/$1"
+    [[ ! -e "$override" && ! -L "$override" && -L "$link" && $(readlink -- "$link") == "$2" ]] &&
+      cmp -s -- - "$HOME/$3"
+  ' bash "$1" "$2" "$3" < "$4"
+}
+
 # The Node.js version is declared once, in the managed Zsh environment file, and parsed as data.
 cfg_node_version() {
   local version

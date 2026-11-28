@@ -32,7 +32,7 @@ test('model: approved root groups retain upstream order', () => {
 });
 
 test('model: Setup > Security > Fingerprint is guarded by the closed reader probe', () => {
-  assert.deepEqual(itemOrder.filter(id => items[id].parent === 'setup'), ['setup.security']);
+  assert.deepEqual(itemOrder.filter(id => items[id].parent === 'setup'), ['setup.security', 'setup.config']);
   assert.deepEqual(itemOrder.filter(id => items[id].parent === 'setup.security'), ['setup.security.fingerprint']);
   const row = items['setup.security.fingerprint'];
   assert.equal(row.kind, 'action');
@@ -46,13 +46,29 @@ test('model: Setup > Security > Fingerprint is guarded by the closed reader prob
   assert.equal(items['setup.security'].icon, '\uEB11');
   for (const id of itemOrder) if (items[id].when) assert.ok(MirrorMenu.isKnownGuard(items[id].when), id);
   assert.equal(MirrorMenu.isKnownGuard('omarchy-hw-fingerprint'), false);
-  // Rows stay hidden until the guard answers, so the empty Setup submenus hide too.
+  // The guarded branch stays hidden until the guard answers; Git keeps Setup visible.
   const hidden = { 'setup.security.fingerprint': false };
-  for (const id of ['setup', 'setup.security', 'setup.security.fingerprint'])
+  assert.equal(MenuModel.isVisible(items, itemOrder, hidden, items.setup), true);
+  for (const id of ['setup.security', 'setup.security.fingerprint'])
     assert.equal(MenuModel.isVisible(items, itemOrder, hidden, items[id]), false, id);
   const shown = { 'setup.security.fingerprint': true };
   for (const id of ['setup', 'setup.security', 'setup.security.fingerprint'])
     assert.equal(MenuModel.isVisible(items, itemOrder, shown, items[id]), true, id);
+});
+
+test('model: Setup > Config > Git launches the identity command with fixed arguments', () => {
+  const config = items['setup.config'];
+  const git = items['setup.config.git'];
+  assert.equal(config.label, 'Config');
+  assert.equal(config.icon, '\uE615');
+  assert.equal(git.parent, config.id);
+  assert.equal(git.label, 'Git');
+  assert.equal(git.icon, '\uF09B');
+  assert.equal(git.when, '');
+  assert.equal(git.action, 'git:setup');
+  assert.ok(MirrorMenu.isKnownAction(git.action));
+  const qml = fs.readFileSync(path.join(shellDir, 'menu/Menu.qml'), 'utf8');
+  assert.match(qml, /command === "git:setup"\) \{\s*Quickshell\.execDetached\(\["uwsm", "app", "--", "foot", "-e", "\/usr\/share\/mirroros\/git\/mirroros-setup-git"\]\)/);
 });
 
 test('model: Apps is a provider submenu, not an action', () => {

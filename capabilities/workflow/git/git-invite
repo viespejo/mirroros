@@ -1,0 +1,31 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# One-time Git identity invitation at graphical login.
+set -Eeuo pipefail
+
+marker="${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/git-invited"
+wait_seconds="${MIRROROS_GIT_INVITE_WAIT_SECONDS:-30}"
+[[ $wait_seconds =~ ^[0-9]+$ ]] || wait_seconds=30
+
+disable_invitation() { systemctl --user disable mirroros-git-invite.service; }
+if [[ -e "$marker" ]]; then disable_invitation; exit 0; fi
+
+notifications_ready() {
+  [[ $(busctl --user --timeout=2 call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus \
+    NameHasOwner s org.freedesktop.Notifications 2>/dev/null) == "b true" ]]
+}
+
+for (( waited = 0; ; waited++ )); do
+  notifications_ready && break
+  (( waited < wait_seconds )) || exit 0
+  sleep 1
+done
+
+mkdir -p -- "${marker%/*}"
+: > "$marker"
+disable_invitation
+if email=$(git config --global --get user.email 2>/dev/null) && [[ -n "$email" ]]; then exit 0; fi
+action=$(notify-send --wait -u critical -A setup="Set up" "Git identity" \
+  "Set your name and email for Git commits.") || exit 0
+[[ $action == setup ]] || exit 0
+exec uwsm app -- foot -e /usr/share/mirroros/git/mirroros-setup-git

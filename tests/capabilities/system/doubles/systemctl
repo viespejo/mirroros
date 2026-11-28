@@ -14,5 +14,8 @@ case "$1" in
   reload)
     [[ "$unit" == systemd-logind ]] || exit 97
     printf 'ignore\n' > "$CFG_TEST_DIR/power-key" ;;
+  --user)
+    [[ $# == 3 && "$2" == disable && "$unit" == mirroros-fingerprint-invite.service ]] || exit 97
+    [[ -e "$XDG_STATE_HOME/mirroros/fingerprint-invited" ]] ;;
   *) exit 97 ;;
 esac

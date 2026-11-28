@@ -206,6 +206,8 @@ Item {
       Quickshell.execDetached(["/usr/share/mirroros/screenshot/color"])
     } else if (command === "fingerprint:setup") {
       Quickshell.execDetached(["uwsm", "app", "--", "foot", "-e", "/usr/share/mirroros/hardware/fingerprint-setup"])
+    } else if (command === "git:setup") {
+      Quickshell.execDetached(["uwsm", "app", "--", "foot", "-e", "/usr/share/mirroros/git/mirroros-setup-git"])
     }
   }
 

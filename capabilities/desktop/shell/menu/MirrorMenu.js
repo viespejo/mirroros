@@ -17,7 +17,7 @@
 //   `fingerprint-reader` (upstream `omarchy-hw-fingerprint`) and runs
 //   `fingerprint:setup` (upstream `omarchy-setup-security-fingerprint` in a
 //   floating terminal; here MirrorOS fingerprint-setup in foot, ADR 0030).
-// - The other Setup and Setup > Security rows are excluded.
+// - Setup > Config > Git adapts the `quattro` Config and Git rows; other Setup rows are excluded.
 // - `system.screensaver` and the other Learn rows are excluded.
 
 var ITEMS = [
@@ -45,6 +45,8 @@ var ITEMS = [
 
   ["setup.security", { icon: "\uEB11", label: "Security" }],
   ["setup.security.fingerprint", { icon: "\u{F0237}", label: "Fingerprint", when: "fingerprint-reader", action: "fingerprint:setup" }],
+  ["setup.config", { icon: "\uE615", label: "Config" }],
+  ["setup.config.git", { icon: "\uF09B", label: "Git", action: "git:setup" }],
 
   ["learn.keybindings", { icon: "\uF11C", label: "Keybindings", action: "help:keybindings" }],
   ["style.background", { icon: "\uF03E", label: "Background", aliases: ["background", "wallpaper"], action: "wallpaper:open" }],
@@ -55,7 +57,7 @@ var ITEMS = [
 // Closed action table: the only values an item's `action` may hold.
 var ACTIONS = ["session:lock", "session:suspend", "session:hibernate", "session:logout",
   "session:reboot", "session:shutdown", "help:keybindings", "wallpaper:open", "wallpaper:install",
-  "fingerprint:setup", "screenshot:capture", "screenshot:edit", "screenshot:ocr", "screenshot:qr", "screenshot:color"]
+  "fingerprint:setup", "git:setup", "screenshot:capture", "screenshot:edit", "screenshot:ocr", "screenshot:qr", "screenshot:color"]
 
 // Closed guard table: the only values an item's `when` may hold.
 var GUARDS = ["fingerprint-reader"]

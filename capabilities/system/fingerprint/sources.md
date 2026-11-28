@@ -8,7 +8,7 @@ configure never starts it. `libfprint-git` and platform (non-USB) readers are ou
 The step delivers the commands to `/usr/share/mirroros/hardware/` (0755), the Omarchy MIT license copy
 `OMARCHY-LICENSE` to `/usr/share/mirroros/hardware/licenses/omarchy-fingerprint` (0644), the invitation user unit to
 `/etc/systemd/user/mirroros-fingerprint-invite.service` (0644), enabled into `graphical-session.target` for the
-target user, and the managed PAM stacks `/etc/pam.d/polkit-1` and `/etc/pam.d/sudo` (0644).
+target user only while the invitation marker is absent, and the managed PAM stacks `/etc/pam.d/polkit-1` and `/etc/pam.d/sudo` (0644).
 
 | File | Status | Origin | MirrorOS divergences |
 |---|---|---|---|
@@ -20,6 +20,9 @@ target user, and the managed PAM stacks `/etc/pam.d/polkit-1` and `/etc/pam.d/su
 | `polkit-1` | Adapted | PAM layout of `setup_pam_config` in Omarchy `7075b61:bin/omarchy-setup-security-fingerprint` | Whole managed file instead of `sed` insertions; gate path `/usr/share/mirroros/hardware/lid-closed` |
 | `sudo` | Adapted | `/etc/pam.d/sudo` from Arch `sudo 1.9.17.p2-6` plus the Omarchy gate and `pam_fprintd` lines | Whole managed file; the four packaged lines are kept byte for byte |
 | `OMARCHY-LICENSE` | Copied | Omarchy `LICENSE` (MIT) | `# managed by MirrorOS configure` header only |
+
+The invitation disables its own user unit whenever the marker exists (Story 4.6 P5, D-032). Without a reader,
+with existing prints, or without a notification server, it still exits without marking or disabling the unit.
 
 ## PAM stacks
 
