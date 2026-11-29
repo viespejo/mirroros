@@ -15,6 +15,9 @@ CFG_STEPS=(
   workflow/ssh
   workflow/pi
   workflow/containers
+  workflow/virtualization
+  workflow/dev-tools
+  workflow/utilities
   system/audio
   system/bluetooth
   system/power

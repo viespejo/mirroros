@@ -281,7 +281,7 @@ target_containers_fixture() {
   [ "$status" -eq 1 ]
 }
 
-@test "the thirty-one-step configuration converges in the target and reruns without transactions" {
+@test "the thirty-four-step configuration converges in the target and reruns without transactions" {
   cp "$CFG_SOURCE_ROOT/capabilities/configure-steps" "$CFG_TEST_DIR/code/capabilities/configure-steps"
   chrome_configure_fixture
   mkdir -p "$CFG_TEST_TARGET_ROOT/usr/share/wayland-sessions" "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user" \
@@ -306,29 +306,32 @@ target_containers_fixture() {
   cfg_test_boot_fixture btrfs-limine
   run target_run
   [ "$status" -eq 0 ]
-  [[ "$output" == *'== 1/31 visual/theme =='* ]]
-  [[ "$output" == *'== 2/31 visual/gtk4 =='* ]]
-  [[ "$output" == *'== 3/31 visual/gtk3 =='* ]]
-  [[ "$output" == *'== 5/31 desktop/portal =='* ]]
-  [[ "$output" == *'== 6/31 desktop/files =='* ]]
-  [[ "$output" == *'== 7/31 desktop/browser =='* ]]
-  [[ "$output" == *'== 12/31 workflow/git =='* ]]
-  [[ "$output" == *'== 13/31 workflow/ssh =='* ]]
-  [[ "$output" == *'== 15/31 workflow/containers =='* ]]
-  [[ "$output" == *'== 16/31 system/audio =='* ]]
-  [[ "$output" == *'== 17/31 system/bluetooth =='* ]]
-  [[ "$output" == *'== 18/31 system/power =='* ]]
-  [[ "$output" == *'== 19/31 system/fingerprint =='* ]]
-  [[ "$output" == *'== 20/31 system/network =='* ]]
-  [[ "$output" == *'== 21/31 system/vpn =='* ]]
-  [[ "$output" == *'== 22/31 system/keyboard =='* ]]
-  [[ "$output" == *'== 24/31 desktop/screenshot =='* ]]
-  [[ "$output" == *'== 25/31 desktop/clipboard =='* ]]
-  [[ "$output" == *'== 26/31 desktop/shell =='* ]]
-  [[ "$output" == *'== 27/31 desktop/reminders =='* ]]
-  [[ "$output" == *'== 29/31 visual/branding =='* ]]
-  [[ "$output" == *'== 30/31 system/boot-splash =='* ]]
-  [[ "$output" == *'== 31/31 desktop/login =='* ]]
+  [[ "$output" == *'== 1/34 visual/theme =='* ]]
+  [[ "$output" == *'== 2/34 visual/gtk4 =='* ]]
+  [[ "$output" == *'== 3/34 visual/gtk3 =='* ]]
+  [[ "$output" == *'== 5/34 desktop/portal =='* ]]
+  [[ "$output" == *'== 6/34 desktop/files =='* ]]
+  [[ "$output" == *'== 7/34 desktop/browser =='* ]]
+  [[ "$output" == *'== 12/34 workflow/git =='* ]]
+  [[ "$output" == *'== 13/34 workflow/ssh =='* ]]
+  [[ "$output" == *'== 15/34 workflow/containers =='* ]]
+  [[ "$output" == *'== 16/34 workflow/virtualization =='* ]]
+  [[ "$output" == *'== 17/34 workflow/dev-tools =='* ]]
+  [[ "$output" == *'== 18/34 workflow/utilities =='* ]]
+  [[ "$output" == *'== 19/34 system/audio =='* ]]
+  [[ "$output" == *'== 20/34 system/bluetooth =='* ]]
+  [[ "$output" == *'== 21/34 system/power =='* ]]
+  [[ "$output" == *'== 22/34 system/fingerprint =='* ]]
+  [[ "$output" == *'== 23/34 system/network =='* ]]
+  [[ "$output" == *'== 24/34 system/vpn =='* ]]
+  [[ "$output" == *'== 25/34 system/keyboard =='* ]]
+  [[ "$output" == *'== 27/34 desktop/screenshot =='* ]]
+  [[ "$output" == *'== 28/34 desktop/clipboard =='* ]]
+  [[ "$output" == *'== 29/34 desktop/shell =='* ]]
+  [[ "$output" == *'== 30/34 desktop/reminders =='* ]]
+  [[ "$output" == *'== 32/34 visual/branding =='* ]]
+  [[ "$output" == *'== 33/34 system/boot-splash =='* ]]
+  [[ "$output" == *'== 34/34 desktop/login =='* ]]
   [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/sockets.target.wants/gcr-ssh-agent.socket")" = \
     /usr/lib/systemd/user/gcr-ssh-agent.socket ]
   cmp "$CFG_SOURCE_ROOT/capabilities/system/fingerprint/polkit-1" "$CFG_TEST_TARGET_ROOT/etc/pam.d/polkit-1"
@@ -411,7 +414,7 @@ target_containers_fixture() {
   : > "$CFG_TEST_CALLS"
   run target_run
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 31 ]
+  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 34 ]
   cfg_test_no_install
   run grep -qE 'rsvg-convert --width' "$CFG_TEST_CALLS"
   [ "$status" -eq 1 ]

@@ -1,0 +1,8 @@
+#!/usr/bin/bash
+# Prerequisites: official Arch extra repository available.
+# Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, STEP_DIR and shared helpers.
+# Postconditions: QEMU desktop and OVMF packages present.
+set -Eeuo pipefail
+
+cfg_packages_ensure "$STEP_DIR/packages"
+cfg_require cfg_packages_present "$STEP_DIR/packages"

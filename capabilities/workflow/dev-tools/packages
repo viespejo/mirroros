@@ -1,0 +1,4 @@
+cosign extra
+gitleaks extra
+shellcheck extra
+bats extra

@@ -23,6 +23,8 @@ Record the evaluated `HEAD` SHA in `summary.md`; note whether the working tree c
 
 ## Prerequisites
 
+On MirrorOS, configure delivers ShellCheck, Bats, and Gitleaks through [`workflow/dev-tools`](../../capabilities/workflow/dev-tools/sources.md).
+
 Check the required tools in order and stop at the first missing one:
 
 ```bash

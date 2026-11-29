@@ -3,11 +3,11 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "Git and SSH follow editor; screenshot follows the provider and clipboard is step 25 of 31 before shell" {
-  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[10]}" "${CFG_STEPS[11]}" "${CFG_STEPS[12]}" "${CFG_STEPS[22]}" "${CFG_STEPS[23]}" "${CFG_STEPS[24]}" "${CFG_STEPS[25]}"' \
+@test "Git and SSH follow editor; screenshot follows the provider and clipboard is step 28 of 34 before shell" {
+  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[10]}" "${CFG_STEPS[11]}" "${CFG_STEPS[12]}" "${CFG_STEPS[25]}" "${CFG_STEPS[26]}" "${CFG_STEPS[27]}" "${CFG_STEPS[28]}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'31\nworkflow/editor\nworkflow/git\nworkflow/ssh\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'34\nworkflow/editor\nworkflow/git\nworkflow/ssh\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"

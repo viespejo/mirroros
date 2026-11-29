@@ -162,7 +162,7 @@ sources/logs, metadata, output, failures and attended capture behavior. See [scr
 
 ## Consequential effects
 
-The thirty steps run in this order:
+The thirty-four steps run in this order:
 
 | Step | Applied state |
 |---|---|
@@ -181,6 +181,9 @@ The thirty steps run in this order:
 | `workflow/ssh` | Per-user GCR SSH agent socket and environment, with competing-owner detection ([sources](../../capabilities/workflow/ssh/sources.md)) |
 | `workflow/pi` | ffmpeg, the external pi-config at `~/code/pi-config`, the Pi executable in the user's NVM prefix selected from pi-config's exact declaration, the pi-config runtime dependencies, the identified Google Cloud CLI archive under `~/.local/opt`, the `pi-editor` and `gcloud` links, and the initialize-only `~/.pi` defaults with their npm packages and owned skills |
 | `workflow/containers` | Arch rootless Podman, the Docker CLI shim, Compose, and the notice-suppression marker; subordinate ID checks and per-user API socket enablement |
+| `workflow/virtualization` | `qemu-desktop` and `edk2-ovmf` for graphical and headless QEMU; package-only, with no group changes ([sources](../../capabilities/workflow/virtualization/sources.md)) |
+| `workflow/dev-tools` | Cosign, Gitleaks, ShellCheck, and Bats; package-only ([sources](../../capabilities/workflow/dev-tools/sources.md)) |
+| `workflow/utilities` | `nc`, `dig`, `lsof`, `strace`, `wget`, `rsync`, `pv`, `yq`, and `xorriso`; package-only ([sources](../../capabilities/workflow/utilities/sources.md)) |
 | `system/audio` | PipeWire, WirePlumber, pipewire-pulse, pipewire-alsa and playerctl; owned volume/media commands, user audio units enabled only, and the approved A2DP preference |
 | `system/bluetooth` | BlueZ and bluez-utils; bluetooth.service enabled and started only if inactive and the Bluetooth subsystem exists |
 | `system/power` | UPower, brightnessctl, power-profiles-daemon and libnotify; owned commands, enable-only user watcher, PPD enabled and started only if inactive, and a tracked logind power-key drop-in with change-triggered reload |

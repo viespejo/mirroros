@@ -1,0 +1,9 @@
+openbsd-netcat extra
+bind extra
+lsof extra
+strace extra
+wget extra
+rsync extra
+pv extra
+go-yq extra
+libisoburn extra

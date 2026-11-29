@@ -23,6 +23,8 @@ The test must run as a normal user; a root invocation exits `2`. The following m
 - OVMF firmware code and variables from the edk2 package (`/usr/share/edk2/x64/OVMF_CODE.4m.fd` and `/usr/share/edk2/x64/OVMF_VARS.4m.fd`).
 - `qemu-system-x86_64`, `qemu-img`, `xorriso` (builds the NoCloud medium), Node.js, Gitleaks, Git, and `timeout`.
 
+On MirrorOS, configure delivers QEMU and OVMF through [`workflow/virtualization`](../../capabilities/workflow/virtualization/sources.md), Gitleaks through [`workflow/dev-tools`](../../capabilities/workflow/dev-tools/sources.md), and `xorriso` through [`workflow/utilities`](../../capabilities/workflow/utilities/sources.md).
+
 If a prerequisite is missing, the command exits `2` with guidance and creates no VM resource. It never uses `sudo`, installs packages, changes groups, device permissions, or services, or falls back to software emulation. Enable virtualization and grant your user access to `/dev/kvm` yourself, then retry.
 
 ## Input bundle

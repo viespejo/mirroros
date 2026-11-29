@@ -44,6 +44,8 @@ Construction requires all of the following to be installed and usable by the inv
 - Cosign, Gitleaks, Git, Node.js, `flock`, and `timeout`.
 - A readable repository checkout containing `image/archiso/`, `image/archiso/UPSTREAM.md`, and the builder implementation.
 
+On MirrorOS, configure delivers Podman through [`workflow/containers`](../../capabilities/workflow/containers/sources.md) and Cosign and Gitleaks through [`workflow/dev-tools`](../../capabilities/workflow/dev-tools/sources.md).
+
 The builder invokes native `podman --remote=false --syslog=false` even when a remote connection is configured. It does not use the Docker shim or the Compose API socket. Before pulling an image or creating run directories, it rejects root callers and requires `podman --remote=false --syslog=false info --format '{{.Host.Security.Rootless}}'` to report `true`. If it cannot confirm rootless operation, check `podman --remote=false --syslog=false info` and the rootless configuration as the same normal user. Resolve missing prerequisites separately before retrying; the builder does not install tools, change host configuration, or fall back to `sudo` or a rootful engine.
 
 The image signature identity and issuer are maintained in `image/builder/arch-image-signature.conf`. The build pulls `docker.io/archlinux/archlinux:latest` for `linux/amd64`, requires exactly one usable digest, verifies that digest with Cosign, and runs the verified digest. An ambiguous digest or failed verification prevents container creation.
