@@ -20,10 +20,12 @@ if [[ -e $package ]]; then
     $version =~ ^(-|[0-9][0-9A-Za-z.+:_-]*)$ ]] || fail 'Invalid or incomplete package status; review before cleanup.'
 fi
 
-temporary="/tmp/mirroros-runtime-manager.$EUID"
-[[ ! -L $temporary && ( ! -e $temporary || ( -d $temporary && -O $temporary ) ) ]] ||
-  fail 'Unexpected prototype temporary directory.'
-paths=("$HOME/.local/share/mise" "$HOME/.config/mise" "$HOME/.cache/mise" "$HOME/.local/state/mise" "$temporary")
+temporaries=("$HOME/.mirroros-runtime-manager" "/tmp/mirroros-runtime-manager.$EUID")
+for temporary in "${temporaries[@]}"; do
+  [[ ! -L $temporary && ( ! -e $temporary || ( -d $temporary && -O $temporary && $(stat -c %a -- "$temporary") == 700 ) ) ]] ||
+    fail 'Unexpected prototype temporary directory.'
+done
+paths=("$HOME/.local/share/mise" "$HOME/.config/mise" "$HOME/.cache/mise" "$HOME/.local/state/mise" "${temporaries[@]}")
 mkdir -p -- "$evidence"
 run=$(mktemp -d "$evidence/cleanup.XXXXXXXX")
 printf 'pending\n' > "$run/status.tsv"

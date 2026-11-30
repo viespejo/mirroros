@@ -14,7 +14,8 @@ scenario=$4
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 [[ -x /usr/bin/mise ]] || fail 'Install the Arch mise package first.'
 evidence="$root/evidence/prototypes/runtime-manager"
-temporary="/tmp/mirroros-runtime-manager.$EUID"
+[[ ${HOME:-} == /* && $HOME != / ]] || fail 'Expected an absolute user home.'
+temporary="$HOME/.mirroros-runtime-manager"
 [[ ! -L $temporary ]] || fail 'Unexpected prototype temporary directory.'
 mkdir -m 700 -- "$temporary" 2>/dev/null ||
   [[ -d $temporary && -O $temporary && $(stat -c %a -- "$temporary") == 700 ]] ||
@@ -28,8 +29,8 @@ printf 'Probe evidence: %s/\n' "${run##*/}"
 
 # Preserve the login PATH for migration comparisons, but isolate writable state and public registries.
 login_node=$(type -P node || true)
-export HOME="$work/home"
-mkdir -p -- "$HOME"
+export HOME="$work/home" TMPDIR="$work/tmp"
+mkdir -p -- "$HOME" "$TMPDIR"
 cd -- "$work"
 unset BASH_ENV ENV NODE_OPTIONS NODE_PATH NODE_VERSION PREFIX ZDOTDIR GITHUB_TOKEN GH_TOKEN NPM_TOKEN NODE_AUTH_TOKEN \
   GIT_DIR GIT_WORK_TREE GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_SSH_COMMAND
