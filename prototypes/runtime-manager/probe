@@ -56,6 +56,17 @@ printf '[settings]\nnot_found_auto_install = false\nnot_found_system_fallback = 
 printf 'eval "$(/usr/bin/mise activate zsh)"\n' > "$ZDOTDIR/.zshrc"
 
 m() { /usr/bin/mise "$@"; }
+install_tools() {
+  local name
+  local -a settings=(PATH=/usr/bin:/bin)
+  for name in HOME TMPDIR LC_ALL XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME \
+    MISE_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_SYSTEM_CONFIG_FILE MISE_LOCKFILE MISE_YES \
+    MISE_CEILING_PATHS MISE_DATA_DIR MISE_NOT_FOUND_AUTO_INSTALL MISE_NOT_FOUND_SYSTEM_FALLBACK \
+    MISE_TRUSTED_CONFIG_PATHS MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS GOENV GOPATH GOTOOLCHAIN GOSUMDB GOPROXY; do
+    settings+=("$name=${!name}")
+  done
+  env -i "${settings[@]}" /usr/bin/mise install
+}
 version() { [[ $1 =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.+-]+)?$ ]]; }
 latest() {
   local resolved
@@ -69,11 +80,11 @@ lock_convergence() {
   step lock_generate m lock >&2 || return 1
   step current_state m ls --current --json >&2 || return 1
   before=$(step prefix m where "$1") && [[ -d $before ]] || return 1
-  step lock_copy cp -- mise.lock "$work/lock-before" && step repeat_install m install >&2 &&
+  step lock_copy cp -- mise.lock "$work/lock-before" && step repeat_install install_tools >&2 &&
     step lock_stability cmp -s mise.lock "$work/lock-before" || return 1
   after=$(step repeat_prefix m where "$1") && [[ $after == "$before" ]]
 }
-local_install() { step install m install >&2 && lock_convergence "$1"; }
+local_install() { step install install_tools >&2 && lock_convergence "$1"; }
 lock_artifact() { grep -Eq '^url[[:space:]]*=[[:space:]]*"https://' mise.lock && grep -Eq '^checksum[[:space:]]*=[[:space:]]*"[^" ]+' mise.lock; }
 under_prefix() {
   local prefix=$1 binary=$2 selected
@@ -128,7 +139,7 @@ node_version_check() {
 node_explicit() {
   local requested=$1
   step resolve_version version "$requested" && step declaration exact_tools node "$requested" &&
-    step install m install >&2 && node_version_check "$requested"
+    step install install_tools >&2 && node_version_check "$requested"
 }
 node_idiomatic() {
   local requested=$1
@@ -181,11 +192,18 @@ go_core_arch() {
     step version_metadata metadata go_arch "${arch#go}" && step version_match test "${core#go}" = "$resolved" &&
     step lock_artifact lock_artifact
 }
+inside_prefix() {
+  local prefix=$1 binary=$2 selected
+  prefix=$(realpath -e -- "$prefix") || return 1
+  # shellcheck disable=SC2016
+  selected=$(m exec -- sh -c 'command -v "$1"' sh "$binary") &&
+    selected=$(realpath -e -- "$selected") && [[ $selected == "$prefix/"* && -x $selected ]]
+}
 aqua_case() {
   local backend="aqua:$1" resolved prefix
   resolved=$(step resolve_version latest "$backend") && metadata "$2" "$resolved" &&
-    step declaration exact_tools "$backend" "$resolved" && step install m install >&2 &&
-    prefix=$(step prefix m where "$backend") && step executable_path under_prefix "$prefix" "$2" m exec -- &&
+    step declaration exact_tools "$backend" "$resolved" && step install install_tools >&2 &&
+    prefix=$(step prefix m where "$backend") && step executable_path inside_prefix "$prefix" "$2" &&
     step execute m exec -- "$2" "${@:3}" >&2 && lock_convergence "$backend" && step lock_artifact lock_artifact
 }
 go_tool() {
