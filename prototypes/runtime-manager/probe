@@ -41,7 +41,7 @@ export PATH="/usr/bin:$PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/
 export LC_ALL=C XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" XDG_STATE_HOME="$work/state"
 export MISE_CONFIG_DIR="$work/config/mise" MISE_GLOBAL_CONFIG_FILE="$work/config/mise/config.toml"
 export MISE_SYSTEM_CONFIG_FILE="$work/system.toml" MISE_LOCKFILE=1 MISE_YES=1 MISE_CEILING_PATHS="$temporary"
-export MISE_DATA_DIR="$XDG_DATA_HOME/mise"
+export MISE_DATA_DIR="$HOME/.local/share/mise"
 export MISE_NOT_FOUND_AUTO_INSTALL=false MISE_NOT_FOUND_SYSTEM_FALLBACK=false
 export MISE_TRUSTED_CONFIG_PATHS="$work" MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS=node
 export NPM_CONFIG_USERCONFIG="$work/npm-user.npmrc" NPM_CONFIG_GLOBALCONFIG="$work/npm-global.npmrc"
