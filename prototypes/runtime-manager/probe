@@ -62,13 +62,17 @@ latest() {
 }
 metadata() { version "$2" && printf '%s=%s\n' "$1" "$2"; }
 exact_tools() { printf '[tools]\n"%s" = "%s"\n' "$1" "$2" > mise.toml; }
-local_install() {
+step() { printf '%s\n' "$1" > "$work/stage"; shift; "$@"; }
+lock_convergence() {
   local before after
-  m install >&2 && m lock >&2 && m ls --current --json >&2 || return 1
-  before=$(m where "$1") && [[ -d $before ]] || return 1
-  cp -- mise.lock "$work/lock-before" && m install >&2 && cmp -s mise.lock "$work/lock-before" || return 1
-  after=$(m where "$1") && [[ $after == "$before" ]]
+  step lock_generate m lock >&2 || return 1
+  step current_state m ls --current --json >&2 || return 1
+  before=$(step prefix m where "$1") && [[ -d $before ]] || return 1
+  step lock_copy cp -- mise.lock "$work/lock-before" && step repeat_install m install >&2 &&
+    step lock_stability cmp -s mise.lock "$work/lock-before" || return 1
+  after=$(step repeat_prefix m where "$1") && [[ $after == "$before" ]]
 }
+local_install() { step install m install >&2 && lock_convergence "$1"; }
 lock_artifact() { grep -Eq '^url[[:space:]]*=[[:space:]]*"https://' mise.lock && grep -Eq '^checksum[[:space:]]*=[[:space:]]*"[^" ]+' mise.lock; }
 under_prefix() {
   local prefix=$1 binary=$2 selected
@@ -79,33 +83,58 @@ under_prefix() {
 
 failed=0
 record() {
-  local id=$1 directory=$2 result=passed start end versions hash=-
+  local id=$1 directory=$2 result=passed start end versions hash=- stage status=0
   shift 2
   mkdir -p -- "$directory"
   start=$(date +%s%3N)
-  versions=$(cd -- "$directory" && "$@" 2>/dev/null) || result=failed
+  versions=$(cd -- "$directory" && step check "$@" 2>/dev/null) || status=$?
   end=$(date +%s%3N)
+  stage=$(< "$work/stage")
+  case $status:$stage in
+    0:*) stage=- ;;
+    77:requires_*) result=blocked ;;
+    *) result=failed ;;
+  esac
   # Reject anything other than named semantic versions emitted by case functions.
   if [[ -n $versions && ! $versions =~ ^[a-z][a-z0-9_]*=v?[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.+-]+)?($'\n'[a-z][a-z0-9_]*=v?[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.+-]+)?)*$ ]]; then
     versions=''
     result=failed
+    stage=version_metadata
   fi
   if [[ -f $directory/mise.lock ]]; then
     hash=$(sha256sum < "$directory/mise.lock")
     hash=${hash%% *}
   fi
+  [[ $stage == - ]] || id+="@$stage"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$scenario" "$result" "$((end - start))" \
     "${versions//$'\n'/,}" "$hash" >> "$run/cases.tsv"
+  last_result=$result
   [[ $result == passed ]] || failed=1
 }
 
 node24="$work/node24" node22="$work/node22" next24="$work/next24"
-node_case() {
-  local requested=$1 prefix actual
-  version "$requested" && printf '%s\n' "$requested" > .nvmrc && printf '[tools]\n' > mise.toml && local_install node || return 1
-  prefix=$(m where node) && under_prefix "$prefix" node m exec -- || return 1
-  actual=$(m exec -- node --version) && metadata node "$actual" && [[ ${actual#v} == "${requested#v}" ]] && lock_artifact
+blocked() { return 77; }
+require_node24() {
+  [[ $node24_ready == passed ]] || { step requires_node24 blocked; return 77; }
+  "$@"
 }
+node_version_check() {
+  local requested=$1 prefix actual
+  prefix=$(step prefix m where node) && step executable_path under_prefix "$prefix" node m exec -- || return 1
+  actual=$(step execute m exec -- node --version) && step version_metadata metadata node "$actual" &&
+    step version_match test "${actual#v}" = "${requested#v}"
+}
+node_explicit() {
+  local requested=$1
+  step resolve_version version "$requested" && step declaration exact_tools node "$requested" &&
+    step install m install >&2 && node_version_check "$requested"
+}
+node_idiomatic() {
+  local requested=$1
+  step resolve_version version "$requested" && step declaration printf '%s\n' "$requested" > .nvmrc || return 1
+  node_version_check "$requested"
+}
+node_lock() { lock_convergence node && step lock_artifact lock_artifact; }
 resolve_node() { latest "node@$1" 2>/dev/null || true; }
 v22=$(resolve_node 22)
 # Select the latest pair in the same minor, even when the newest minor only has a .0 release.
@@ -120,42 +149,55 @@ if [[ $scenario == migration ]]; then
   }
   record baseline_nvm_node "$work/baseline" baseline_node
 fi
-record node_v24 "$node24" node_case "$previous"
-record node_v22 "$node22" node_case "$v22"
+record node_v24 "$node24" node_explicit "$previous"
+node24_ready=$last_result
+record node_v22 "$node22" node_explicit "$v22"
+node22_ready=$last_result
+record node_v24_nvmrc "$work/nvmrc24" require_node24 node_idiomatic "$previous"
+record node_v24_lock "$node24" require_node24 node_lock
+require_node22() {
+  [[ $node22_ready == passed ]] || { step requires_node22 blocked; return 77; }
+  "$@"
+}
+record node_v22_nvmrc "$work/nvmrc22" require_node22 node_idiomatic "$v22"
+record node_v22_lock "$node22" require_node22 node_lock
 
 python_uv() {
   local py uv prefix observed
-  py=$(latest python) && uv=$(latest aqua:astral-sh/uv) && exact_tools python "$py" &&
+  py=$(step resolve_python latest python) && uv=$(step resolve_uv latest aqua:astral-sh/uv) && step declaration exact_tools python "$py" &&
     printf '"aqua:astral-sh/uv" = "%s"\n' "$uv" >> mise.toml && local_install python || return 1
-  prefix=$(m where python) && under_prefix "$prefix" python m exec -- || return 1
-  observed=$(m exec -- uv run --no-project --no-python-downloads --python "$prefix/bin/python" python -c \
+  prefix=$(step prefix m where python) && step executable_path under_prefix "$prefix" python m exec -- || return 1
+  observed=$(step uv_python m exec -- uv run --no-project --no-python-downloads --python "$prefix/bin/python" python -c \
     'import platform; print(platform.python_version())') && metadata python "$observed" && [[ $observed == "$py" ]] &&
     observed=$(m exec -- uv --version) && observed=${observed#uv } && metadata uv "${observed%% *}"
 }
 go_core_arch() {
   local resolved core arch prefix
-  resolved=$(latest go) && exact_tools go "$resolved" && local_install go && lock_artifact &&
-    prefix=$(m where go) && under_prefix "$prefix" go m exec -- && pacman -Qo /usr/bin/go >&2 || return 1
-  core=$(m exec -- go env GOVERSION) && arch=$(/usr/bin/go env GOVERSION) &&
-    metadata go_core "${core#go}" && metadata go_arch "${arch#go}" && [[ ${core#go} == "$resolved" ]]
+  resolved=$(step resolve_go latest go) && step declaration exact_tools go "$resolved" && local_install go &&
+    prefix=$(step prefix m where go) && step executable_path under_prefix "$prefix" go m exec -- || return 1
+  core=$(step execute_core_go m exec -- go env GOVERSION) && metadata go_core "${core#go}" &&
+    step pacman_ownership pacman -Qo /usr/bin/go >&2 && arch=$(step execute_arch_go /usr/bin/go env GOVERSION) &&
+    step version_metadata metadata go_arch "${arch#go}" && step version_match test "${core#go}" = "$resolved" &&
+    step lock_artifact lock_artifact
 }
 aqua_case() {
   local backend="aqua:$1" resolved prefix
-  resolved=$(latest "$backend") && metadata "$2" "$resolved" && exact_tools "$backend" "$resolved" &&
-    local_install "$backend" && lock_artifact && prefix=$(m where "$backend") &&
-    under_prefix "$prefix" "$2" m exec -- && m exec -- "$2" "${@:3}" >&2
+  resolved=$(step resolve_version latest "$backend") && metadata "$2" "$resolved" &&
+    step declaration exact_tools "$backend" "$resolved" && step install m install >&2 &&
+    prefix=$(step prefix m where "$backend") && step executable_path under_prefix "$prefix" "$2" m exec -- &&
+    step execute m exec -- "$2" "${@:3}" >&2 && lock_convergence "$backend" && step lock_artifact lock_artifact
 }
 go_tool() {
   local backend=go:github.com/air-verse/air resolved go prefix
-  resolved=$(latest "$backend") && go=$(latest go) && exact_tools go "$go" &&
+  resolved=$(step resolve_version latest "$backend") && go=$(step resolve_go latest go) && step declaration exact_tools go "$go" &&
     printf '"%s" = "%s"\n' "$backend" "$resolved" >> mise.toml && local_install "$backend" || return 1
-  prefix=$(m where "$backend") && under_prefix "$prefix" air m exec -- &&
-    m exec -- air -v >&2 && m exec -- go version -m "$prefix/bin/air" | grep -E "^[[:space:]]*mod[[:space:]]+github\.com/air-verse/air[[:space:]]+v?${resolved//./\\.}[[:space:]]+h1:" >&2 &&
+  prefix=$(step prefix m where "$backend") && step executable_path under_prefix "$prefix" air m exec -- &&
+    step execute m exec -- air -v >&2 && step module_metadata m exec -- go version -m "$prefix/bin/air" | grep -E "^[[:space:]]*mod[[:space:]]+github\.com/air-verse/air[[:space:]]+v?${resolved//./\\.}[[:space:]]+h1:" >&2 &&
     metadata air "$resolved"
 }
 record python_uv "$work/python" python_uv
 record go_core_vs_arch "$work/go-core" go_core_arch
-record aqua_kubectl "$work/kubectl" aqua_case kubernetes/kubernetes kubectl version --client
+record aqua_kubectl "$work/kubectl" aqua_case kubernetes/kubernetes/kubectl kubectl version --client
 record aqua_terraform "$work/terraform" aqua_case hashicorp/terraform terraform version
 record aqua_grpcurl "$work/grpcurl" aqua_case fullstorydev/grpcurl grpcurl -version
 record go_air "$work/air" go_tool
@@ -172,17 +214,17 @@ pi_install() {
   prefix=$(m where node) || return 1
   export PATH="$prefix/bin:$PATH" PI_CODING_AGENT_DIR="$work/pi-agent"
   if [[ ! -f $pi_version_file ]]; then
-    clone https://github.com/viespejo/pi-config "$work/pi-config" || return 1
-    selection=$(node "$root/capabilities/workflow/pi/pi-version.mjs" "$work/pi-config/package.json") || return 1
+    step clone_pi clone https://github.com/viespejo/pi-config "$work/pi-config" || return 1
+    selection=$(step resolve_pi node "$root/capabilities/workflow/pi/pi-version.mjs" "$work/pi-config/package.json") || return 1
     IFS=$'\t' read -r pi_version source extra <<< "$selection"
     version "$pi_version" && [[ $source =~ ^(exact_dependency|stable_registry)$ && -z $extra ]] || return 1
     printf '%s\n' "$pi_version" > "$pi_version_file" || return 1
   fi
   pi_version=$(< "$pi_version_file")
   mapfile -t packages < "$root/capabilities/workflow/pi/npm-packages"
-  npm_global "$pi_package@$pi_version" "${packages[@]}" &&
-    (cd -- "$work/pi-config" && npm ci --ignore-scripts --omit=dev --omit=peer --no-audit --no-fund >&2) || return 1
-  actual=$(package_version "$pi_package") && [[ $actual == "$pi_version" ]] &&
+  step npm_global npm_global "$pi_package@$pi_version" "${packages[@]}" &&
+    (cd -- "$work/pi-config" && step npm_dependencies npm ci --ignore-scripts --omit=dev --omit=peer --no-audit --no-fund >&2) || return 1
+  actual=$(step verify_pi package_version "$pi_package") && [[ $actual == "$pi_version" ]] &&
     [[ $("$prefix/bin/pi" --version) == "$pi_version" ]] || return 1
   for package in "${packages[@]}"; do
     [[ $(package_version "${package%@*}") == "${package##*@}" ]] || return 1
@@ -193,9 +235,9 @@ json_install() {
   local prefix actual
   prefix=$(m where node) || return 1
   export PATH="$prefix/bin:$PATH"
-  npm_global "$json_package@4.10.0" && actual=$(package_version "$json_package") &&
+  step npm_json npm_global "$json_package@4.10.0" && actual=$(step verify_json package_version "$json_package") &&
     [[ $actual == 4.10.0 && -x $prefix/bin/vscode-json-language-server ]] || return 1
-  node - "$prefix/bin/vscode-json-language-server" <<'JS' || return 1
+  step initialize_json node - "$prefix/bin/vscode-json-language-server" <<'JS' || return 1
 const { spawn } = require('node:child_process');
 const child = spawn(process.argv[2], ['--stdio'], { stdio: ['pipe', 'pipe', 'ignore'] });
 const timer = setTimeout(() => child.kill(), 10000);
@@ -220,27 +262,32 @@ JS
 }
 editor_phase() {
   local prefix
-  prefix=$(m where node) || return 1
+  [[ $editor_ready == passed ]] || { step requires_editor_checkout blocked; return 77; }
+  prefix=$(step prefix m where node) || return 1
   export PATH="$prefix/bin:$PATH" NPM_CONFIG_PREFIX="$prefix"
-  "$@" >&2
+  step prepare_editor "$@" >&2
 }
 if [[ $scenario == clean ]]; then
-  editor_setup() { clone https://github.com/viespejo/nvim-lua-new "$XDG_CONFIG_HOME/nvim"; }
+  editor_setup() { step clone_editor clone https://github.com/viespejo/nvim-lua-new "$XDG_CONFIG_HOME/nvim"; }
   record editor_clone "$node24" editor_setup
-  record editor_lazy_restore "$node24" editor_phase nvim --headless '+Lazy! restore' +qa
-  record editor_mason_tools "$node24" editor_phase nvim --headless -c "lua require('config.prepare_tools').run()" -c qa
-  record editor_treesitter_parsers "$node24" editor_phase nvim --headless -c "lua require('config.treesitter').run()" -c qa
+  editor_ready=$last_result
+  record editor_lazy_restore "$node24" require_node24 editor_phase nvim --headless '+Lazy! restore' +qa
+  if [[ $last_result != passed ]]; then editor_ready=failed; fi
+  record editor_mason_tools "$node24" require_node24 editor_phase nvim --headless -c "lua require('config.prepare_tools').run()" -c qa
+  record editor_treesitter_parsers "$node24" require_node24 editor_phase nvim --headless -c "lua require('config.treesitter').run()" -c qa
 fi
-record pi_on_mise_node "$node24" pi_install
-record json_lsp_on_mise_node "$node24" json_install
+record pi_on_mise_node "$node24" require_node24 pi_install
+record json_lsp_on_mise_node "$node24" require_node24 json_install
 
 node_change() {
   local requested=$1 prefix
-  node_case "$requested" && prefix=$(m where node) && [[ ! -e $prefix/bin/pi && ! -e $prefix/bin/vscode-json-language-server ]] || return 1
+  node_explicit "$requested" && prefix=$(step prefix m where node) || return 1
+  step check_fresh_prefix test ! -e "$prefix/bin/pi" &&
+    step check_fresh_prefix test ! -e "$prefix/bin/vscode-json-language-server" || return 1
   pi_install | grep '^pi=' && json_install
 }
-record node_change_v24_patch "$next24" node_change "$v24"
-record node_change_to_v22 "$node22" node_change "$v22"
+record node_change_v24_patch "$next24" require_node24 node_change "$v24"
+record node_change_to_v22 "$node22" require_node24 require_node22 node_change "$v22"
 
 interactive() {
   local prefix observed project=$PWD
@@ -270,15 +317,15 @@ missing_version() {
 }
 patchelf_boundary() {
   local path actual
-  path=$(m exec -- sh -c 'command -v patchelf') && [[ $path == /usr/bin/patchelf ]] &&
-    pacman -Qo "$path" >&2 && pacman -Ql patchelf | grep -x 'patchelf /usr/bin/patchelf' >&2 &&
-    actual=$(m exec -- patchelf --version) && metadata patchelf "${actual##* }"
+  path=$(step pacman_path m exec -- sh -c 'command -v patchelf') && step executable_path test "$path" = /usr/bin/patchelf &&
+    step pacman_ownership pacman -Qo "$path" >&2 && pacman -Ql patchelf | grep -x 'patchelf /usr/bin/patchelf' >&2 &&
+    actual=$(step execute m exec -- patchelf --version) && step version_metadata metadata patchelf "${actual##* }"
 }
-record interactive_activate "$node24" interactive
-record noninteractive_shim "$node24" noninteractive
-record configure_exec "$node24" configure_like
-record configure_missing_version "$work/missing" missing_version
-record pacman_patchelf "$node24" patchelf_boundary
+record interactive_activate "$node24" require_node24 step activate_zsh interactive
+record noninteractive_shim "$node24" require_node24 step invoke_shim noninteractive
+record configure_exec "$node24" require_node24 step invoke_explicit configure_like
+record configure_missing_version "$work/missing" require_node24 step reject_missing_version missing_version
+record pacman_patchelf "$work/patchelf" patchelf_boundary
 
 result=passed
 (( failed == 0 )) || result=failed
