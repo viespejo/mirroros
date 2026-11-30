@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# Prototype only: plan 02-53 Track 8. Never used by production paths.
+# Case functions are invoked indirectly by record.
+# shellcheck disable=SC2329
+set -Eeuo pipefail
+umask 077
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+[[ $# -eq 4 && $1 == --expect-host && -n $2 && $3 == --scenario && $4 =~ ^(migration|clean)$ ]] ||
+  fail 'Usage: probe --expect-host HOST --scenario migration|clean'
+[[ $EUID -ne 0 && $(hostnamectl hostname) == "$2" ]] || fail 'Run as the normal user on the named disposable overlay.'
+scenario=$4
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+[[ -x /usr/bin/mise ]] || fail 'Install the Arch mise package first.'
+evidence="$root/evidence/prototypes/runtime-manager"
+temporary="/tmp/mirroros-runtime-manager.$EUID"
+[[ ! -L $temporary ]] || fail 'Unexpected prototype temporary directory.'
+mkdir -m 700 -- "$temporary" 2>/dev/null ||
+  [[ -d $temporary && -O $temporary && $(stat -c %a -- "$temporary") == 700 ]] ||
+  fail 'Unexpected prototype temporary directory.'
+work=$(mktemp -d "$temporary/probe.XXXXXXXX")
+mkdir -p -- "$evidence"
+run=$(mktemp -d "$evidence/$scenario.XXXXXXXX")
+printf 'pending\n' > "$run/status.tsv"
+printf 'case_id\tscenario\tresult\tduration_ms\ttool_versions\tmise_lock_sha256\n' > "$run/cases.tsv"
+printf 'Probe evidence: %s/\n' "${run##*/}"
+
+# Preserve the login PATH for migration comparisons, but isolate writable state and public registries.
+login_node=$(type -P node || true)
+export HOME="$work/home"
+mkdir -p -- "$HOME"
+cd -- "$work"
+unset BASH_ENV ENV NODE_OPTIONS NODE_PATH NODE_VERSION PREFIX ZDOTDIR GITHUB_TOKEN GH_TOKEN NPM_TOKEN NODE_AUTH_TOKEN \
+  GIT_DIR GIT_WORK_TREE GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_SSH_COMMAND
+while IFS= read -r variable; do
+  case $variable in MISE_*|NPM_CONFIG_*|npm_config_*|UV_*|PIP_*) unset "$variable" ;; esac
+done < <(compgen -e)
+export PATH="/usr/bin:$PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_TERMINAL_PROMPT=0
+export LC_ALL=C XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" XDG_STATE_HOME="$work/state"
+export MISE_CONFIG_DIR="$work/config/mise" MISE_GLOBAL_CONFIG_FILE="$work/config/mise/config.toml"
+export MISE_SYSTEM_CONFIG_FILE="$work/system.toml" MISE_LOCKFILE=1 MISE_YES=1 MISE_CEILING_PATHS="$temporary"
+export MISE_DATA_DIR="$XDG_DATA_HOME/mise"
+export MISE_NOT_FOUND_AUTO_INSTALL=false MISE_NOT_FOUND_SYSTEM_FALLBACK=false
+export MISE_TRUSTED_CONFIG_PATHS="$work" MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS=node
+export NPM_CONFIG_USERCONFIG=/dev/null NPM_CONFIG_GLOBALCONFIG=/dev/null NPM_CONFIG_REGISTRY=https://registry.npmjs.org
+export NPM_CONFIG_CACHE="$work/npm-cache" UV_PYTHON_DOWNLOADS=never UV_NO_CONFIG=1
+export GOENV=off GOPATH="$work/go" GOTOOLCHAIN=local GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org
+unset GOPRIVATE GONOPROXY GONOSUMDB GOBIN GOFLAGS
+export ZDOTDIR="$work/zsh"
+mkdir -p -- "$MISE_CONFIG_DIR" "$ZDOTDIR"
+printf '[settings]\nnot_found_auto_install = false\nnot_found_system_fallback = false\n' > "$MISE_GLOBAL_CONFIG_FILE"
+: > "$MISE_SYSTEM_CONFIG_FILE"
+# shellcheck disable=SC2016
+printf 'eval "$(/usr/bin/mise activate zsh)"\n' > "$ZDOTDIR/.zshrc"
+
+m() { /usr/bin/mise "$@"; }
+version() { [[ $1 =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.+-]+)?$ ]]; }
+latest() {
+  local resolved
+  resolved=$(m latest "$1") && version "$resolved" && printf '%s\n' "$resolved"
+}
+metadata() { version "$2" && printf '%s=%s\n' "$1" "$2"; }
+exact_tools() { printf '[tools]\n"%s" = "%s"\n' "$1" "$2" > mise.toml; }
+local_install() {
+  local before after
+  m install >&2 && m lock >&2 && m ls --current --json >&2 || return 1
+  before=$(m where "$1") && [[ -d $before ]] || return 1
+  cp -- mise.lock "$work/lock-before" && m install >&2 && cmp -s mise.lock "$work/lock-before" || return 1
+  after=$(m where "$1") && [[ $after == "$before" ]]
+}
+lock_artifact() { grep -Eq '^url[[:space:]]*=[[:space:]]*"https://' mise.lock && grep -Eq '^checksum[[:space:]]*=[[:space:]]*"[^" ]+' mise.lock; }
+under_prefix() {
+  local prefix=$1 binary=$2 selected
+  shift 2
+  # shellcheck disable=SC2016
+  selected=$("$@" sh -c 'command -v "$1"' sh "$binary") && [[ $selected == "$prefix/bin/$binary" ]]
+}
+
+failed=0
+record() {
+  local id=$1 directory=$2 result=passed start end versions hash=-
+  shift 2
+  mkdir -p -- "$directory"
+  start=$(date +%s%3N)
+  versions=$(cd -- "$directory" && "$@" 2>/dev/null) || result=failed
+  end=$(date +%s%3N)
+  # Reject anything other than named semantic versions emitted by case functions.
+  if [[ -n $versions && ! $versions =~ ^[a-z][a-z0-9_]*=v?[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.+-]+)?($'\n'[a-z][a-z0-9_]*=v?[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.+-]+)?)*$ ]]; then
+    versions=''
+    result=failed
+  fi
+  if [[ -f $directory/mise.lock ]]; then
+    hash=$(sha256sum < "$directory/mise.lock")
+    hash=${hash%% *}
+  fi
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$scenario" "$result" "$((end - start))" \
+    "${versions//$'\n'/,}" "$hash" >> "$run/cases.tsv"
+  [[ $result == passed ]] || failed=1
+}
+
+node24="$work/node24" node22="$work/node22" next24="$work/next24"
+node_case() {
+  local requested=$1 prefix actual
+  version "$requested" && printf '%s\n' "$requested" > .nvmrc && printf '[tools]\n' > mise.toml && local_install node || return 1
+  prefix=$(m where node) && under_prefix "$prefix" node m exec -- || return 1
+  actual=$(m exec -- node --version) && metadata node "$actual" && [[ ${actual#v} == "${requested#v}" ]] && lock_artifact
+}
+resolve_node() { latest "node@$1" 2>/dev/null || true; }
+v22=$(resolve_node 22)
+# Select the latest pair in the same minor, even when the newest minor only has a .0 release.
+read -r previous v24 <<< "$(m ls-remote node 2>/dev/null | grep -E '^v?24\.[0-9]+\.[0-9]+$' | sort -Vr | awk -F. '
+  $2 == minor && !found { print $0, newer; found=1 }
+  { minor=$2; newer=$0 }
+' || true)"
+if [[ $scenario == migration ]]; then
+  baseline_node() {
+    local actual
+    [[ $login_node == */.nvm/versions/node/*/bin/node ]] && actual=$("$login_node" --version) && metadata node_nvm "$actual"
+  }
+  record baseline_nvm_node "$work/baseline" baseline_node
+fi
+record node_v24 "$node24" node_case "$previous"
+record node_v22 "$node22" node_case "$v22"
+
+python_uv() {
+  local py uv prefix observed
+  py=$(latest python) && uv=$(latest aqua:astral-sh/uv) && exact_tools python "$py" &&
+    printf '"aqua:astral-sh/uv" = "%s"\n' "$uv" >> mise.toml && local_install python || return 1
+  prefix=$(m where python) && under_prefix "$prefix" python m exec -- || return 1
+  observed=$(m exec -- uv run --no-project --no-python-downloads --python "$prefix/bin/python" python -c \
+    'import platform; print(platform.python_version())') && metadata python "$observed" && [[ $observed == "$py" ]] &&
+    observed=$(m exec -- uv --version) && observed=${observed#uv } && metadata uv "${observed%% *}"
+}
+go_core_arch() {
+  local resolved core arch prefix
+  resolved=$(latest go) && exact_tools go "$resolved" && local_install go && lock_artifact &&
+    prefix=$(m where go) && under_prefix "$prefix" go m exec -- && pacman -Qo /usr/bin/go >&2 || return 1
+  core=$(m exec -- go env GOVERSION) && arch=$(/usr/bin/go env GOVERSION) &&
+    metadata go_core "${core#go}" && metadata go_arch "${arch#go}" && [[ ${core#go} == "$resolved" ]]
+}
+aqua_case() {
+  local backend="aqua:$1" resolved prefix
+  resolved=$(latest "$backend") && metadata "$2" "$resolved" && exact_tools "$backend" "$resolved" &&
+    local_install "$backend" && lock_artifact && prefix=$(m where "$backend") &&
+    under_prefix "$prefix" "$2" m exec -- && m exec -- "$2" "${@:3}" >&2
+}
+go_tool() {
+  local backend=go:github.com/air-verse/air resolved go prefix
+  resolved=$(latest "$backend") && go=$(latest go) && exact_tools go "$go" &&
+    printf '"%s" = "%s"\n' "$backend" "$resolved" >> mise.toml && local_install "$backend" || return 1
+  prefix=$(m where "$backend") && under_prefix "$prefix" air m exec -- &&
+    m exec -- air -v >&2 && m exec -- go version -m "$prefix/bin/air" | grep -E "^[[:space:]]*mod[[:space:]]+github\.com/air-verse/air[[:space:]]+v?${resolved//./\\.}[[:space:]]+h1:" >&2 &&
+    metadata air "$resolved"
+}
+record python_uv "$work/python" python_uv
+record go_core_vs_arch "$work/go-core" go_core_arch
+record aqua_kubectl "$work/kubectl" aqua_case kubernetes/kubernetes kubectl version --client
+record aqua_terraform "$work/terraform" aqua_case hashicorp/terraform terraform version
+record aqua_grpcurl "$work/grpcurl" aqua_case fullstorydev/grpcurl grpcurl -version
+record go_air "$work/air" go_tool
+
+clone() { git clone --quiet --depth=1 --branch master "$1" "$2" >&2; }
+pi_version_file="$work/pi-version"
+pi_package=@earendil-works/pi-coding-agent
+json_package=vscode-langservers-extracted
+npm_global() { npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund "$@" >&2; }
+package_version() { node -p 'require(process.argv[1]).version' "$prefix/lib/node_modules/$1/package.json"; }
+pi_install() {
+  local prefix selection pi_version source extra package actual node_actual
+  local -a packages
+  prefix=$(m where node) || return 1
+  export PATH="$prefix/bin:$PATH" PI_CODING_AGENT_DIR="$work/pi-agent"
+  if [[ ! -f $pi_version_file ]]; then
+    clone https://github.com/viespejo/pi-config "$work/pi-config" || return 1
+    selection=$(node "$root/capabilities/workflow/pi/pi-version.mjs" "$work/pi-config/package.json") || return 1
+    IFS=$'\t' read -r pi_version source extra <<< "$selection"
+    version "$pi_version" && [[ $source =~ ^(exact_dependency|stable_registry)$ && -z $extra ]] || return 1
+    printf '%s\n' "$pi_version" > "$pi_version_file" || return 1
+  fi
+  pi_version=$(< "$pi_version_file")
+  mapfile -t packages < "$root/capabilities/workflow/pi/npm-packages"
+  npm_global "$pi_package@$pi_version" "${packages[@]}" &&
+    (cd -- "$work/pi-config" && npm ci --ignore-scripts --omit=dev --omit=peer --no-audit --no-fund >&2) || return 1
+  actual=$(package_version "$pi_package") && [[ $actual == "$pi_version" ]] &&
+    [[ $("$prefix/bin/pi" --version) == "$pi_version" ]] || return 1
+  for package in "${packages[@]}"; do
+    [[ $(package_version "${package%@*}") == "${package##*@}" ]] || return 1
+  done
+  node_actual=$(node --version) && metadata node "$node_actual" && metadata pi "$actual"
+}
+json_install() {
+  local prefix actual
+  prefix=$(m where node) || return 1
+  export PATH="$prefix/bin:$PATH"
+  npm_global "$json_package@4.10.0" && actual=$(package_version "$json_package") &&
+    [[ $actual == 4.10.0 && -x $prefix/bin/vscode-json-language-server ]] || return 1
+  node - "$prefix/bin/vscode-json-language-server" <<'JS' || return 1
+const { spawn } = require('node:child_process');
+const child = spawn(process.argv[2], ['--stdio'], { stdio: ['pipe', 'pipe', 'ignore'] });
+const timer = setTimeout(() => child.kill(), 10000);
+const request = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { capabilities: {} } });
+let response = '';
+let ready = false;
+child.on('error', () => { process.exitCode = 1; clearTimeout(timer); });
+child.on('close', () => { process.exitCode = ready ? 0 : 1; clearTimeout(timer); });
+child.stdin.on('error', () => child.kill());
+child.stdout.on('data', (chunk) => {
+  response += chunk;
+  if (/"id"\s*:\s*1\b/.test(response) && /"capabilities"\s*:/.test(response)) {
+    ready = true;
+    child.kill();
+  } else if (response.length > 65536) {
+    child.kill();
+  }
+});
+child.stdin.write(`Content-Length: ${Buffer.byteLength(request)}\r\n\r\n${request}`);
+JS
+  metadata json_lsp "$actual"
+}
+editor_phase() {
+  local prefix
+  prefix=$(m where node) || return 1
+  export PATH="$prefix/bin:$PATH" NPM_CONFIG_PREFIX="$prefix"
+  "$@" >&2
+}
+if [[ $scenario == clean ]]; then
+  editor_setup() { clone https://github.com/viespejo/nvim-lua-new "$XDG_CONFIG_HOME/nvim"; }
+  record editor_clone "$node24" editor_setup
+  record editor_lazy_restore "$node24" editor_phase nvim --headless '+Lazy! restore' +qa
+  record editor_mason_tools "$node24" editor_phase nvim --headless -c "lua require('config.prepare_tools').run()" -c qa
+  record editor_treesitter_parsers "$node24" editor_phase nvim --headless -c "lua require('config.treesitter').run()" -c qa
+fi
+record pi_on_mise_node "$node24" pi_install
+record json_lsp_on_mise_node "$node24" json_install
+
+node_change() {
+  local requested=$1 prefix
+  node_case "$requested" && prefix=$(m where node) && [[ ! -e $prefix/bin/pi && ! -e $prefix/bin/vscode-json-language-server ]] || return 1
+  pi_install | grep '^pi=' && json_install
+}
+record node_change_v24_patch "$next24" node_change "$v24"
+record node_change_to_v22 "$node22" node_change "$v22"
+
+interactive() {
+  local prefix observed project=$PWD
+  prefix=$(m where node) && observed=$(cd -- "$work" && zsh -dic 'cd -- "$1" && [[ $(command -v node) == "$2/bin/node" ]] && node --version' zsh "$project" "$prefix") && metadata node "$observed"
+}
+noninteractive() {
+  local expected actual
+  expected=$(m exec -- node --version) && [[ -x $MISE_DATA_DIR/shims/node ]] &&
+    actual=$(env PATH="$MISE_DATA_DIR/shims:$PATH" sh -c 'node --version') &&
+    [[ $expected == "$actual" ]] && metadata node "$actual"
+}
+configure_like() {
+  local prefix actual
+  prefix=$(m where node) && under_prefix "$prefix" node m exec -- &&
+    actual=$(m exec -- node --version) && metadata node "$actual"
+}
+missing_version() {
+  local missing=999.999.999 before after fallback
+  fallback=$(cd -- "$node24" && m where node) && [[ -x $fallback/bin/node ]] || return 1
+  export PATH="$fallback/bin:$PATH"
+  exact_tools node "$missing" && [[ -x $MISE_DATA_DIR/shims/node ]] || return 1
+  before=$(m ls --installed --json) || return 1
+  if m exec -- node --version >&2 || env PATH="$MISE_DATA_DIR/shims:$PATH" sh -c 'node --version' >&2; then
+    return 1
+  fi
+  after=$(m ls --installed --json) && [[ $before == "$after" && ! -e $MISE_DATA_DIR/installs/node/$missing ]]
+}
+patchelf_boundary() {
+  local path actual
+  path=$(m exec -- sh -c 'command -v patchelf') && [[ $path == /usr/bin/patchelf ]] &&
+    pacman -Qo "$path" >&2 && pacman -Ql patchelf | grep -x 'patchelf /usr/bin/patchelf' >&2 &&
+    actual=$(m exec -- patchelf --version) && metadata patchelf "${actual##* }"
+}
+record interactive_activate "$node24" interactive
+record noninteractive_shim "$node24" noninteractive
+record configure_exec "$node24" configure_like
+record configure_missing_version "$work/missing" missing_version
+record pacman_patchelf "$node24" patchelf_boundary
+
+result=passed
+(( failed == 0 )) || result=failed
+printf '%s\n' "$result" > "$run/status.tsv"
+exit "$failed"

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Prototype only: plan 02-53 Track 8. Never used by production paths.
+set -Eeuo pipefail
+umask 077
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+[[ $# -eq 3 && $1 == --expect-host && -n $2 && $3 == --confirm-reset ]] ||
+  fail 'Usage: uninstall --expect-host HOST --confirm-reset'
+[[ $EUID -ne 0 && $(hostnamectl hostname) == "$2" ]] || fail 'Run as the normal user on the named disposable overlay.'
+[[ ${HOME:-} == /* && $HOME != / ]] || fail 'Expected an absolute user home.'
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+evidence="$root/evidence/prototypes/runtime-manager"
+package="$evidence/package/status.tsv"
+added=no
+if [[ -e $package ]]; then
+  [[ -f $package && ! -L $package && -O $package ]] || fail 'Invalid package status file.'
+  IFS=$'\t' read -r result added version extra < "$package"
+  [[ $result =~ ^(passed|failed|removed)$ && $added =~ ^(yes|no)$ && -z $extra &&
+    $version =~ ^(-|[0-9][0-9A-Za-z.+:_-]*)$ ]] || fail 'Invalid or incomplete package status; review before cleanup.'
+fi
+
+temporary="/tmp/mirroros-runtime-manager.$EUID"
+[[ ! -L $temporary && ( ! -e $temporary || ( -d $temporary && -O $temporary ) ) ]] ||
+  fail 'Unexpected prototype temporary directory.'
+paths=("$HOME/.local/share/mise" "$HOME/.config/mise" "$HOME/.cache/mise" "$HOME/.local/state/mise" "$temporary")
+mkdir -p -- "$evidence"
+run=$(mktemp -d "$evidence/cleanup.XXXXXXXX")
+printf 'pending\n' > "$run/status.tsv"
+rm -rf -- "${paths[@]}"
+for path in "${paths[@]}"; do
+  [[ ! -e $path && ! -L $path ]] || fail 'Prototype directories remain.'
+done
+if [[ $added == yes ]]; then
+  if pacman -Q mise >/dev/null 2>&1; then
+    sudo pacman -R mise
+  fi
+  ! pacman -Q mise >/dev/null 2>&1 || fail 'Prototype package remains installed.'
+  printf 'removed\tno\t%s\n' "$version" > "$package"
+fi
+printf 'clean\n' > "$run/status.tsv"
+printf 'Cleanup status: %s/status.tsv\n' "${run##*/}"
