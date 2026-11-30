@@ -113,6 +113,12 @@ rootless Podman with Docker command compatibility and Compose through the user s
 it on 2026-11-26 at the plan 02-48 Track 7 gate (DEC-008). The unmodified build result informs P8 but does not
 gate acceptance.
 
+## Runtime and tool provisioning
+
+[ADR 0036: Runtime and Tool Provisioning](0036-runtime-and-tool-provisioning.md) is Accepted. It retains NVM
+for Node.js, Arch for Python and Go, and eager editor/Pi preparation. mise remains an optional user tool, not
+a MirrorOS provisioning dependency. The ADR records the Track 8 results and the delivery mechanisms for P11.
+
 ## Numbering and filenames
 
 Use four digits and a short descriptive title: `NNNN-short-title.md`. Allocate the next unused number when creating an ADR. Do not reuse a number, even if an ADR is later rejected or superseded.

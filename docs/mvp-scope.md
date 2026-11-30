@@ -111,6 +111,7 @@ This checkpoint selects no additional providers and does not qualify the complet
 | Command-line utilities | configure | netcat, dig, lsof, strace, wget, rsync, pv, yq, xorriso | Story 4.6 ([sources](../capabilities/workflow/utilities/sources.md)) |
 | Command-line search utilities | configure | ripgrep, fd and fzf | Story 4.6, delivered by the bounded workbench in plan 02-17 through the shell step; the Story 4.6 host review (plan 02-46) found no missing utility |
 | Node.js runtime for Pi and `verify` | configure | NVM-managed Node.js for Pi; `verify` runtime open — selected by Story 5.2 | User-level installation for Pi; the `verify` runtime is a system runtime for Epic 5 verification, not a user's NVM installation; the live-ISO Node.js keeps its installer responsibilities |
+| Additional development runtimes and CLIs | configure | NVM for Node.js v22; Arch for Python, Go and supported CLIs | P11 delivers the remaining tools under [ADR 0036](adr/0036-runtime-and-tool-provisioning.md): reviewed exact-version `go install` for confirmed standalone Go tools when needed; reviewed recipes or verified official binaries where Arch is unsuitable. mise is optional and user-managed; editor and Pi preparation stays eager on the existing NVM runtime. |
 | Cloud CLI | configure | Google Cloud CLI | User-level SDK from a verified archive; authentication and Vertex AI setup stay attended |
 
 ### User

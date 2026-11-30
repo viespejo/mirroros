@@ -186,13 +186,16 @@ python_uv() {
     'import platform; print(platform.python_version())') && metadata python "$observed" && [[ $observed == "$py" ]] &&
     observed=$(m exec -- uv --version) && observed=${observed#uv } && metadata uv "${observed%% *}"
 }
+arch_go_metadata() {
+  [[ $1 =~ ^go([0-9]+\.[0-9]+\.[0-9]+)([+-]X:[a-zA-Z0-9_,]+)?$ ]] && metadata go_arch "${BASH_REMATCH[1]}"
+}
 go_core_arch() {
   local resolved core arch prefix
   resolved=$(step resolve_go latest go) && step declaration exact_tools go "$resolved" && local_install go &&
     prefix=$(step prefix m where go) && step executable_path under_prefix "$prefix" go m exec -- || return 1
   core=$(step execute_core_go m exec -- go env GOVERSION) && metadata go_core "${core#go}" &&
     step pacman_ownership pacman -Qo /usr/bin/go >&2 && arch=$(step execute_arch_go /usr/bin/go env GOVERSION) &&
-    step version_metadata metadata go_arch "${arch#go}" && step version_match test "${core#go}" = "$resolved" &&
+    step version_metadata arch_go_metadata "$arch" && step version_match test "${core#go}" = "$resolved" &&
     step lock_artifact lock_artifact
 }
 inside_prefix() {

@@ -1456,6 +1456,11 @@ Secrets enter only at the execution boundary and do not flow into source, images
 
 ### Development Workflow Integration
 
+[ADR 0036](adr/0036-runtime-and-tool-provisioning.md) governs user runtime and CLI provisioning: NVM for
+Node.js, Arch packages for Python and Go, and Arch packages or reviewed alternatives for CLIs. Managed
+editor and Pi preparation stays eager. Optional per-project mise configuration is user-owned and is not a
+`configure` dependency.
+
 **Local Development:**
 
 - Read `AGENTS.md`, architecture, and relevant ADR before work.
