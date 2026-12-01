@@ -2362,7 +2362,7 @@ gcloud_nothing_published() {
   printf '2.5.0-1\n' > "$CFG_TEST_INSTALLED/neovim-remote"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/nvr-installed"
   [ "$status" -eq 0 ]
-  [ "$(< "$CFG_TEST_INSTALLED/neovim-remote")" = 2.5.1-1.1 ]
+  [ "$(< "$CFG_TEST_INSTALLED/neovim-remote")" = 2.5.1-1.2 ]
   grep -qx 'nvr --version' "$CFG_TEST_CALLS"
   : > "$CFG_TEST_CALLS"
   export CFG_TEST_NVR_FAIL=1

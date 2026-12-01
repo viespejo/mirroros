@@ -125,8 +125,11 @@ The reviewed recipe repackages the [PyPI 2.5.1 wheel](https://files.pythonhosted
 SHA-256 `08303c800d111fcd94e2a4cc7194f8a2c9e800005b22cfd2dc2bee5953560633`, from upstream tag `v2.5.1`
 (commit `1004d41696a3de12f0911b1949327c3dbe4a62ab`). The wheel contains pure Python code and the MIT license.
 The [AUR recipe](https://aur.archlinux.org/cgit/aur.git/commit/?h=neovim-remote&id=df02de2d259224e35d5aa7f6042f974d14cb0b75)
-uses deprecated `setup.py install` and its source tarball no longer matches its checksum. The wheel's setuptools
-requirement is not used by the runtime. Story 4.7 review checked the source identity, contents and dependencies:
+uses deprecated `setup.py install` and its source tarball no longer matches its checksum. On the reference VM,
+`nvr --version` failed because the wheel imported `pkg_resources` to read three installed distribution versions.
+MirrorOS release `1.2` patches only that function to use Python's standard-library `importlib.metadata` after
+installing the verified wheel into the package staging tree. No setuptools runtime dependency is needed.
+Story 4.7 review checked the source identity, contents and dependencies:
 Arch Extra `python-installer` `1.1.0-1`, `python-pynvim` `0.6.0-2`, and `python-psutil` `7.2.2-1` were observed in
 the official package database, not pinned. The selected user builds; pacman installs. `nvr --version` detects
 breakage after an Arch Python minor upgrade; bump the recipe release to trigger a rebuild when required.

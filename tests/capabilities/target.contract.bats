@@ -617,7 +617,7 @@ target_containers_fixture() {
   done
   [ -x "$CFG_TEST_HOME/.local/opt/google-cloud-sdk-589.0.0/bin/kubectl.1.37" ]
   grep -q $'^gcloud:kubectl-linux-x86_64\t' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/sources.tsv
-  grep -q $'^neovim-remote\t2.5.1-1.1\tlocal$' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/packages.tsv
+  grep -q $'^neovim-remote\t2.5.1-1.2\tlocal$' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/packages.tsv
   grep -qxF "arch-chroot $CFG_TEST_TARGET_ROOT nvr --version" "$CFG_TEST_CALLS"
   grep -q $'^gcloud\thttps://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-589.0.0-linux-x86_64.tar.gz\tsha256:f865da648f6fdae2015abb5b32eaa0eb10520e88f0ca735cfb33795868c8d26f\t\t589.0.0$' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/sources.tsv
   [ "$(grep -cE 'systemctl (start|restart|enable)' "$CFG_TEST_CALLS")" -eq 0 ]
