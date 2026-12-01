@@ -7,3 +7,4 @@ rsync extra
 pv extra
 go-yq extra
 libisoburn extra
+mitmproxy extra

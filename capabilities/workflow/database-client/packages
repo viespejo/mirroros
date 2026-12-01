@@ -1,0 +1,6 @@
+qt6pas extra
+libx11 extra
+mariadb-clients extra
+postgresql-libs extra
+sqlite core
+freetds extra

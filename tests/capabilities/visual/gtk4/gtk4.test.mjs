@@ -153,9 +153,9 @@ test('each native icon theme MirrorOS-<theme> holds the neutral check and exactl
       assert.deepEqual(sections.get(dir), { Context: context, Size: '128', MinSize: '8', MaxSize: '512', Type: 'Scalable' });
     assert.equal(sections.size, 8);
     const apps = [...generated.keys()].filter(path => path.startsWith('scalable/apps/'));
-    assert.equal(apps.length, 97);
+    assert.equal(apps.length, 98);
     assert.ok(!apps.includes('scalable/apps/printer.svg'));
-    for (const icon of ['foot', 'omasnap', 'org.pulseaudio.pavucontrol', 'io.github.lgse.Strata'])
+    for (const icon of ['foot', 'heidisql', 'omasnap', 'org.pulseaudio.pavucontrol', 'io.github.lgse.Strata'])
       assert.ok(apps.includes(`scalable/apps/${icon}.svg`));
   }
   assert.match(read(join(runtime, 'install-runtime')), /-o -path \.\/icons/);
@@ -166,7 +166,8 @@ test('application source hashes and distributed licenses retain the reviewed inp
   const sources = join(runtime, 'icon-sources');
   const sums = read(join(sources, 'application-sources.sha256')).trim().split('\n').map(line => line.split(/  /));
   const inputs = files(sources).map(path => path.slice(sources.length + 1))
-    .filter(path => /^(papercraft|papercraft-tools)\//.test(path) && !path.endsWith('ATTRIBUTION.md'));
+    .filter(path => path === 'mirroros-apps/heidisql.svg.tpl' ||
+      (/^(papercraft|papercraft-tools)\//.test(path) && !path.endsWith('ATTRIBUTION.md')));
   assert.deepEqual(sums.map(([, path]) => path).sort(), inputs.sort());
   for (const [hash, path] of sums) assert.equal(sha256(readFileSync(join(sources, path))), hash, path);
   assert.match(read(join(runtime, 'icons/default/licenses/papercraft/ATTRIBUTION.md')), /Lennard Hofmann, CC BY-SA 4.0/);

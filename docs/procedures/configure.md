@@ -183,7 +183,10 @@ The thirty-four steps run in this order:
 | `workflow/containers` | Arch rootless Podman, the Docker CLI shim, Compose, and the notice-suppression marker; subordinate ID checks and per-user API socket enablement |
 | `workflow/virtualization` | `qemu-desktop` and `edk2-ovmf` for graphical and headless QEMU; package-only, with no group changes ([sources](../../capabilities/workflow/virtualization/sources.md)) |
 | `workflow/dev-tools` | Cosign, Gitleaks, ShellCheck, and Bats; package-only ([sources](../../capabilities/workflow/dev-tools/sources.md)) |
-| `workflow/utilities` | `nc`, `dig`, `lsof`, `strace`, `wget`, `rsync`, `pv`, `yq`, and `xorriso`; package-only ([sources](../../capabilities/workflow/utilities/sources.md)) |
+| `workflow/utilities` | `nc`, `dig`, `lsof`, `strace`, `wget`, `rsync`, `pv`, `yq`, `xorriso`, and `mitmproxy`; package-only ([sources](../../capabilities/workflow/utilities/sources.md)) |
+| `workflow/toolchains` | Arch `go`, `python`, and `uv`; package-only ([sources](../../capabilities/workflow/toolchains/sources.md)) |
+| `workflow/cloud-tools` | Arch `helm` and `terraform`; package-only ([sources](../../capabilities/workflow/cloud-tools/sources.md)) |
+| `workflow/database-client` | HeidiSQL from a reviewed local recipe; configure does not launch the GUI ([sources](../../capabilities/workflow/database-client/sources.md)) |
 | `system/audio` | PipeWire, WirePlumber, pipewire-pulse, pipewire-alsa and playerctl; owned volume/media commands, user audio units enabled only, and the approved A2DP preference |
 | `system/bluetooth` | BlueZ and bluez-utils; bluetooth.service enabled and started only if inactive and the Bluetooth subsystem exists |
 | `system/power` | UPower, brightnessctl, power-profiles-daemon and libnotify; owned commands, enable-only user watcher, PPD enabled and started only if inactive, and a tracked logind power-key drop-in with change-triggered reload |
@@ -237,13 +240,13 @@ Managed destinations are:
   lockfile changed. Transitive dependencies are not pinned and compatibility is never repaired automatically.
   `pi-editor` links to the pi-config launcher only while that path is absent. See
   [Pi sources](../../capabilities/workflow/pi/sources.md).
-- `~/.local/opt/google-cloud-sdk-589.0.0` and `~/.local/bin/gcloud`: the versioned Google Cloud CLI archive, installed
-  by the user after its size, MD5 and locally computed SHA256 are verified (the SHA256 is not published by upstream;
-  this needs HTTPS access to `dl.google.com` only when the installation is missing). No installer script,
-  component update, `gcloud init` or authentication runs, and no profile is edited. A directory of another version,
-  a symlink or a concurrently created destination is preserved and reported; `gcloud` links to the installation only while
-  that path is absent. Account setup, project selection and Application Default Credentials stay a private,
-  attended step. See [Pi sources](../../capabilities/workflow/pi/sources.md).
+- `~/.local/opt/google-cloud-sdk-589.0.0`: the user-installed SDK archive and pinned `kubectl` and GKE authentication
+  plugin components. The SDK archive is checked against its size, MD5 and a locally computed SHA-256. Component
+  archives are checked against SHA-256 values published in the pinned Google snapshot; a satisfied installation
+  uses no network. The three launchers in `~/.local/bin` are linked only while absent. Configure reports and preserves
+  a different SDK version, a symlink or nonmatching components. No installer script, SDK update, `gcloud init`,
+  authentication or profile edit runs. Account setup, project selection and Application Default Credentials remain
+  private, attended steps. See [Pi sources](../../capabilities/workflow/pi/sources.md).
 - `~/.pi`: initialized only when the path is absent, with MirrorOS-owned settings, keybindings, instructions and prompt
   templates (voice and text-to-speech disabled; no credentials, sessions or models), the npm packages listed in
   `capabilities/workflow/pi/npm-packages` (installed with lifecycle scripts disabled and a private empty npm
@@ -583,6 +586,18 @@ subnet pools, existing project networks, NetworkManager, DNS, or firewall policy
 5. Inspect the effective subnet again and independently repeat TCP by IP and private DNS from the project and a
    container on the default rootless network. Recheck for overlap when VPN or local routes change. Record only
    pass, fail, or blocked. A missing or failing host baseline does not count as a pass.
+
+## Runtimes and project-owned tools
+
+Configure delivers the Arch baseline; it does not select project-specific runtimes or install project tools.
+See the [toolchain record](../../capabilities/workflow/toolchains/sources.md) for Go toolchain selection,
+project tools (`tool`, `tools/go.mod`, project-local `GOBIN`, or `go run`), and Python environments and
+applications (`uv`, `uv pip`, and `uv tool`), including recovery after an Arch Python minor upgrade.
+
+The [Node.js record](../../capabilities/workflow/node/sources.md#project-nodejs-versions) describes on-demand
+NVM, command-scoped `nvm exec`, and how `nvm use` or user-managed mise affects editor and Pi consumers.
+The [cloud tools record](../../capabilities/workflow/cloud-tools/sources.md) covers Terraform downgrade risk
+on shared state and the Google Cloud SDK ownership of `kubectl` and its GKE authentication plugin.
 
 ## Evidence
 

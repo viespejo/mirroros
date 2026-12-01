@@ -1,1 +1,4 @@
 ffmpeg extra
+python-installer extra
+python-pynvim extra
+python-psutil extra

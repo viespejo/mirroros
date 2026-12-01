@@ -14,6 +14,16 @@ an unmarked file or symbolic link is user-owned and left untouched. Provisioning
 the MirrorOS declaration in that case. Non-interactive consumers add the same bin directory
 to their command environment explicitly; they do not source NVM or Zsh startup files.
 
+## Project Node.js versions
+
+MirrorOS delivers only its declared v24 line; other lines, including v22, are project-owned. For a project
+with an `.nvmrc`, run `nvm_load`, `nvm install`, then `nvm exec <command>` from the project directory. For a
+non-interactive caller, use `. ~/.nvm/nvm.sh && nvm exec <command>` once the project version is installed.
+`nvm exec` scopes the selection to the command. Reserve `nvm use` for a dedicated shell: it removes v24 and
+its globals, including Pi and the JSON language server, from that shell's PATH when switching versions.
+If user-managed mise puts another Node.js first while Pi remains on PATH, Pi's `env node` shebang runs it
+on the project's interpreter. Configure does not activate either version manager in a shell.
+
 ## NVM installation
 
 - Upstream: https://github.com/nvm-sh/nvm, MIT, copyright Tim Caswell (2010) and Jordan

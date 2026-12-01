@@ -77,7 +77,7 @@ entries are conflicts. The naming rule is recorded in [theme sources](../theme/s
   variant (GPL-3.0-only); Adwaita 51 has no `emblem-default`, so the replaced check is AdwaitaLegacy's PNG;
 - 14 folder, 30 file-type and 26 device icons and their `licenses/`, generated from pinned upstream sources with
   the theme's palette, as described under [Generated icon sources](#generated-icon-sources);
-- 97 application icons and the Papercraft notices described under [Application icons](#application-icons).
+- 98 application icons and the Papercraft notices described under [Application icons](#application-icons).
 
 Every other name, including other symbolic icons and emblems other than the check, resolves
 through Adwaita exactly as before. No packaged file or Adwaita index is copied or overwritten, and no application
@@ -92,14 +92,14 @@ VM. `icon-sources/papercraft/` holds 86 byte-identical SVG templates from local 
 `c0c63402abee6e8335f9bd3c6da85348b9269b11`, `icons/papercraft/` (MIT, David Heinemeier Hansson).
 The one excluded upstream template is `printer.svg.tpl`: the existing MirrorOS device drawing keeps that name.
 `papercraft-tools/omarchy-theme-color` and `omarchy-theme-icon-palette` are unchanged from the same revision.
-`application-sources.sha256` pins the imported templates/tools and retained license texts. They are development
+`application-sources.sha256` pins the imported templates/tools, retained license texts and original HeidiSQL template. They are development
 inputs only and are never published as session executables. Their color-role resolution and simple template
 substitution reproduce the reviewed SVGs using `visual/theme/<theme>/colors.toml`.
 
-`icon-sources/mirroros-apps/` contains eleven original MirrorOS templates (GPL-3.0-only), described as
+`icon-sources/mirroros-apps/` contains twelve original MirrorOS templates (GPL-3.0-only), described as
 Papercraft-inspired, not upstream artwork: CMakeSetup, LimineSnapperSync, io.github.lgse.Strata, org.gtk.Demo4,
 org.gtk.PrintEditor4, org.gtk.WidgetFactory4, org.gtk.gtk4.NodeEditor, org.pulseaudio.pavucontrol, qv4l2, qvidcap and
-stoken-gui. Pavucontrol has only three vertically expanded raised sliders, without a speaker or indicators.
+stoken-gui, and HeidiSQL. HeidiSQL uses a database cylinder with a query prompt. Pavucontrol has only three vertically expanded raised sliders, without a speaker or indicators.
 The shared generator emits these and the 86 upstream icons into `icons/default/scalable/apps/`; GTK3, GTK4 and
 Apps consume the same native theme resources. No desktop identity, launch command or association changes.
 
@@ -111,7 +111,7 @@ https://creativecommons.org/licenses/by/3.0/legalcode.txt. These terms are retai
 upstream artwork as GPL. Rendering applies the MirrorOS palette to upstream's adaptations. Every other name falls
 back to the theme inheritance chain. The neutral check, folder, file-type and device SVGs are unchanged.
 
-Validation uses `tests/capabilities/visual/gtk4/gtk4.test.mjs`: source digests, exact regenerated output, 97 app
+Validation uses `tests/capabilities/visual/gtk4/gtk4.test.mjs`: source digests, exact regenerated output, 98 app
 resources, role colors, no unresolved placeholders, no printer collision, retained check digest and license
 coverage. The first integration reproduced all 97 preview SVGs byte-for-byte apart from their generated provenance
 comment. Reference-VM GTK3 3.24.52, GTK4 4.24.1 and the actual AppLibrary resolved all 97 names to the same

@@ -1,0 +1,9 @@
+#!/usr/bin/bash
+set -Eeuo pipefail
+printf 'ldd %s\n' "$*" >> "$CFG_TEST_CALLS"
+[[ "$*" == /opt/heidisql/heidisql && -f "$CFG_TEST_INSTALLED/heidisql-qt6-bin" ]] || exit 97
+if [[ ${CFG_TEST_HEIDISQL_MISSING_LIBRARY:-0} == 1 ]]; then
+  printf 'libQt6Pas.so.6 => not found\n'
+else
+  printf 'libQt6Pas.so.6 => /usr/lib/libQt6Pas.so.6\n'
+fi

@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 set -Eeuo pipefail
-# Only the NVM installer and Google Cloud CLI archive verifications are simulated; every other invocation uses the real tool.
+# Simulate upstream hashes only for the NVM installer and Google Cloud SDK fixtures.
 if [[ "${1:-}" == --check && "${2:-}" == --status ]]; then
   line="$(cat)"
   printf 'sha256sum %s\n' "$*" >> "${CFG_TEST_CALLS:?}"
@@ -8,8 +8,28 @@ if [[ "${1:-}" == --check && "${2:-}" == --status ]]; then
     [[ ${CFG_TEST_GCLOUD_TAMPER:-} != sha256 ]]
     exit $?
   fi
-  [[ "$line" == 48a0eee9a60e07422dce0eb5774754c83889570ca1ee2566c516acbe8af03a9e\ \ "${CFG_TEST_HOME:?}"/.nvm.mirroros.*/install.sh ]] || exit 97
-  [[ ${CFG_TEST_INSTALLER_TAMPERED:-0} != 1 ]]
-  exit $?
+  if [[ "$line" == 48a0eee9a60e07422dce0eb5774754c83889570ca1ee2566c516acbe8af03a9e\ \ "${CFG_TEST_HOME:?}"/.nvm.mirroros.*/install.sh ]]; then
+    [[ ${CFG_TEST_INSTALLER_TAMPERED:-0} != 1 ]]
+    exit $?
+  fi
+  path=${line#*  }
+  if [[ "$path" == "$CFG_TEST_HOME"/.local/opt/.google-cloud-sdk.mirroros.*/* && -f "$path" ]]; then
+    case "${path##*/}" in
+      snapshot.json)
+        [[ "$line" == 20bec28364561d53359e41ed44e8cfbcfa21d62f01c80d889b4744b2f573ef92\ \ * &&
+          ${CFG_TEST_COMPONENT_TAMPER:-} != snapshot ]] ;;
+      google-cloud-sdk-*.tar.gz) [[ ${CFG_TEST_COMPONENT_TAMPER:-} != archive ]] ;;
+      *) exit 97 ;;
+    esac
+    exit $?
+  fi
+  if [[ "$PWD" == "$CFG_TEST_HOME"/.local/opt/* && "$line" == *'  bin/gke-gcloud-auth-plugin'*$'\n'* ]]; then
+    while IFS= read -r row; do
+      path=${row#*  }
+      [[ -f "$path" && "$(< "$path")" == "reviewed fixture: $path" ]] || exit 1
+    done <<< "$line"
+    exit 0
+  fi
+  exec /usr/bin/sha256sum "$@" <<< "$line"
 fi
 exec /usr/bin/sha256sum "$@"

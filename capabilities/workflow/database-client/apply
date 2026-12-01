@@ -1,0 +1,28 @@
+#!/usr/bin/bash
+# Prerequisites: official Arch repositories, base-devel and HTTPS access to the reviewed release.
+# Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, STEP_DIR and shared helpers.
+# Postconditions: the reviewed HeidiSQL package is installed and all link-time libraries resolve.
+set -Eeuo pipefail
+
+cfg_packages_ensure "$STEP_DIR/packages"
+recipe="$STEP_DIR/heidisql/PKGBUILD"
+desktop="$(base64 -w0 -- "$STEP_DIR/heidisql/heidisql.desktop")"
+cfg_local_package_ensure heidisql-qt6-bin "$recipe" <(
+  printf "heidisql_desktop='%s'\n" "$desktop"
+  tee < "$STEP_DIR/build-heidisql"
+)
+cfg_source_record heidisql https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/build-qt6-v12.22.tgz \
+  sha256:4ac33af44f36b581e395674dda5cff38eb0f7a388d3d046dbe7c84bd734c7cd5 '' "$(cfg_recipe_version "$recipe")"
+
+heidisql_libraries_present() {
+  local result
+  result="$(cfg_exec env LC_ALL=C ldd /opt/heidisql/heidisql)" || return 1
+  if [[ -z "$result" || "$result" == *'not found'* ]]; then
+    printf '%s\n' "$result" >&2
+    return 1
+  fi
+}
+
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+cfg_require cfg_local_package_present heidisql-qt6-bin "$recipe"
+cfg_require heidisql_libraries_present

@@ -1,12 +1,13 @@
 #!/usr/bin/bash
 # Runs as the target user through cfg_user_script (never as root): bash -s -- <apply|check>.
-# apply: installs the identified Google Cloud CLI archive only when the declared installation is missing.
-# check: read-only postcondition for the declared installation, run with an isolated throwaway CLI configuration.
-# Output of apply: "<changed|unchanged> <version> <sha256|->" (the SHA256 only when the archive was verified).
+# apply: installs the identified SDK and the reviewed components when absent.
+# check: validates installed component hashes and reports the SDK version with a throwaway configuration.
+# Output: "<changed|unchanged> <version> <SDK SHA256|->", then component evidence rows if installed.
 # Child output goes to stderr.
 # The versioned archive identity below was reviewed during development: size and MD5 match the metadata of the
 # official Google Cloud Storage object; the SHA256 was computed locally from that object and is NOT a checksum
-# published by upstream. install.sh, gcloud init, components and authentication are never run.
+# published by upstream. Google publishes the component archive hashes in the versioned snapshot.
+# Neither the upstream installer nor gcloud component management, initialization or authentication runs here.
 set -Eeuo pipefail
 
 version=589.0.0
@@ -14,12 +15,34 @@ archive_url="https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-c
 archive_size=93451089
 archive_md5=c3d491ff5bb2a19aa9fbf86f2e0e9eba
 archive_sha256=f865da648f6fdae2015abb5b32eaa0eb10520e88f0ca735cfb33795868c8d26f
+channel=https://dl.google.com/dl/cloudsdk/channels/rapid
+snapshot_url="$channel/components-v$version.json"
+snapshot_sha256=20bec28364561d53359e41ed44e8cfbcfa21d62f01c80d889b4744b2f573ef92
+components=(
+  'kubectl 1.35.3 47193b95cd41f76f42c6bc6d96722b3a927545535c7fd888ccbe7b074e726a3e google-cloud-sdk-kubectl-20260424041539.tar.gz'
+  'kubectl-linux-x86_64 1.35.9 509e40165f762d7ffa0d4736921439b41866f18a40b721694bcd8ba3e5c2a327 google-cloud-sdk-kubectl-linux-x86_64-20261002073740.tar.gz'
+  'gke-gcloud-auth-plugin-linux-x86_64 0.5.19 60e95ae569f22ff18266ce011541e97fee6c091450e131e9655a63876d9feee0 google-cloud-sdk-gke-gcloud-auth-plugin-linux-x86_64-20260821073916.tar.gz'
+)
+component_files=(
+  '6c85e946f5b9aa73b61f781d19e366bb504015e18350bcc4cdc54b30fe8e9b55  bin/gke-gcloud-auth-plugin'
+  'a729a69ca8a0221c1faaec4ad55e202830a75ec7a2c7e626121efc4ceaf00591  bin/kubectl'
+  'c1b14e8d145d094d14997a925509ed61a216f6ab95c3d82d83b567f5865052c6  bin/kubectl.1.31'
+  'a869dce17d65969f43174f326f929eeefa0432d8597f6a1c2fa6a9f2e62befad  bin/kubectl.1.32'
+  '43c13eb363550996eb0508952b614f4b8726952d9e7ba7cfda03c303b24bf72c  bin/kubectl.1.33'
+  'f3038d5189851256489810613c76628f4662bd1485ea3c45a864b30c5914e4e9  bin/kubectl.1.34'
+  '8c9826f1814e5102fd5421f4a67abb27b869876056d4ba8e3945b18af94e656c  bin/kubectl.1.35'
+  'ac05129ffa12216fab8397fb16155be537a3be7697bf1c968cc25f57aec0e036  bin/kubectl.1.36'
+  '66e0f37a4ff7df460bb6c0e37c0feed8464d5dbdd4f6daeaf97aa997abb3099e  bin/kubectl.1.37'
+  '910e8a2f595fa83fb16c2c184564ea5972dd7129040fc2652a79875a63a8a9e0  data/cli/kubectl.json'
+)
 
 mode=${1:?}
 opt_dir="$HOME/.local/opt"
 install_dir="$opt_dir/google-cloud-sdk-$version"
 staging=''
 config_dir=''
+rollback_components=0
+published_files=()
 
 # Inherited interpreter, configuration and component settings must not redirect the reviewed installation.
 unset BASH_ENV ENV CLOUDSDK_PYTHON CLOUDSDK_PYTHON_SITEPACKAGES CLOUDSDK_ROOT_DIR PYTHONHOME PYTHONPATH
@@ -28,6 +51,13 @@ export CLOUDSDK_CORE_DISABLE_USAGE_REPORTING=true CLOUDSDK_COMPONENT_MANAGER_DIS
 fail() { printf 'gcloud: %s\n' "$*" >&2; exit 4; }
 
 cleanup() {
+  local path
+  if (( rollback_components )); then
+    for path in "${published_files[@]}"; do
+      [[ ! -L "$install_dir/$path" && "$install_dir/$path" -ef "$staging/payload/$path" ]] &&
+        rm -f -- "$install_dir/$path"
+    done
+  fi
   [[ -n "$staging" && "$staging" == "$opt_dir"/.google-cloud-sdk.mirroros.* ]] && rm -rf -- "$staging"
   [[ -z "$config_dir" ]] || rm -rf -- "$config_dir"
   return 0
@@ -42,10 +72,80 @@ installed() {
     [[ "$(< "$1/VERSION")" == "$version" ]]
 }
 
+component_paths_safe() {
+  local root="$1" dir path
+  for dir in bin data data/cli; do
+    [[ -d "$root/$dir" && ! -L "$root/$dir" ]] || return 1
+  done
+  for path in "$root"/bin/kubectl.*; do
+    case "${path##*/}" in
+      kubectl.1.3[1-7]) ;;
+      *) [[ ! -e "$path" && ! -L "$path" ]] || return 1 ;;
+    esac
+  done
+}
+
+components_present() (
+  cd "$1" && component_paths_safe . || return 1
+  local row path
+  for row in "${component_files[@]}"; do
+    path=${row#*  }
+    [[ -f "$path" && ! -L "$path" ]] || return 1
+    [[ "$path" != bin/* || -x "$path" ]] || return 1
+  done
+  printf '%s\n' "${component_files[@]}" | sha256sum --check --status
+)
+
+components_absent() {
+  local row path
+  component_paths_safe "$1" || return 1
+  for row in "${component_files[@]}"; do
+    path="$1/${row#*  }"
+    [[ ! -e "$path" && ! -L "$path" ]] || return 1
+  done
+}
+
+fetch_component_file() {
+  local url="$1" path="$2" sha="$3"
+  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --connect-timeout 20 --max-time 900 \
+    --output "$path" "$url" < /dev/null >&2 || fail "cannot download ${url##*/}"
+  printf '%s  %s\n' "$sha" "$path" | sha256sum --check --status ||
+    fail "SHA256 mismatch for ${url##*/}; no components were published"
+}
+
+stage_components() {
+  local row name release sha archive
+  fetch_component_file "$snapshot_url" "$staging/snapshot.json" "$snapshot_sha256"
+  for row in "${components[@]}"; do
+    read -r name release sha archive <<< "$row"
+    fetch_component_file "$channel/components/$archive" "$staging/$archive" "$sha"
+  done
+  mkdir -- "$staging/payload"
+  for row in "${components[@]}"; do
+    archive=${row##* }
+    tar -xzf "$staging/$archive" --no-same-owner -C "$staging/payload" < /dev/null >&2 ||
+      fail "cannot extract $archive"
+  done
+  components_present "$staging/payload" || fail 'unexpected component payload; nothing was published'
+}
+
+publish_components() {
+  local root="$1" row path
+  components_absent "$root" || fail 'component paths changed; existing files preserved'
+  if [[ "$root" == "$install_dir" ]]; then
+    rollback_components=1
+  fi
+  for row in "${component_files[@]}"; do
+    path=${row#*  }
+    published_files+=("$path")
+    ln -T -- "$staging/payload/$path" "$root/$path" || fail "cannot publish $path without replacing existing files"
+  done
+  components_present "$root" || fail 'component postcondition failed'
+  rollback_components=0
+}
+
 install_archive() {
   local archive extract
-  mkdir -p -- "$opt_dir"
-  staging="$(mktemp -d "$opt_dir/.google-cloud-sdk.mirroros.XXXXXXXX")"
   archive="$staging/archive.tgz"
   extract="$staging/extract"
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --connect-timeout 20 --max-time 900 \
@@ -62,6 +162,8 @@ install_archive() {
     fail "unexpected Google Cloud CLI archive layout; nothing was published"
   installed "$extract/google-cloud-sdk" ||
     fail "the archive does not contain Google Cloud CLI $version; nothing was published"
+  stage_components
+  publish_components "$extract/google-cloud-sdk"
   [[ ! -e "$install_dir" && ! -L "$install_dir" ]] || fail "$install_dir appeared during installation; preserved unchanged"
   mv -T --no-clobber -- "$extract/google-cloud-sdk" "$install_dir"
   [[ ! -e "$extract/google-cloud-sdk" ]] || fail "$install_dir appeared during publication; preserved unchanged"
@@ -76,20 +178,36 @@ reports_version() {
 }
 
 case "$mode" in
-  check) installed "$install_dir" && reports_version; exit ;;
+  check) installed "$install_dir" && components_present "$install_dir" && reports_version; exit ;;
   apply) ;;
   *) exit 6 ;;
 esac
 
+sdk_sha=-
 if installed "$install_dir"; then
-  printf 'unchanged %s -\n' "$version"
-  exit 0
-fi
-
-if [[ -e "$install_dir" || -L "$install_dir" ]]; then
-  fail "existing $install_dir is not the Google Cloud CLI $version installation; preserved unchanged. \
+  if components_present "$install_dir"; then
+    printf 'unchanged %s -\n' "$version"
+    exit 0
+  fi
+  components_absent "$install_dir" || fail "existing components in $install_dir do not match the reviewed files; preserved unchanged. Move the installation aside, then rerun configure"
+else
+  if [[ -e "$install_dir" || -L "$install_dir" ]]; then
+    fail "existing $install_dir is not the Google Cloud CLI $version installation; preserved unchanged. \
 Move it aside, then rerun configure"
+  fi
+  sdk_sha="$archive_sha256"
 fi
-install_archive
-installed "$install_dir" || fail "Google Cloud CLI $version is not available after installation"
-printf 'changed %s %s\n' "$version" "$archive_sha256"
+mkdir -p -- "$opt_dir"
+staging="$(mktemp -d "$opt_dir/.google-cloud-sdk.mirroros.XXXXXXXX")"
+if [[ "$sdk_sha" == - ]]; then
+  stage_components
+  installed "$install_dir" || fail 'SDK identity changed during staging; existing files preserved'
+  publish_components "$install_dir"
+else
+  install_archive
+fi
+printf 'changed %s %s\n' "$version" "$sdk_sha"
+for component in "${components[@]}"; do
+  read -r name release sha archive <<< "$component"
+  printf '%s %s %s %s\n' "$name" "$release" "$sha" "$channel/components/$archive"
+done

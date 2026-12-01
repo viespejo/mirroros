@@ -1,0 +1,20 @@
+# Reviewed MirrorOS recipe; see ../sources.md.
+pkgname=neovim-remote
+pkgver=2.5.1
+pkgrel=1.1
+pkgdesc='Control Neovim processes from the command line'
+arch=('any')
+url='https://github.com/mhinz/neovim-remote'
+license=('MIT')
+depends=('python' 'python-pynvim' 'python-psutil')
+makedepends=('python-installer')
+_wheel="neovim_remote-${pkgver}-py3-none-any.whl"
+source=("https://files.pythonhosted.org/packages/a9/64/72970ef5cfa9038bb824ca6769a9ee3962a4120f527efc3e961d6285508b/$_wheel")
+noextract=("$_wheel")
+sha256sums=('08303c800d111fcd94e2a4cc7194f8a2c9e800005b22cfd2dc2bee5953560633')
+
+package() {
+    python -m installer --destdir "$pkgdir" "$_wheel"
+    bsdtar -xOf "$_wheel" "neovim_remote-${pkgver}.dist-info/LICENSE" > LICENSE
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

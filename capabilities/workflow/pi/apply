@@ -6,8 +6,8 @@
 # Postconditions: ffmpeg installed; the selected branch of pi-config is a clean clone at ~/code/pi-config; the
 #   selected Pi version is installed in the user's NVM prefix and its pi-config runtime dependencies are installed
 #   for the applied lockfile; ~/.local/bin/pi-editor links to the pi-config launcher unless the user owns that path;
-#   the identified Google Cloud CLI archive is installed under ~/.local/opt and ~/.local/bin/gcloud links to it
-#   unless the user owns that path;
+#   the identified Google Cloud CLI and components are installed under ~/.local/opt and linked from ~/.local/bin
+#   unless the user owns those paths; nvr runs from its reviewed local package;
 #   ~/.pi exists: initialized with the MirrorOS defaults, the declared npm packages, the owned skills and the
 #   external manual skills only when it was absent, otherwise preserved unchanged.
 # The npm packages are declared once in npm-packages, one name@version per line, and parsed as data. The external
@@ -15,6 +15,11 @@
 set -Eeuo pipefail
 
 cfg_packages_ensure "$STEP_DIR/packages"
+nvr_recipe="$STEP_DIR/neovim-remote/PKGBUILD"
+cfg_local_package_ensure neovim-remote "$nvr_recipe" "$STEP_DIR/build-neovim-remote"
+cfg_source_record neovim-remote https://pypi.org/project/neovim-remote/2.5.1/ \
+  sha256:08303c800d111fcd94e2a4cc7194f8a2c9e800005b22cfd2dc2bee5953560633 \
+  1004d41696a3de12f0911b1949327c3dbe4a62ab "$(cfg_recipe_version "$nvr_recipe")"
 
 cfg_repository_sync pi-config https://github.com/viespejo/pi-config master code/pi-config
 cfg_user_link code/pi-config/scripts/pi-editor .local/bin/pi-editor
@@ -29,12 +34,22 @@ cfg_source_record pi https://registry.npmjs.org/@earendil-works/pi-coding-agent 
 cfg_user_script "$STEP_DIR/install-gcloud" apply
 read -r gcloud_state gcloud_version gcloud_sha256 <<< "$CFG_USER_SCRIPT_RESULT"
 [[ "$gcloud_state" =~ ^(changed|unchanged)$ && "$gcloud_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 6
-if [[ "$gcloud_state" == changed ]]; then
+if [[ "$gcloud_state" == changed && "$gcloud_sha256" != - ]]; then
   [[ "$gcloud_sha256" =~ ^[0-9a-f]{64}$ ]] || exit 6
   cfg_source_record gcloud "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-$gcloud_version-linux-x86_64.tar.gz" \
     "sha256:$gcloud_sha256" '' "$gcloud_version"
 fi
-cfg_user_link ".local/opt/google-cloud-sdk-$gcloud_version/bin/gcloud" .local/bin/gcloud
+if [[ "$gcloud_state" == changed ]]; then
+  while read -r component release sha url; do
+    [[ "$component" =~ ^(kubectl|kubectl-linux-x86_64|gke-gcloud-auth-plugin-linux-x86_64)$ &&
+      "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$sha" =~ ^[0-9a-f]{64}$ &&
+      "$url" =~ ^https://dl\.google\.com/dl/cloudsdk/channels/rapid/components/google-cloud-sdk-[a-z0-9_-]+\.tar\.gz$ ]] || exit 6
+    cfg_source_record "gcloud:$component" "$url" "sha256:$sha" "components-v$gcloud_version.json" "$release"
+  done < <(tail -n +2 <<< "$CFG_USER_SCRIPT_RESULT")
+fi
+for executable in gcloud kubectl gke-gcloud-auth-plugin; do
+  cfg_user_link ".local/opt/google-cloud-sdk-$gcloud_version/bin/$executable" ".local/bin/$executable"
+done
 
 # ~/.pi is initialize-only: an existing path, including a symlink, is preserved without any write inside it.
 defaults="$(tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$STEP_DIR/defaults" -cf - . | gzip -n | base64 -w0)"
@@ -73,5 +88,9 @@ cfg_require cfg_packages_present "$STEP_DIR/packages"
 cfg_require cfg_user_link_present .local/bin/pi-editor
 cfg_require cfg_user_script "$STEP_DIR/install-pi" check "$node_version" "$pi_version"
 cfg_require cfg_user_script "$STEP_DIR/install-gcloud" check
-cfg_require cfg_user_link_present .local/bin/gcloud
+for executable in gcloud kubectl gke-gcloud-auth-plugin; do
+  cfg_require cfg_user_link_present ".local/bin/$executable"
+done
+cfg_require cfg_local_package_present neovim-remote "$nvr_recipe"
+cfg_require cfg_exec nvr --version
 cfg_require cfg_user_script "$STEP_DIR/init-pi" check

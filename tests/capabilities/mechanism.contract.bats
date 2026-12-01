@@ -3,11 +3,11 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "Git and SSH follow editor; screenshot follows the provider and clipboard is step 28 of 34 before shell" {
-  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[10]}" "${CFG_STEPS[11]}" "${CFG_STEPS[12]}" "${CFG_STEPS[25]}" "${CFG_STEPS[26]}" "${CFG_STEPS[27]}" "${CFG_STEPS[28]}"' \
+@test "Git and SSH follow editor; runtime tools follow utilities; clipboard is step 31 of 37 before shell" {
+  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:10:3}" "${CFG_STEPS[@]:17:4}" "${CFG_STEPS[@]:28:4}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'34\nworkflow/editor\nworkflow/git\nworkflow/ssh\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'37\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"
@@ -571,6 +571,9 @@ cfg_unit_reload systemd-logind /etc/power-key.conf'
       [[ "$line" =~ ^cfg_require\ cfg_exec\ bash\ -s ]] && continue
       case "$name" in
         visual/branding/apply) [[ "$line" == *'cfg_exec rsvg-convert '* ]] && continue ;;
+        workflow/pi/apply) [[ "$line" == 'cfg_require cfg_exec nvr --version' ]] && continue ;;
+        workflow/database-client/apply)
+          [[ "$line" == 'result="$(cfg_exec env LC_ALL=C ldd /opt/heidisql/heidisql)" || return 1' ]] && continue ;;
         desktop/portal/apply) [[ "$line" == 'cfg_run dconf update' || "$line" =~ cfg_exec\ env\  ]] && continue ;;
         desktop/browser/apply)
           case "$line" in
@@ -1728,7 +1731,7 @@ pi_clone_fixture() {
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-run"
   [ "$status" -eq 0 ]
   [[ "$output" == *'workflow/pi: changed'* ]]
-  grep -qxF 'pacman -S --needed --noconfirm -- extra/ffmpeg' "$CFG_TEST_CALLS"
+  grep -qxF 'pacman -S --needed --noconfirm -- extra/ffmpeg extra/python-installer extra/python-pynvim extra/python-psutil' "$CFG_TEST_CALLS"
   [ "$(grep -c '^git ls-remote --exit-code ' "$CFG_TEST_CALLS")" -eq 1 ]
   [ "$(< "$CFG_TEST_HOME/code/pi-config/.git/fixture-head")" = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ]
   [ "$(readlink "$CFG_TEST_HOME/.local/bin/pi-editor")" = "$CFG_TEST_HOME/code/pi-config/scripts/pi-editor" ]
@@ -1853,7 +1856,7 @@ pi_clone_fixture() {
 
 @test "pi keeps npm lifecycle scripts disabled runs only as the user and never reads private Pi state" {
   local directory="$CFG_SOURCE_ROOT/capabilities/workflow/pi"
-  [ "$(< "$directory/packages")" = 'ffmpeg extra' ]
+  [ "$(< "$directory/packages")" = $'ffmpeg extra\npython-installer extra\npython-pynvim extra\npython-psutil extra' ]
   refute grep -nE 'sudo|systemctl|pacman' "$directory/install-pi"
   [ "$(grep -cE '^[^#]*npm (install|ci) ' "$directory/install-pi")" -eq 2 ]
   [ "$(grep -cE 'ignore-scripts' "$directory/install-pi")" -ge 2 ]
@@ -2222,7 +2225,7 @@ process.exit(s.voice.enabled === false && s.voice.ttsEnabled === false ? 0 : 1)'
 # A complete declared installation as it would exist after an earlier provisioning; $1 is the VERSION content.
 gcloud_installation_fixture() {
   local directory="$CFG_TEST_HOME/.local/opt/google-cloud-sdk-589.0.0"
-  mkdir -p "$directory/bin"
+  mkdir -p "$directory/bin" "$directory/data/cli"
   printf '%s\n' "$1" > "$directory/VERSION"
   printf '#!/usr/bin/bash\nprintf "Google Cloud SDK %%s\\n" "%s"\n' "$1" > "$directory/bin/gcloud"
   chmod 0755 "$directory/bin/gcloud"
@@ -2231,6 +2234,8 @@ gcloud_installation_fixture() {
 gcloud_nothing_published() {
   [ ! -e "$CFG_TEST_HOME/.local/opt/google-cloud-sdk-589.0.0" ]
   [ ! -e "$CFG_TEST_HOME/.local/bin/gcloud" ]
+  [ ! -e "$CFG_TEST_HOME/.local/bin/kubectl" ]
+  [ ! -e "$CFG_TEST_HOME/.local/bin/gke-gcloud-auth-plugin" ]
   refute compgen -G "$CFG_TEST_HOME/.local/opt/.google-cloud-sdk.mirroros.*" > /dev/null
   [ ! -e "$CFG_TEST_HOME/.pi" ]
 }
@@ -2249,7 +2254,10 @@ gcloud_nothing_published() {
   [ "$(grep -B1 '^curl ' "$CFG_TEST_CALLS" | head -1)" = 'runuser -u alice' ]
   [ "$(grep -c '^stat -c %s -- ' "$CFG_TEST_CALLS")" -eq 1 ]
   [ "$(grep -c '^md5sum --check --status$' "$CFG_TEST_CALLS")" -eq 1 ]
-  [ "$(grep -c '^sha256sum --check --status$' "$CFG_TEST_CALLS")" -eq 1 ]
+  [ "$(grep -c '^sha256sum --check --status$' "$CFG_TEST_CALLS")" -eq 8 ]
+  [ "$(readlink "$CFG_TEST_HOME/.local/bin/kubectl")" = "$sdk/bin/kubectl" ]
+  [ "$(readlink "$CFG_TEST_HOME/.local/bin/gke-gcloud-auth-plugin")" = "$sdk/bin/gke-gcloud-auth-plugin" ]
+  [ "$(grep -c $'^gcloud:.*\t.*components-v589.0.0.json\t' "$CFG_TEST_DIR/gcloud-run/sources.tsv")" -eq 3 ]
   grep -q $'^gcloud\thttps://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-589.0.0-linux-x86_64.tar.gz\tsha256:f865da648f6fdae2015abb5b32eaa0eb10520e88f0ca735cfb33795868c8d26f\t\t589.0.0$' "$CFG_TEST_DIR/gcloud-run/sources.tsv"
   [ "$(grep -c '^gcloud --version CONFIG=' "$CFG_TEST_CALLS")" -eq 1 ]
   config="$(sed -n 's/^gcloud --version CONFIG=//p' "$CFG_TEST_CALLS")"
@@ -2263,9 +2271,9 @@ gcloud_nothing_published() {
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/gcloud-rerun"
   [ "$status" -eq 0 ]
   [[ "$output" == *'workflow/pi: unchanged'* ]]
-  refute grep -qE '^(curl|stat -c|md5sum --check|sha256sum --check) ' "$CFG_TEST_CALLS"
+  refute grep -qE '^(curl|stat -c|md5sum --check|makepkg|pacman -U) ' "$CFG_TEST_CALLS"
   [ "$(grep -c '^gcloud --version CONFIG=' "$CFG_TEST_CALLS")" -eq 1 ]
-  refute grep -q $'^gcloud\t' "$CFG_TEST_DIR/gcloud-rerun/sources.tsv"
+  refute grep -qE '^gcloud[:[:space:]]' "$CFG_TEST_DIR/gcloud-rerun/sources.tsv"
   cfg_test_no_install
 }
 
@@ -2316,6 +2324,54 @@ gcloud_nothing_published() {
   gcloud_nothing_published
 }
 
+@test "a snapshot or component digest mismatch publishes neither SDK nor links" {
+  pi_step
+  pi_node_fixture
+  for failure in snapshot archive; do
+    export CFG_TEST_COMPONENT_TAMPER="$failure"
+    run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/gcloud-$failure"
+    [ "$status" -eq 5 ]
+    grep -q 'SHA256 mismatch .*no components were published' "$CFG_TEST_DIR/gcloud-$failure/configure.log"
+    gcloud_nothing_published
+  done
+}
+
+@test "modified SDK components are preserved and do not trigger downloads or link creation" {
+  local sdk="$CFG_TEST_HOME/.local/opt/google-cloud-sdk-589.0.0"
+  pi_step
+  pi_node_fixture
+  gcloud_installation_fixture 589.0.0
+  printf 'locally modified\n' > "$sdk/bin/kubectl"
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/gcloud-modified"
+  [ "$status" -eq 5 ]
+  grep -q 'do not match the reviewed files; preserved unchanged' "$CFG_TEST_DIR/gcloud-modified/configure.log"
+  [ "$(< "$sdk/bin/kubectl")" = 'locally modified' ]
+  [ ! -e "$CFG_TEST_HOME/.local/bin/kubectl" ]
+  refute grep -q '^curl ' "$CFG_TEST_CALLS"
+}
+
+@test "nvr repackaging aborts on a digest failure and rebuilds only on a different package version" {
+  pi_step
+  pi_node_fixture
+  export CFG_TEST_MAKEPKG_TAMPER=neovim-remote
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/nvr-tampered"
+  [ "$status" -eq 5 ]
+  [ ! -e "$CFG_TEST_INSTALLED/neovim-remote" ]
+  refute grep -q '^pacman -U ' "$CFG_TEST_CALLS"
+  unset CFG_TEST_MAKEPKG_TAMPER
+  printf '2.5.0-1\n' > "$CFG_TEST_INSTALLED/neovim-remote"
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/nvr-installed"
+  [ "$status" -eq 0 ]
+  [ "$(< "$CFG_TEST_INSTALLED/neovim-remote")" = 2.5.1-1.1 ]
+  grep -qx 'nvr --version' "$CFG_TEST_CALLS"
+  : > "$CFG_TEST_CALLS"
+  export CFG_TEST_NVR_FAIL=1
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/nvr-failure"
+  [ "$status" -ne 0 ]
+  grep -qx 'nvr --version' "$CFG_TEST_CALLS"
+  refute grep -qE '^(makepkg|pacman -U) ' "$CFG_TEST_CALLS"
+}
+
 @test "a gcloud destination created during installation is preserved and the owned staging is removed" {
   local sdk="$CFG_TEST_HOME/.local/opt/google-cloud-sdk-589.0.0"
   pi_step
@@ -2351,13 +2407,16 @@ gcloud_nothing_published() {
   rm "$sdk"
   gcloud_installation_fixture 589.0.0
   mkdir -p "$CFG_TEST_HOME/.local/bin"
+  printf 'mine\n' > "$CFG_TEST_HOME/.local/bin/kubectl"
   printf 'mine\n' > "$CFG_TEST_HOME/.local/bin/gcloud"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/gcloud-owned"
   [ "$status" -eq 0 ]
   [ "$(< "$CFG_TEST_HOME/.local/bin/gcloud")" = mine ]
   [ ! -L "$CFG_TEST_HOME/.local/bin/gcloud" ]
   grep -q 'user-owned: .local/bin/gcloud' "$CFG_TEST_DIR/gcloud-owned/configure.log"
-  refute grep -qE '^(curl|stat -c|md5sum --check|sha256sum --check) ' "$CFG_TEST_CALLS"
+  [ "$(< "$CFG_TEST_HOME/.local/bin/kubectl")" = mine ]
+  refute grep -qE '^curl .*google-cloud-cli-589.0.0-linux-x86_64.tar.gz$' "$CFG_TEST_CALLS"
+  grep -q '^curl .*components-v589.0.0.json$' "$CFG_TEST_CALLS"
   refute grep -q $'^gcloud\t' "$CFG_TEST_DIR/gcloud-owned/sources.tsv"
 }
 
@@ -2365,13 +2424,14 @@ gcloud_nothing_published() {
   local directory="$CFG_SOURCE_ROOT/capabilities/workflow/pi" code
   code="$(grep -vE '^[[:space:]]*#' "$directory/install-gcloud")"
   refute grep -qE 'sudo|systemctl|pacman|install\.sh|gcloud (init|auth|components|config)' <<< "$code"
-  [ "$(grep -c 'curl ' <<< "$code")" -eq 1 ]
+  [ "$(grep -c 'curl ' <<< "$code")" -eq 2 ]
+  grep -qE '^snapshot_sha256=[0-9a-f]{64}$' <<< "$code"
   grep -q -- "--proto '=https' --tlsv1.2" <<< "$code"
   grep -qE '^archive_size=[0-9]+$' <<< "$code"
   grep -qE '^archive_md5=[0-9a-f]{32}$' <<< "$code"
   grep -qE '^archive_sha256=[0-9a-f]{64}$' <<< "$code"
   grep -q '^archive_url="https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-\$version-linux-x86_64.tar.gz"$' <<< "$code"
-  refute grep -qE 'cfg_run|cfg_exec|runuser' "$directory/apply"
+  refute grep -qE 'cfg_run|cfg_exec|runuser' <<< "$(grep -vF 'cfg_require cfg_exec nvr --version' "$directory/apply")"
   refute grep -qE '^[^#]*(profile|bashrc|zshrc)' <<< "$code"
   bash -n "$directory/install-gcloud"
 }

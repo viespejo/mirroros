@@ -21,7 +21,7 @@ if [[ "$url" == https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/googl
   fi
   # Fixture archive: a disposable SDK tree that never touches the network, accounts or shell profiles.
   fixture="$(mktemp -d)"
-  mkdir -p "$fixture/google-cloud-sdk/bin"
+  mkdir -p "$fixture/google-cloud-sdk/bin" "$fixture/google-cloud-sdk/data/cli"
   printf '%s\n' "${CFG_TEST_GCLOUD_VERSION:-589.0.0}" > "$fixture/google-cloud-sdk/VERSION"
   cat > "$fixture/google-cloud-sdk/bin/gcloud" <<'GCLOUD'
 #!/usr/bin/bash
@@ -35,6 +35,28 @@ GCLOUD
   if [[ ${CFG_TEST_GCLOUD_LAYOUT:-} == extra ]]; then printf 'unexpected\n' > "$fixture/extra-file"; entries+=(extra-file); fi
   tar -czf "$output" -C "$fixture" "${entries[@]}"
   rm -rf -- "$fixture"
+  exit 0
+fi
+if [[ "$url" == https://dl.google.com/dl/cloudsdk/channels/rapid/* ]]; then
+  [[ "$output" == "${CFG_TEST_HOME:?}/.local/opt/.google-cloud-sdk.mirroros."* ]] || exit 97
+  if [[ "$url" == */components-v589.0.0.json ]]; then
+    printf 'reviewed SDK snapshot\n' > "$output"
+    exit 0
+  fi
+  fixture="$(mktemp -d)"
+  trap 'rm -rf -- "$fixture"' EXIT
+  mkdir -p "$fixture/bin" "$fixture/data/cli"
+  case "${url##*/}" in
+    google-cloud-sdk-kubectl-20260424041539.tar.gz) paths=(data/cli/kubectl.json) ;;
+    google-cloud-sdk-kubectl-linux-x86_64-20261002073740.tar.gz) paths=(bin/kubectl bin/kubectl.1.{31..37}) ;;
+    google-cloud-sdk-gke-gcloud-auth-plugin-linux-x86_64-20260821073916.tar.gz) paths=(bin/gke-gcloud-auth-plugin) ;;
+    *) exit 97 ;;
+  esac
+  for path in "${paths[@]}"; do
+    printf 'reviewed fixture: %s\n' "$path" > "$fixture/$path"
+    [[ "$path" != bin/* ]] || chmod 0755 "$fixture/$path"
+  done
+  tar -czf "$output" -C "$fixture" "${paths[@]}"
   exit 0
 fi
 [[ "$url" == https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.8/install.sh && "$output" == "${CFG_TEST_HOME:?}/.nvm.mirroros."*/install.sh ]] || exit 97

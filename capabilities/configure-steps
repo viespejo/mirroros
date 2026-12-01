@@ -18,6 +18,9 @@ CFG_STEPS=(
   workflow/virtualization
   workflow/dev-tools
   workflow/utilities
+  workflow/toolchains
+  workflow/cloud-tools
+  workflow/database-client
   system/audio
   system/bluetooth
   system/power

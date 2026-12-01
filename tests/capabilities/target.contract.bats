@@ -281,7 +281,7 @@ target_containers_fixture() {
   [ "$status" -eq 1 ]
 }
 
-@test "the thirty-four-step configuration converges in the target and reruns without transactions" {
+@test "the thirty-seven-step configuration converges in the target and reruns without transactions" {
   cp "$CFG_SOURCE_ROOT/capabilities/configure-steps" "$CFG_TEST_DIR/code/capabilities/configure-steps"
   chrome_configure_fixture
   mkdir -p "$CFG_TEST_TARGET_ROOT/usr/share/wayland-sessions" "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user" \
@@ -306,32 +306,14 @@ target_containers_fixture() {
   cfg_test_boot_fixture btrfs-limine
   run target_run
   [ "$status" -eq 0 ]
-  [[ "$output" == *'== 1/34 visual/theme =='* ]]
-  [[ "$output" == *'== 2/34 visual/gtk4 =='* ]]
-  [[ "$output" == *'== 3/34 visual/gtk3 =='* ]]
-  [[ "$output" == *'== 5/34 desktop/portal =='* ]]
-  [[ "$output" == *'== 6/34 desktop/files =='* ]]
-  [[ "$output" == *'== 7/34 desktop/browser =='* ]]
-  [[ "$output" == *'== 12/34 workflow/git =='* ]]
-  [[ "$output" == *'== 13/34 workflow/ssh =='* ]]
-  [[ "$output" == *'== 15/34 workflow/containers =='* ]]
-  [[ "$output" == *'== 16/34 workflow/virtualization =='* ]]
-  [[ "$output" == *'== 17/34 workflow/dev-tools =='* ]]
-  [[ "$output" == *'== 18/34 workflow/utilities =='* ]]
-  [[ "$output" == *'== 19/34 system/audio =='* ]]
-  [[ "$output" == *'== 20/34 system/bluetooth =='* ]]
-  [[ "$output" == *'== 21/34 system/power =='* ]]
-  [[ "$output" == *'== 22/34 system/fingerprint =='* ]]
-  [[ "$output" == *'== 23/34 system/network =='* ]]
-  [[ "$output" == *'== 24/34 system/vpn =='* ]]
-  [[ "$output" == *'== 25/34 system/keyboard =='* ]]
-  [[ "$output" == *'== 27/34 desktop/screenshot =='* ]]
-  [[ "$output" == *'== 28/34 desktop/clipboard =='* ]]
-  [[ "$output" == *'== 29/34 desktop/shell =='* ]]
-  [[ "$output" == *'== 30/34 desktop/reminders =='* ]]
-  [[ "$output" == *'== 32/34 visual/branding =='* ]]
-  [[ "$output" == *'== 33/34 system/boot-splash =='* ]]
-  [[ "$output" == *'== 34/34 desktop/login =='* ]]
+  local index=0 step
+  local -a CFG_STEPS
+  source "$CFG_SOURCE_ROOT/capabilities/configure-steps"
+  [ "${#CFG_STEPS[@]}" -eq 37 ]
+  for step in "${CFG_STEPS[@]}"; do
+    index=$((index + 1))
+    [[ "$output" == *"== $index/37 $step =="* ]]
+  done
   [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/sockets.target.wants/gcr-ssh-agent.socket")" = \
     /usr/lib/systemd/user/gcr-ssh-agent.socket ]
   cmp "$CFG_SOURCE_ROOT/capabilities/system/fingerprint/polkit-1" "$CFG_TEST_TARGET_ROOT/etc/pam.d/polkit-1"
@@ -414,7 +396,7 @@ target_containers_fixture() {
   : > "$CFG_TEST_CALLS"
   run target_run
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 34 ]
+  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 37 ]
   cfg_test_no_install
   run grep -qE 'rsvg-convert --width' "$CFG_TEST_CALLS"
   [ "$status" -eq 1 ]
@@ -628,6 +610,15 @@ target_containers_fixture() {
   [ "$(readlink "$CFG_TEST_HOME/.local/bin/gcloud")" = "$CFG_TEST_HOME/.local/opt/google-cloud-sdk-589.0.0/bin/gcloud" ]
   grep -qxF "arch-chroot $CFG_TEST_TARGET_ROOT runuser -u alice -- env -u BASH_ENV -u ENV bash --noprofile --norc -s -- apply" "$CFG_TEST_CALLS"
   [ "$(grep -c '^curl .*google-cloud-cli-589.0.0-linux-x86_64.tar.gz$' "$CFG_TEST_CALLS")" -eq 1 ]
+  [ "$(grep -c '^curl .*components-v589.0.0.json$' "$CFG_TEST_CALLS")" -eq 1 ]
+  [ "$(grep -c '^curl .*/components/google-cloud-sdk-.*tar.gz$' "$CFG_TEST_CALLS")" -eq 3 ]
+  for executable in kubectl gke-gcloud-auth-plugin; do
+    [ "$(readlink "$CFG_TEST_HOME/.local/bin/$executable")" = "$CFG_TEST_HOME/.local/opt/google-cloud-sdk-589.0.0/bin/$executable" ]
+  done
+  [ -x "$CFG_TEST_HOME/.local/opt/google-cloud-sdk-589.0.0/bin/kubectl.1.37" ]
+  grep -q $'^gcloud:kubectl-linux-x86_64\t' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/sources.tsv
+  grep -q $'^neovim-remote\t2.5.1-1.1\tlocal$' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/packages.tsv
+  grep -qxF "arch-chroot $CFG_TEST_TARGET_ROOT nvr --version" "$CFG_TEST_CALLS"
   grep -q $'^gcloud\thttps://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-589.0.0-linux-x86_64.tar.gz\tsha256:f865da648f6fdae2015abb5b32eaa0eb10520e88f0ca735cfb33795868c8d26f\t\t589.0.0$' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/sources.tsv
   [ "$(grep -cE 'systemctl (start|restart|enable)' "$CFG_TEST_CALLS")" -eq 0 ]
   : > "$CFG_TEST_CALLS"
@@ -636,5 +627,6 @@ target_containers_fixture() {
   [[ "$output" == *'workflow/pi: unchanged'* ]]
   [ "$(grep -cE '^curl |^npm (install|ci|view) |^npx |^git .* (fetch|checkout|init|merge) |^git .*ls-remote --symref ' "$CFG_TEST_CALLS")" -eq 0 ]
   [ ! -e "$CFG_TEST_TARGET_ROOT/root/.pi" ]
+  [ "$(grep -cE '^(makepkg|pacman -U) ' "$CFG_TEST_CALLS")" -eq 0 ]
   cfg_test_no_install
 }

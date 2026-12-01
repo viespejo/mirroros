@@ -11,5 +11,7 @@
 | [pv](https://archlinux.org/packages/extra/x86_64/pv/) | `1.12.7-1` | Reports pipeline progress |
 | [go-yq](https://archlinux.org/packages/extra/x86_64/go-yq/) | `4.54.1-1` | Provides the Go implementation of `yq`, not the Python `yq` |
 | [libisoburn](https://archlinux.org/packages/extra/x86_64/libisoburn/) | `1.5.8.2-1` | Provides `xorriso` for ISO image operations |
+| [mitmproxy](https://archlinux.org/packages/extra/any/mitmproxy/) | `12.3.1-2` | HTTP proxy CLI; no service or trust configuration |
 
-These versions were observed with `pacman -Si` in the reference VM; they are not pins.
+The mitmproxy version was checked against the official Arch package database. The preceding versions were
+observed with `pacman -Si` in the reference VM. These observations are not pins.

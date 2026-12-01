@@ -76,7 +76,7 @@
 
 - No official-repository package was found in the guest's pacman sync metadata (this does not establish universal
   availability), so `install-gcloud` installs Google's self-contained versioned Linux x86_64 archive as the selected
-  user, without sudo, an AUR recipe, `install.sh`, `gcloud init`, component installation, profile edits or
+  user, without sudo, an AUR recipe, `install.sh`, `gcloud init`, SDK updates, profile edits or
   authentication.
 - Version: Google Cloud SDK `589.0.0`. Archive:
   `https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-589.0.0-linux-x86_64.tar.gz`.
@@ -96,6 +96,40 @@
   causes no download and no network probe. A version change is an explicit MirrorOS change.
 - Account setup (`gcloud auth application-default login`), project and location selection, APIs, billing and IAM are
   private runtime inputs; configure copies no credentials and enables no API.
+
+### Pinned SDK components
+
+The reference VM's 589.0.0 updater selects the installed version's snapshot unless additional repositories
+are configured. Its component tar download uses the URL but not the published `data.checksum`. MirrorOS
+therefore verifies the official archives directly rather than running `gcloud components install`.
+The [589.0.0 snapshot](https://dl.google.com/dl/cloudsdk/channels/rapid/components-v589.0.0.json), revision
+`20261009074343`, is pinned by reviewed SHA-256 `20bec28364561d53359e41ed44e8cfbcfa21d62f01c80d889b4744b2f573ef92`.
+
+| Snapshot entry | Version | Published SHA-256 |
+|---|---|---|
+| `kubectl` (CLI metadata) | `1.35.3` | `47193b95cd41f76f42c6bc6d96722b3a927545535c7fd888ccbe7b074e726a3e` |
+| `kubectl-linux-x86_64` (dispatcher and minor clients 1.31–1.37) | `1.35.9` | `509e40165f762d7ffa0d4736921439b41866f18a40b721694bcd8ba3e5c2a327` |
+| `gke-gcloud-auth-plugin-linux-x86_64` | `0.5.19` | `60e95ae569f22ff18266ce011541e97fee6c091450e131e9655a63876d9feee0` |
+
+`install-gcloud` records the versioned download URLs and archive hashes in `sources.tsv` only when added.
+It checks the snapshot and every component archive before extracting any component, and checks the reviewed
+installed file hashes without downloading on repeat. This delivery does not register them with the SDK's
+component manager. Both component launchers follow the absent-only `gcloud` link policy.
+Configure preserves but rejects a modified SDK version or nonmatching component files; move the installation
+aside before rerunning if restoration is wanted. Keep a separately updated SDK on a user-controlled PATH.
+Google's bundled notices remain upstream-owned; the Kubernetes client and plugin sources are Apache-2.0.
+
+## Neovim remote
+
+The reviewed recipe repackages the [PyPI 2.5.1 wheel](https://files.pythonhosted.org/packages/a9/64/72970ef5cfa9038bb824ca6769a9ee3962a4120f527efc3e961d6285508b/neovim_remote-2.5.1-py3-none-any.whl),
+SHA-256 `08303c800d111fcd94e2a4cc7194f8a2c9e800005b22cfd2dc2bee5953560633`, from upstream tag `v2.5.1`
+(commit `1004d41696a3de12f0911b1949327c3dbe4a62ab`). The wheel contains pure Python code and the MIT license.
+The [AUR recipe](https://aur.archlinux.org/cgit/aur.git/commit/?h=neovim-remote&id=df02de2d259224e35d5aa7f6042f974d14cb0b75)
+uses deprecated `setup.py install` and its source tarball no longer matches its checksum. The wheel's setuptools
+requirement is not used by the runtime. Story 4.7 review checked the source identity, contents and dependencies:
+Arch Extra `python-installer` `1.1.0-1`, `python-pynvim` `0.6.0-2`, and `python-psutil` `7.2.2-1` were observed in
+the official package database, not pinned. The selected user builds; pacman installs. `nvr --version` detects
+breakage after an Arch Python minor upgrade; bump the recipe release to trigger a rebuild when required.
 
 ## Official packages
 

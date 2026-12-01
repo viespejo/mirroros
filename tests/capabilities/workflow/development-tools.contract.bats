@@ -6,7 +6,7 @@ setup() {
   cfg_test_setup
   steps=(workflow/virtualization workflow/dev-tools workflow/utilities)
   printf 'CFG_STEPS=(%s)\n' "${steps[*]}" > "$CFG_TEST_DIR/code/capabilities/configure-steps"
-  printf '%s\n' bats bind cosign edk2-ovmf gitleaks go-yq libisoburn lsof openbsd-netcat \
+  printf '%s\n' bats bind cosign edk2-ovmf gitleaks go-yq libisoburn lsof mitmproxy openbsd-netcat \
     pv qemu-desktop rsync shellcheck strace wget > "$CFG_TEST_DIR/expected-packages"
   printf '%s\n' '#!/usr/bin/bash' 'printf "systemctl %s\n" "$*" >> "$CFG_TEST_CALLS"' 'exit 97' \
     > "$CFG_TEST_DIR/bin/systemctl"

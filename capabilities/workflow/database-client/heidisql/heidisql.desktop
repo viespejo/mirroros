@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=HeidiSQL
+Comment=Manage SQL databases
+Exec=heidisql
+Icon=heidisql
+Terminal=false
+Categories=Development;Database;
