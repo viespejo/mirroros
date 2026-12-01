@@ -126,7 +126,7 @@ case "$1" in
       printf '#!/usr/bin/bash\n' > "$dest/scripts/pi-editor"
       chmod 0755 "$dest/scripts/pi-editor"
       mkdir -p "$dest"/extensions/{openai-codex-work-provider/src,gemini-cli-provider/src,permission-gate,planning,usage,vertex-anthropic,vertex-maas}
-      for extension in answer context files prefill-templates todo; do printf '// fixture\n' > "$dest/extensions/$extension.ts"; done
+      for extension in answer context files prefill-templates prompt-history todo; do printf '// fixture\n' > "$dest/extensions/$extension.ts"; done
     fi
     if [[ ${CFG_TEST_GIT_CONCURRENT:-0} == 1 ]]; then
       mkdir -p "$CFG_TEST_HOME/code/nvim"

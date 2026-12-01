@@ -18,6 +18,9 @@
 - Repository: https://github.com/viespejo/pi-config; selected normal branch `master`; destination `~/code/pi-config`.
 - Published workbench revision reviewed initially at `37ae549ae4de603ab0b9535e9a13187c9d257a26`. This is a
   provenance observation, not a permanent pin: configure resolves the branch once and records the applied commit.
+- The `prompt-history.ts` link was verified against published `master` revision
+  `2cd849f4f837311590c165e7abb528cf83e824fe`. It provides reverse prompt history search on `Ctrl+R` by default;
+  the MirrorOS session rename binding uses `Ctrl+Shift+R`.
 - The repository owns its extensions and resources. MirrorOS never copies them. `~/.local/bin/pi-editor` links to
   `~/code/pi-config/scripts/pi-editor` only while that path is absent; any other existing path is user-owned.
 - The runtime dependencies of pi-config are installed with `npm ci --ignore-scripts --omit=dev --omit=peer` only
@@ -35,9 +38,11 @@
   settings, bindings and operator instructions. Voice and text-to-speech are disabled and validated as disabled
   before publication; no model is downloaded and no credential, session, trust decision, cache or generated state
   is included.
-- `defaults/prompts/` holds the seven maintainer-authored prompt templates (`batch-grill-me-log`, `batch-grill-me`,
-  `grill-me-log`, `grill-me`, `handoff`, `impl-guide`, `ubiquitous-language`), shipped unchanged as original
-  MirrorOS material under `GPL-3.0-only`.
+- `defaults/keybindings.json` binds session renaming to `Ctrl+Shift+R`.
+- `defaults/prompts/` holds eight maintainer-authored prompt templates (`2-validate-design`, `batch-grill-me-log`,
+  `batch-grill-me`, `grill-me-log`, `grill-me`, `handoff`, `impl-guide`, `ubiquitous-language`), shipped as original
+  MirrorOS material under `GPL-3.0-only`. Use `/2-validate-design` to review a proposed plan against the project's
+  design and architecture.
 - The extensions of pi-config are linked, never copied: each name under `~/.pi/agent/extensions` points into
   `~/code/pi-config`, including the `node_modules` directory installed there for dependency resolution. A missing
   target aborts the initialization before anything is published. Existing links may resolve to newer pi-config code

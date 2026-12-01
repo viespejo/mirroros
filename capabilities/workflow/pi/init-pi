@@ -137,6 +137,7 @@ links=(
   'context.ts extensions/context.ts'
   'files.ts extensions/files.ts'
   'prefill-templates.ts extensions/prefill-templates.ts'
+  'prompt-history.ts extensions/prompt-history.ts'
   'todo.ts extensions/todo.ts'
   'openai-codex-work extensions/openai-codex-work-provider/src'
   'src extensions/gemini-cli-provider/src'

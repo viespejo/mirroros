@@ -1742,7 +1742,7 @@ pi_clone_fixture() {
   printf '{"devDependencies":{"@earendil-works/pi-coding-agent":"1.3.0"}}\n' > "$CFG_TEST_HOME/code/pi-config/package.json"
   printf '{"lockfileVersion":3}\n' > "$CFG_TEST_HOME/code/pi-config/package-lock.json"
   mkdir -p "$CFG_TEST_HOME"/code/pi-config/extensions/{openai-codex-work-provider/src,gemini-cli-provider/src,permission-gate,planning,usage,vertex-anthropic,vertex-maas}
-  for extension in answer context files prefill-templates todo; do
+  for extension in answer context files prefill-templates prompt-history todo; do
     printf '// fixture\n' > "$CFG_TEST_HOME/code/pi-config/extensions/$extension.ts"
   done
 }
@@ -1916,17 +1916,19 @@ shared_only_step() {
   [ "$status" -eq 0 ]
   [[ "$output" == *'workflow/pi: changed'* ]]
   for file in settings.json keybindings.json APPEND_SYSTEM.md; do cmp "$defaults/$file" "$agent/$file"; done
-  [ "$(find "$agent/prompts" -type f | wc -l)" -eq 7 ]
+  grep -qF '"app.session.rename": ["ctrl+shift+r"]' "$agent/keybindings.json"
+  [ "$(find "$agent/prompts" -type f | wc -l)" -eq 8 ]
+  [ -f "$agent/prompts/2-validate-design.md" ]
   for file in "$defaults"/prompts/*.md; do cmp "$file" "$agent/prompts/$(basename "$file")"; done
   for link in answer.ts:extensions/answer.ts context.ts:extensions/context.ts files.ts:extensions/files.ts \
-    prefill-templates.ts:extensions/prefill-templates.ts todo.ts:extensions/todo.ts \
+    prefill-templates.ts:extensions/prefill-templates.ts prompt-history.ts:extensions/prompt-history.ts todo.ts:extensions/todo.ts \
     openai-codex-work:extensions/openai-codex-work-provider/src src:extensions/gemini-cli-provider/src \
     permission-gate:extensions/permission-gate planning:extensions/planning usage:extensions/usage \
     vertex-anthropic:extensions/vertex-anthropic vertex-maas:extensions/vertex-maas node_modules:node_modules; do
     [ "$(readlink "$agent/extensions/${link%%:*}")" = "$CFG_TEST_HOME/code/pi-config/${link#*:}" ]
     [ -e "$agent/extensions/${link%%:*}" ]
   done
-  [ "$(find "$agent/extensions" -mindepth 1 | wc -l)" -eq 13 ]
+  [ "$(find "$agent/extensions" -mindepth 1 | wc -l)" -eq 14 ]
   [ "$(find "$agent/npm/node_modules" -name package.json | wc -l)" -eq 6 ]
   [ -f "$agent/npm/package.json" ]
   [ "$(stat -c %a "$agent/npm/node_modules/pi-mermaid/bin/run")" = 755 ]
@@ -2221,7 +2223,7 @@ shared_only_step() {
   [ -n "$guard" ]
   [ -n "$write" ]
   [ "$guard" -lt "$write" ]
-  [ "$(find "$directory/defaults/prompts" -type f | wc -l)" -eq 7 ]
+  [ "$(find "$directory/defaults/prompts" -type f | wc -l)" -eq 8 ]
   [ "$(grep -cE '^[^#]*npm install ' "$directory/init-pi")" -eq 1 ]
   grep -qE 'npm install --prefix .* --ignore-scripts --legacy-peer-deps --no-audit --no-fund' "$directory/init-pi"
   grep -q 'NPM_CONFIG_IGNORE_SCRIPTS=true' "$directory/init-pi"
