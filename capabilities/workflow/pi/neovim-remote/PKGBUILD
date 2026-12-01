@@ -8,6 +8,7 @@ url='https://github.com/mhinz/neovim-remote'
 license=('MIT')
 depends=('python' 'python-pynvim' 'python-psutil')
 makedepends=('python-installer')
+options=('!debug')
 _wheel="neovim_remote-${pkgver}-py3-none-any.whl"
 source=("https://files.pythonhosted.org/packages/a9/64/72970ef5cfa9038bb824ca6769a9ee3962a4120f527efc3e961d6285508b/$_wheel")
 noextract=("$_wheel")
