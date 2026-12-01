@@ -23,31 +23,33 @@ dependency graph, or resume state. The current order is:
 11. `workflow/editor`: Lazygit and the editor prerequisites, the `vim` wrapper, the external Neovim configuration cloned at `~/code/nvim` and linked from `~/.config/nvim`, with its locked plugins, tools and parsers prepared.
 12. `workflow/git`: Git and GitHub CLI, portable system defaults, a create-only user seed, and an attended identity command with a one-time invitation ([sources](workflow/git/sources.md)).
 13. `workflow/ssh`: enable-only GCR SSH agent socket and managed per-user socket address; configure refuses competing owners ([sources](workflow/ssh/sources.md)).
-14. `workflow/pi`: ffmpeg, the external pi-config cloned at `~/code/pi-config`, the Pi executable in the user's NVM prefix and the pi-config runtime dependencies, the identified Google Cloud CLI archive under `~/.local/opt`, with the `pi-editor` and `gcloud` launcher links and the initialize-only `~/.pi` defaults, npm packages and owned skills.
-15. `workflow/containers`: Arch rootless Podman, Docker CLI shim, Compose and notice marker ([sources](workflow/containers/sources.md)). Checks subordinate IDs without allocating them, enables only the selected user's packaged socket offline, and checks listening and API inactivity in running context without connecting to the API.
-16. `workflow/virtualization`: QEMU desktop and OVMF for graphical and headless use; package-only, with no group changes ([sources](workflow/virtualization/sources.md)).
-17. `workflow/dev-tools`: Cosign, Gitleaks, ShellCheck and Bats ([sources](workflow/dev-tools/sources.md)).
-18. `workflow/utilities`: netcat, dig, lsof, strace, wget, rsync, pv, yq, xorriso and mitmproxy ([sources](workflow/utilities/sources.md)).
-19. `workflow/toolchains`: Arch Go, Python and uv ([sources](workflow/toolchains/sources.md)).
-20. `workflow/cloud-tools`: Arch Helm and Terraform ([sources](workflow/cloud-tools/sources.md)).
-21. `workflow/database-client`: HeidiSQL from a reviewed local recipe ([sources](workflow/database-client/sources.md)).
-22. `system/audio`: PipeWire stack, playerctl, owned volume/media commands, enable-only user audio units and the approved A2DP preference.
-23. `system/bluetooth`: BlueZ and bluetoothctl; enable bluetooth.service and start it only if inactive and the Bluetooth subsystem exists.
-24. `system/power`: UPower, brightnessctl, power-profiles-daemon and libnotify; owned brightness/profile/watcher commands, enable-only user watcher, and tracked power-key policy with bounded logind reload.
-25. `system/fingerprint`: fprintd and libfprint; the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate before `pam_fprintd`, the owned reader, enrollment and invitation commands, and the enable-only one-time invitation user unit ([ADR 0030](../docs/adr/0030-shell-hosted-polkit-agent-and-fingerprint.md)).
-26. `system/network`: NetworkManager/systemd-resolved DNS integration, local stub, private migration/recovery and isolated target DNS; profiles and public provider unchanged ([ADR 0024](../docs/adr/0024-networkmanager-resolved-dns-integration.md)).
-27. `system/vpn`: NetworkManager OpenConnect plugin and registration check; no corporate profile or authentication.
-28. `system/keyboard`: Kanata from a reviewed local recipe that also ships the dedicated `mirroros-kanata` user, the udev grant of the built-in i8042 keyboard and `/dev/uinput`, the `uinput` modules-load entry, the never-enabled session-bound `mirroros-kanata@.service` and its polkit rule; the Ferris map, the `keyboard-mode` command and the enable-only mode restore user unit ([ADR 0033](../docs/adr/0033-session-bound-keyboard-remapping-with-kanata.md)). Nothing is started and the user joins no group.
-29. `desktop/compositor/providers/hyprland`: session, keyboard module, hardware bindings, runtime-only display command, greeter, session selection, the Hyprland portal backend with its `hyprland-portals.conf` preferences, and the portal-dialog window rules.
-30. `desktop/screenshot`: the tracked provider-neutral screenshot command, argument validation, backend supervision, journal diagnostics and actionable failure notifications.
-31. `desktop/clipboard`: cliphist, wl-clipboard and fzf; the RAM-only `clipboard-history` command and two enable-only user watchers bound to `graphical-session.target`.
-32. `desktop/shell`: Quickshell, the reviewed shell runtime with its hosted polkit authentication agent ([ADR 0030](../docs/adr/0030-shell-hosted-polkit-agent-and-fingerprint.md)) and its user unit enabled for the selected user, and the read-only `polkit-check` command; it fails while a listed competing polkit agent is started by an active autostart entry or an enabled user unit.
-33. `desktop/reminders`: jq, the freedesktop sound theme and the owned `reminder` command over transient user timers.
-34. `desktop/lock`: hyprlock and hypridle with native lock and idle configuration, enabled for the selected user.
-35. `visual/branding`: the shared MirrorOS wordmark SVG and the PNG rendered from it under `/usr/share/mirroros/branding`.
-36. `system/boot-splash`: Plymouth, the static MirrorOS theme, the `plymouth` hook drop-in, the `quiet splash`
+14. `workflow/shared-skills`: initialize-only shared skills for Pi and Claude ([sources](workflow/shared-skills/sources.md)).
+15. `workflow/pi`: ffmpeg, the external pi-config cloned at `~/code/pi-config`, the Pi executable in the user's NVM prefix and the pi-config runtime dependencies, the identified Google Cloud CLI archive under `~/.local/opt`, with the `pi-editor` and `gcloud` launcher links and the initialize-only `~/.pi` defaults, npm packages and links to the shared skills.
+16. `workflow/containers`: Arch rootless Podman, Docker CLI shim, Compose and notice marker ([sources](workflow/containers/sources.md)). Checks subordinate IDs without allocating them, enables only the selected user's packaged socket offline, and checks listening and API inactivity in running context without connecting to the API.
+17. `workflow/virtualization`: QEMU desktop and OVMF for graphical and headless use; package-only, with no group changes ([sources](workflow/virtualization/sources.md)).
+18. `workflow/dev-tools`: Cosign, Gitleaks, ShellCheck and Bats ([sources](workflow/dev-tools/sources.md)).
+19. `workflow/utilities`: netcat, dig, lsof, strace, wget, rsync, pv, yq, xorriso and mitmproxy ([sources](workflow/utilities/sources.md)).
+20. `workflow/toolchains`: Arch Go, Python and uv ([sources](workflow/toolchains/sources.md)).
+21. `workflow/cloud-tools`: Arch Helm and Terraform ([sources](workflow/cloud-tools/sources.md)).
+22. `workflow/database-client`: HeidiSQL from a reviewed local recipe ([sources](workflow/database-client/sources.md)).
+23. `workflow/agent-tools`: Arch Codex, pinned NVM npm globals, markitdown on uv, and initialize-only mcporter configuration ([sources](workflow/agent-tools/sources.md)).
+24. `system/audio`: PipeWire stack, playerctl, owned volume/media commands, enable-only user audio units and the approved A2DP preference.
+25. `system/bluetooth`: BlueZ and bluetoothctl; enable bluetooth.service and start it only if inactive and the Bluetooth subsystem exists.
+26. `system/power`: UPower, brightnessctl, power-profiles-daemon and libnotify; owned brightness/profile/watcher commands, enable-only user watcher, and tracked power-key policy with bounded logind reload.
+27. `system/fingerprint`: fprintd and libfprint; the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate before `pam_fprintd`, the owned reader, enrollment and invitation commands, and the enable-only one-time invitation user unit ([ADR 0030](../docs/adr/0030-shell-hosted-polkit-agent-and-fingerprint.md)).
+28. `system/network`: NetworkManager/systemd-resolved DNS integration, local stub, private migration/recovery and isolated target DNS; profiles and public provider unchanged ([ADR 0024](../docs/adr/0024-networkmanager-resolved-dns-integration.md)).
+29. `system/vpn`: NetworkManager OpenConnect plugin and registration check; no corporate profile or authentication.
+30. `system/keyboard`: Kanata from a reviewed local recipe that also ships the dedicated `mirroros-kanata` user, the udev grant of the built-in i8042 keyboard and `/dev/uinput`, the `uinput` modules-load entry, the never-enabled session-bound `mirroros-kanata@.service` and its polkit rule; the Ferris map, the `keyboard-mode` command and the enable-only mode restore user unit ([ADR 0033](../docs/adr/0033-session-bound-keyboard-remapping-with-kanata.md)). Nothing is started and the user joins no group.
+31. `desktop/compositor/providers/hyprland`: session, keyboard module, hardware bindings, runtime-only display command, greeter, session selection, the Hyprland portal backend with its `hyprland-portals.conf` preferences, and the portal-dialog window rules.
+32. `desktop/screenshot`: the tracked provider-neutral screenshot command, argument validation, backend supervision, journal diagnostics and actionable failure notifications.
+33. `desktop/clipboard`: cliphist, wl-clipboard and fzf; the RAM-only `clipboard-history` command and two enable-only user watchers bound to `graphical-session.target`.
+34. `desktop/shell`: Quickshell, the reviewed shell runtime with its hosted polkit authentication agent ([ADR 0030](../docs/adr/0030-shell-hosted-polkit-agent-and-fingerprint.md)) and its user unit enabled for the selected user, and the read-only `polkit-check` command; it fails while a listed competing polkit agent is started by an active autostart entry or an enabled user unit.
+35. `desktop/reminders`: jq, the freedesktop sound theme and the owned `reminder` command over transient user timers.
+36. `desktop/lock`: hyprlock and hypridle with native lock and idle configuration, enabled for the selected user.
+37. `visual/branding`: the shared MirrorOS wordmark SVG and the PNG rendered from it under `/usr/share/mirroros/branding`.
+38. `system/boot-splash`: Plymouth, the static MirrorOS theme, the `plymouth` hook drop-in, the `quiet splash`
     overlay of the recognized boot configuration, and the regenerated boot images ([ADR 0014](../docs/adr/0014-native-login-and-boot-presentation.md)).
-37. `desktop/login`: SDDM with the MirrorOS theme, uwsm, an explicit generic font provider, and enable-only graphical login.
+39. `desktop/login`: SDDM with the MirrorOS theme, uwsm, an explicit generic font provider, and enable-only graphical login.
 
 `visual/theme/omarchy-bridge` is a shared initialize-only preparation invoked by theme consumers through
 `cfg_user_script`, independently of Strata's first-launch marker. It creates an absent bridge atomically, accepts
@@ -312,19 +314,12 @@ text-to-speech disabled, no credentials, sessions or models) are copied, and the
 never copied. The npm packages declared in `workflow/pi/npm-packages` (exact versions, parsed as data) are installed
 into the staged `agent/npm` with `npm install --ignore-scripts --legacy-peer-deps`, using an empty user and global npm
 configuration, HOME and cache inside the staging (removed before publication); every `npm:` source of the shipped
-settings must be present or nothing is published. The MirrorOS-owned skills in `workflow/pi/skills/` are delivered to
-`~/.local/share/mirroros/pi/skills/<name>` without overwriting (an identical delivery is accepted; a different
-directory, a symlink or a non-regular entry fails before publication) and linked from `agent/skills/<name>`, so they
-become active only with a successful initialization. The external manual skills declared in
-`workflow/pi/external-skills` (repository, directory and skill names, parsed as data) follow the current upstream
-default branch: each repository is resolved once per run (`git ls-remote --symref`) and fetched by that exact commit,
-the skills are installed from the local checkout with the `skills` CLI (exact version, project scope inside the staging,
-isolated configuration, lifecycle scripts disabled), the installed payload must equal its upstream directory, and
-`manual-skill.mjs` then sets only `disable-model-invocation: true` in `SKILL.md`. The upstream license file is
-preserved with each skill (the repository one is copied when the skill directory has none; no license aborts).
-They are copied into `agent/skills/<name>` inside the staging, never into MirrorOS source, and any failure aborts
-before publication. Resolved branches and commits are recorded in `sources.tsv`. Newer defaults require moving the existing directory aside manually. See the
-[Pi sources](workflow/pi/sources.md).
+settings must be present or nothing is published. Fresh defaults link individual skills from
+`${XDG_DATA_HOME:-$HOME/.local/share}/mirroros/skills` into `agent/skills`. `workflow/shared-skills` prepares that
+store independently of Pi, with two MirrorOS-owned skills and four upstream manual skills. It publishes the set
+without overwriting and records the external revisions in `sources.tsv`. Neither step migrates an existing Pi
+configuration. To adopt newer Pi defaults, move the existing directory aside manually. See the
+[Pi sources](workflow/pi/sources.md) and [shared skill sources](workflow/shared-skills/sources.md).
 
 `workflow/pi/install-gcloud` runs as the user and installs the versioned Google Cloud CLI archive declared in the
 script (size, MD5 and a locally computed SHA256 are all verified before extraction; the SHA256 is not published by

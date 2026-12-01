@@ -13,6 +13,7 @@ CFG_STEPS=(
   workflow/editor
   workflow/git
   workflow/ssh
+  workflow/shared-skills
   workflow/pi
   workflow/containers
   workflow/virtualization
@@ -21,6 +22,7 @@ CFG_STEPS=(
   workflow/toolchains
   workflow/cloud-tools
   workflow/database-client
+  workflow/agent-tools
   system/audio
   system/bluetooth
   system/power

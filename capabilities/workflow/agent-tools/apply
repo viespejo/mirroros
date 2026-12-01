@@ -1,0 +1,63 @@
+#!/usr/bin/bash
+# Prerequisites: declared NVM runtime, Arch Python, uv and the shared skill store.
+# Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, STEP_DIR and shared helpers.
+set -Eeuo pipefail
+
+cfg_packages_ensure "$STEP_DIR/packages"
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+
+node_version="$(cfg_node_version)"
+while IFS= read -r spec || [[ -n "$spec" ]]; do
+  [[ "$spec" =~ ^(mcporter|ccstatusline)@([0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 6
+  name="${BASH_REMATCH[1]}"
+  version="${BASH_REMATCH[2]}"
+  cfg_user_script "$STEP_DIR/install-npm-globals" apply "$node_version" "$spec"
+  cfg_require cfg_user_script "$STEP_DIR/install-npm-globals" check "$node_version" "$spec"
+  cfg_source_record "npm:$name" "https://registry.npmjs.org/$name" declared '' "$version"
+done < "$STEP_DIR/npm-packages"
+
+spec="$(< "$STEP_DIR/uv-tools")"
+cfg_user_script "$STEP_DIR/install-uv-tools" apply "$spec"
+cfg_require cfg_user_script "$STEP_DIR/install-uv-tools" check "$spec"
+cfg_source_record uv:markitdown "https://pypi.org/project/markitdown/${spec##*==}/" "$spec" '' "${spec##*==}"
+
+cfg_user_script "$STEP_DIR/init-mcporter" "$(base64 -w0 -- "$STEP_DIR/defaults/mcporter/mcporter.json")"
+case "$CFG_USER_SCRIPT_RESULT" in
+  changed) ;;
+  unchanged\ *) cfg_log "$CFG_USER_SCRIPT_RESULT" ;;
+  *) exit 6 ;;
+esac
+
+cfg_user_script "$STEP_DIR/install-claude" apply "$(base64 -w0 -- "$STEP_DIR/claude-release-key.asc")"
+case "$CFG_USER_SCRIPT_RESULT" in
+  changed\ *)
+    read -r _ version digest <<< "$CFG_USER_SCRIPT_RESULT"
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 6
+    cfg_source_record claude "https://downloads.claude.ai/claude-code-releases/$version/linux-x64/claude" \
+      "sha256:$digest" manifest.json.sig "$version" ;;
+  unchanged\ *) cfg_log "claude: $CFG_USER_SCRIPT_RESULT" ;;
+  *) exit 6 ;;
+esac
+cfg_require cfg_user_script "$STEP_DIR/install-claude" check
+
+cfg_user_script "$STEP_DIR/install-agy" apply
+case "$CFG_USER_SCRIPT_RESULT" in
+  changed\ *)
+    read -r _ version digest <<< "$CFG_USER_SCRIPT_RESULT"
+    [[ "$version" == 1.5.21 && "$digest" =~ ^[0-9a-f]{128}$ ]] || exit 6
+    cfg_source_record agy https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.21-6662629461196800/linux-x64/cli_linux_x64.tar.gz \
+      "sha512:$digest" linux_amd64.json "$version" ;;
+  unchanged\ *) cfg_log "agy: $CFG_USER_SCRIPT_RESULT" ;;
+  *) exit 6 ;;
+esac
+cfg_require cfg_user_script "$STEP_DIR/install-agy" check
+
+for kind in claude ccstatusline; do
+  defaults="$(tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$STEP_DIR/defaults/$kind" -cf - . | gzip -n | base64 -w0)"
+  cfg_user_script "$STEP_DIR/init-claude" "$kind" "$defaults"
+  case "$CFG_USER_SCRIPT_RESULT" in
+    changed) ;;
+    unchanged\ *) cfg_log "$CFG_USER_SCRIPT_RESULT" ;;
+    *) exit 6 ;;
+  esac
+done

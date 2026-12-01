@@ -11,7 +11,7 @@ names=()
 while (( $# )) && [[ "$1" != --agent ]]; do names+=("$1"); shift; done
 [[ "$*" == '--agent pi --copy --yes' && ${#names[@]} -gt 0 ]] || exit 97
 work=${PWD%/project}
-[[ "$PWD" == "$home"/.pi.mirroros.*/.work/project && "$source" == "${work}"/sources/* ]] || exit 97
+[[ "$PWD" == "$home"/.local/share/mirroros/.shared-skills.*/work/project && "$source" == "${work}"/sources/* ]] || exit 97
 [[ "$HOME" == "$work/home" && "$NPM_CONFIG_USERCONFIG" == "$work/npmrc-user" && "$NPM_CONFIG_GLOBALCONFIG" == "$work/npmrc-global" &&
   "$NPM_CONFIG_CACHE" == "$work/cache" && "$NPM_CONFIG_IGNORE_SCRIPTS" == true && "$DISABLE_TELEMETRY" == 1 &&
   "$GIT_TERMINAL_PROMPT" == 0 ]] || exit 97

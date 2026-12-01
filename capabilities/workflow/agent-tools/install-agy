@@ -1,0 +1,47 @@
+#!/usr/bin/bash
+# Runs as the target user: bash -s -- apply|check.
+set -Eeuo pipefail
+
+mode=${1:?}
+version=1.5.21
+url=https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.21-6662629461196800/linux-x64/cli_linux_x64.tar.gz
+checksum=bc704c0539f15dcf6f9b0661a68a2a5c18d63ef5e87061b677200e0c2f44cb93ab8920fd3db609cd54b061559620734955112fdc64900ddaa7c48ad621dc06ae
+bin="$HOME/.local/bin"
+entry="$bin/agy"
+
+fail() { printf 'agy: %s\n' "$*" >&2; exit 4; }
+installed_version() {
+  [[ -f "$entry" && -x "$entry" ]] || return 1
+  "$entry" --version
+}
+
+case "$mode" in
+  check) installed_version > /dev/null; exit ;;
+  apply) ;;
+  *) exit 6 ;;
+esac
+if [[ -e "$entry" || -L "$entry" ]]; then
+  current="$(installed_version)" || fail 'existing entry is not a working executable; it was preserved'
+  printf 'unchanged %s\n' "$current"
+  exit 0
+fi
+
+[[ "$(uname -m)" == x86_64 ]] || fail 'only Linux x86_64 is supported'
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 3' INT
+trap 'exit 5' TERM HUP
+curl -q --fail --silent --show-error --location --proto '=https' --tlsv1.2 --connect-timeout 20 --max-time 900 \
+  --output "$work/agy.tar.gz" "$url" || fail 'tarball download failed'
+printf '%s  %s\n' "$checksum" "$work/agy.tar.gz" | sha512sum --check --status || fail 'tarball SHA512 verification failed'
+tar -xzOf "$work/agy.tar.gz" -- antigravity > "$work/agy" || fail 'binary extraction failed'
+[[ -s "$work/agy" ]] || fail 'archive did not contain a nonempty binary'
+
+mkdir -p -- "$bin"
+staged="$(mktemp "$bin/.mirroros-agy.XXXXXXXX")"
+trap 'rm -f -- "$staged"; rm -rf -- "$work"' EXIT
+install -m 755 -- "$work/agy" "$staged"
+ln -T -- "$staged" "$entry" || fail 'launcher could not be published without replacing an existing entry'
+current="$(installed_version)" || fail 'installed binary did not pass the version check'
+printf 'changed %s %s\n' "$version" "$checksum"
+printf 'agy: %s\n' "$current" >&2

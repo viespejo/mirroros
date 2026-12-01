@@ -1,0 +1,45 @@
+#!/usr/bin/bash
+# Runs as the target user: bash -s -- apply|check <node-version> <name@version>.
+set -Eeuo pipefail
+
+mode=${1:?}
+node_version=${2:?}
+spec=${3:?}
+[[ "$mode" == apply || "$mode" == check ]] || exit 6
+[[ "$node_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 6
+[[ "$spec" =~ ^(mcporter|ccstatusline)@([0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 6
+name=${BASH_REMATCH[1]}
+version=${BASH_REMATCH[2]}
+prefix="$HOME/.nvm/versions/node/$node_version"
+manifest="$prefix/lib/node_modules/$name/package.json"
+
+fail() { printf 'agent-tools npm: %s\n' "$*" >&2; exit 4; }
+
+unset BASH_ENV ENV NODE_OPTIONS NODE_PATH NODE_VERSION PREFIX
+while IFS= read -r variable; do
+  [[ "${variable,,}" != npm_config_* ]] || unset "$variable"
+done < <(compgen -e)
+export PATH="$prefix/bin:$PATH"
+[[ -x "$prefix/bin/node" && -x "$prefix/bin/npm" ]] || fail "Node.js $node_version is missing; rerun after workflow/node succeeds"
+
+present() {
+  [[ -f "$manifest" && ! -L "$manifest" && -x "$prefix/bin/$name" ]] &&
+    [[ "$(node --print 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).version' "$manifest")" == "$version" ]]
+}
+
+if present; then
+  [[ "$mode" != apply ]] || printf 'unchanged\n'
+  exit 0
+fi
+[[ "$mode" == apply ]] || fail "$spec is not installed under $prefix"
+
+workspace="$(mktemp -d "${TMPDIR:-/tmp}/mirroros-agent-npm.XXXXXXXX")"
+trap 'rm -rf -- "$workspace"' EXIT
+: > "$workspace/user.npmrc"
+: > "$workspace/global.npmrc"
+cd -- "$workspace"
+npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
+  --registry=https://registry.npmjs.org/ --userconfig="$workspace/user.npmrc" \
+  --globalconfig="$workspace/global.npmrc" "$spec" < /dev/null >&2 || fail "installing $spec failed; review the npm output and rerun"
+present || fail "$spec is not available after installation"
+printf 'changed\n'

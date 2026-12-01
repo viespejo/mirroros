@@ -8,10 +8,7 @@
 #   for the applied lockfile; ~/.local/bin/pi-editor links to the pi-config launcher unless the user owns that path;
 #   the identified Google Cloud CLI and components are installed under ~/.local/opt and linked from ~/.local/bin
 #   unless the user owns those paths; nvr runs from its reviewed local package;
-#   ~/.pi exists: initialized with the MirrorOS defaults, the declared npm packages, the owned skills and the
-#   external manual skills only when it was absent, otherwise preserved unchanged.
-# The npm packages are declared once in npm-packages, one name@version per line, and parsed as data. The external
-#   skills are declared once in external-skills, one "<repository> <directory> <skill>..." per line, also as data.
+#   ~/.pi exists: fresh defaults link to workflow/shared-skills; existing configuration is preserved.
 set -Eeuo pipefail
 
 cfg_packages_ensure "$STEP_DIR/packages"
@@ -53,13 +50,9 @@ done
 
 # ~/.pi is initialize-only: an existing path, including a symlink, is preserved without any write inside it.
 defaults="$(tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$STEP_DIR/defaults" -cf - . | gzip -n | base64 -w0)"
-skills="$(tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$STEP_DIR/skills" -cf - . | gzip -n | base64 -w0)"
 mapfile -t pi_packages < "$STEP_DIR/npm-packages"
 (( ${#pi_packages[@]} > 0 )) || exit 6
-[[ -s "$STEP_DIR/external-skills" ]] || exit 6
-external="$(base64 -w0 < "$STEP_DIR/external-skills")"
-manual_skill="$(base64 -w0 < "$STEP_DIR/manual-skill.mjs")"
-cfg_user_script "$STEP_DIR/init-pi" apply "$node_version" "$defaults" "$skills" "$external" "$manual_skill" "${pi_packages[@]}"
+cfg_user_script "$STEP_DIR/init-pi" apply "$node_version" "$defaults" "${pi_packages[@]}"
 read -r _ pi_state <<< "$CFG_USER_SCRIPT_RESULT"
 [[ "$pi_state" =~ ^(initialized|preserved)$ ]] || exit 6
 if [[ "$pi_state" == preserved ]]; then
@@ -69,19 +62,6 @@ else
     [[ "$package" =~ ^((@[a-z0-9._-]+/)?[a-z0-9._-]+)@([0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 6
     cfg_source_record "npm:${BASH_REMATCH[1]}" "https://registry.npmjs.org/${BASH_REMATCH[1]}" declared '' "${BASH_REMATCH[3]}"
   done
-  while read -r kind url branch commit; do
-    case "$kind" in
-      skills-cli)
-        [[ "$url" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 6
-        cfg_source_record skills-cli https://registry.npmjs.org/skills declared '' "$url" ;;
-      skill-source)
-        [[ "$branch" == refs/heads/* && "$commit" =~ ^[0-9a-f]{40}$ ]] || exit 6
-        [[ "$url" =~ ^https://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)\.git$ ]] || exit 6
-        cfg_source_record "skills:${BASH_REMATCH[1]}" "$url" "$branch" "$commit" '' ;;
-      '') ;;
-      *) exit 6 ;;
-    esac
-  done < <(tail -n +2 <<< "$CFG_USER_SCRIPT_RESULT")
 fi
 
 cfg_require cfg_packages_present "$STEP_DIR/packages"

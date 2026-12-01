@@ -1,0 +1,167 @@
+#!/usr/bin/bash
+# Runs as the target user: bash -s -- apply|check <node-version> <owned tar> <external declaration> <manual helper>.
+set -Eeuo pipefail
+
+mode=${1:?}
+root="${XDG_DATA_HOME:-$HOME/.local/share}/mirroros/skills"
+[[ "$root" == /* ]] || exit 6
+required_names=(aikido-mcp archify atlassian-mcp show-me teach wait-what)
+
+fail() { printf 'shared-skills: %s\n' "$*" >&2; exit 4; }
+exists() { [[ -e "$root" || -L "$root" ]]; }
+present() {
+  local name
+  [[ -d "$root" && ! -L "$root" ]] || return 1
+  for name in "${required_names[@]}"; do
+    [[ -d "$root/$name" && ! -L "$root/$name" && -f "$root/$name/SKILL.md" && ! -L "$root/$name/SKILL.md" ]] || return 1
+  done
+}
+
+case "$mode" in
+  check) present; exit ;;
+  apply) ;;
+  *) exit 6 ;;
+esac
+if exists; then
+  present || fail 'shared skill store exists but is incomplete; move it aside manually; nothing was published'
+  printf 'unchanged preserved\n'
+  exit 0
+fi
+
+node_version=${2:?}
+skills_payload=${3:?}
+external_payload=${4:?}
+manual_script=${5:?}
+[[ "$node_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 6
+node_bin="$HOME/.nvm/versions/node/$node_version/bin"
+[[ -x "$node_bin/node" && -x "$node_bin/npx" ]] || fail 'the declared Node.js runtime is missing'
+while IFS= read -r variable; do
+  [[ "${variable,,}" != npm_config_* ]] || unset "$variable"
+done < <(compgen -e)
+unset BASH_ENV ENV NODE_OPTIONS NODE_PATH NODE_VERSION
+export PATH="$node_bin:$PATH"
+skills_cli_version=1.7.2
+
+external_text="$(printf '%s' "$external_payload" | base64 -d)" || exit 6
+mapfile -t external_lines <<< "$external_text"
+for line in "${external_lines[@]}"; do
+  [[ "$line" =~ ^(https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.git)\ ([A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)\ ([a-z0-9]+(-[a-z0-9]+)*(\ [a-z0-9]+(-[a-z0-9]+)*)*)$ ]] || exit 6
+  [[ "/${BASH_REMATCH[2]}/" != *"/./"* && "/${BASH_REMATCH[2]}/" != *"/../"* ]] || exit 6
+done
+
+umask 022
+parent="${root%/*}"
+mkdir -p -- "$parent"
+staging="$(mktemp -d "$parent/.shared-skills.XXXXXXXX")"
+trap 'rm -rf -- "$staging"' EXIT
+trap 'exit 3' INT
+trap 'exit 5' TERM HUP
+work="$staging/work"
+payload="$staging/skills"
+mkdir -- "$payload" "$work" "$work/home" "$work/cache" "$work/tmp"
+: > "$work/npmrc-user"
+: > "$work/npmrc-global"
+
+# The MirrorOS-owned skills travel as a second payload and are validated before anything is written outside.
+mkdir -- "$work/skills"
+printf '%s' "$skills_payload" | base64 -d | gzip -dc | tar -x -C "$work/skills" --no-same-owner --no-same-permissions ||
+  fail "the Pi skills payload could not be unpacked"
+unexpected="$(find "$work/skills" -mindepth 1 ! -type f ! -type d -print -quit)"
+[[ -z "$unexpected" ]] || fail "the Pi skills payload contains a non-regular entry"
+skill_names=()
+for skill in "$work/skills"/*/; do
+  skill_name="$(basename -- "$skill")"
+  [[ "$skill_name" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ && -f "$skill/SKILL.md" ]] ||
+    fail "the Pi skills payload has an invalid skill directory"
+  skill_names+=("$skill_name")
+done
+(( ${#skill_names[@]} > 0 )) || fail "the Pi skills payload is empty"
+
+# External manual skills come from the current upstream default branch of each declared repository, resolved once
+# per run, fetched by that exact commit into local checkouts and installed from there with the skills CLI, so a
+# second floating resolution cannot change the consumed source. The installer runs with the same isolation as the
+# packages and with lifecycle scripts disabled; the installed payload must equal its upstream directory. Only the
+# frontmatter flag is amended, and the upstream license is preserved with each skill.
+isolated=(
+  HOME="$work/home" TMPDIR="$work/tmp" XDG_CONFIG_HOME="$work/home/.config" XDG_CACHE_HOME="$work/cache"
+  XDG_DATA_HOME="$work/home/.local/share" XDG_STATE_HOME="$work/home/.local/state"
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
+  NPM_CONFIG_USERCONFIG="$work/npmrc-user" NPM_CONFIG_GLOBALCONFIG="$work/npmrc-global" NPM_CONFIG_CACHE="$work/cache"
+  NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_IGNORE_SCRIPTS=true NPM_CONFIG_UPDATE_NOTIFIER=false
+  DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
+)
+mkdir -- "$work/sources" "$work/project"
+printf '%s' "$manual_script" | base64 -d > "$work/manual-skill.mjs" || fail "the manual-skill script could not be unpacked"
+declare -A taken=() checkout=()
+for name in "${skill_names[@]}"; do taken[$name]=1; done
+source_notes=()
+expected_names=()
+for line in "${external_lines[@]}"; do
+  read -r url subdir names_text <<< "$line"
+  read -ra names <<< "$names_text"
+  for name in "${names[@]}"; do
+    [[ -z "${taken[$name]:-}" ]] || fail "the Pi skill name $name is declared twice; nothing was published"
+    taken[$name]=1
+    expected_names+=("$name")
+  done
+  if [[ -z "${checkout[$url]:-}" ]]; then
+    key="${url#https://github.com/}"
+    key="${key%.git}"
+    directory="$work/sources/${key//\//-}"
+    resolution="$(env "${isolated[@]}" git ls-remote --symref "$url" HEAD < /dev/null)" ||
+      fail "$url could not be resolved; nothing was published"
+    branch="$(awk '$1 == "ref:" { print $2 }' <<< "$resolution")"
+    commit="$(awk '$2 == "HEAD" && $1 != "ref:" { print $1 }' <<< "$resolution")"
+    [[ "$branch" == refs/heads/* && "$commit" =~ ^[0-9a-f]{40}$ ]] ||
+      fail "$url did not report a default branch and commit; nothing was published"
+    if ! { env "${isolated[@]}" git init --quiet "$directory" < /dev/null >&2 &&
+      env "${isolated[@]}" git -c core.hooksPath=/dev/null -C "$directory" fetch --quiet --depth=1 "$url" "$commit" < /dev/null >&2 &&
+      env "${isolated[@]}" git -c core.hooksPath=/dev/null -C "$directory" checkout --quiet --detach "$commit" < /dev/null >&2; }; then
+      fail "$url could not be fetched at $commit; nothing was published"
+    fi
+    [[ "$(env "${isolated[@]}" git -c core.hooksPath=/dev/null -C "$directory" rev-parse HEAD < /dev/null)" == "$commit" ]] ||
+      fail "$url did not check out $commit; nothing was published"
+    checkout[$url]=$directory
+    source_notes+=("skill-source $url $branch $commit")
+  fi
+  directory=${checkout[$url]}
+  source="$directory/$subdir"
+  [[ -d "$source" && ! -L "$source" ]] || fail "$url lacks $subdir; nothing was published"
+  (cd -- "$work/project" && env "${isolated[@]}" npx --yes --package="skills@$skills_cli_version" skills add "$source" \
+    --skill "${names[@]}" --agent pi --copy --yes < /dev/null >&2) ||
+    fail "the upstream skills could not be installed; nothing was published"
+  for name in "${names[@]}"; do
+    skill_source="$source"
+    if [[ ! -f "$source/SKILL.md" ]]; then skill_source="$source/$name"; fi
+    installed="$work/project/.agents/skills/$name"
+    [[ -f "$skill_source/SKILL.md" && -d "$installed" && ! -L "$installed" ]] ||
+      fail "the upstream skill $name was not found or installed; nothing was published"
+    [[ -z "$(find "$skill_source" "$installed" ! -type f ! -type d -print -quit)" ]] ||
+      fail "the upstream skill $name contains a non-regular entry; nothing was published"
+    diff -r -q -- "$skill_source" "$installed" > /dev/null ||
+      fail "the installed skill $name differs from its upstream source; nothing was published"
+    cp -r --no-dereference -- "$installed" "$payload/$name"
+    node "$work/manual-skill.mjs" "$payload/$name/SKILL.md" "$name" < /dev/null >&2 ||
+      fail "the upstream skill $name has an unsupported frontmatter; nothing was published"
+    if [[ -z "$(find "$installed" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' \) -print -quit)" ]]; then
+      license="$(find "$directory" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' \) -print -quit)"
+      [[ -n "$license" ]] || fail "the upstream repository of $name has no license file; nothing was published"
+      cp -- "$license" "$payload/$name/${license##*/}"
+    fi
+    chmod -R u+rwX,go+rX,go-w -- "$payload/$name"
+  done
+done
+[[ "$(find "$work/project/.agents/skills" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)" == \
+  "$(printf '%s\n' "${expected_names[@]}" | LC_ALL=C sort)" ]] ||
+  fail "the skills installer produced an unexpected set of skills; nothing was published"
+
+for name in "${skill_names[@]}"; do
+  cp -r --no-dereference -- "$work/skills/$name" "$payload/$name"
+done
+[[ "$(find "$payload" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)" == "$(printf '%s\n' "${required_names[@]}")" ]] ||
+  fail 'the staged shared skill set is incomplete; nothing was published'
+mv -T --no-clobber -- "$payload" "$root" || fail 'the shared skill store could not be published'
+[[ ! -e "$payload" ]] || fail 'the shared skill store appeared concurrently; nothing was published'
+printf 'changed initialized\nskills-cli %s\n' "$skills_cli_version"
+printf '%s\n' "${source_notes[@]}"

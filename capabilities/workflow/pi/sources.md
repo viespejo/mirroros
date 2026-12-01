@@ -52,25 +52,11 @@
   configuration and a private HOME and cache, never inside an existing `~/.pi`. The shipped `settings.json` keeps its
   resource filters and stays authoritative; transitive dependencies are not pinned. Applied versions are recorded in
   `sources.tsv` as `npm:<name>` with the ref `declared`. Updates are explicit MirrorOS changes.
-- Owned skills: `skills/aikido-mcp/{README.md,SKILL.md}` and `skills/atlassian-mcp/SKILL.md` are maintainer-authored
-  MirrorOS material distributed under the project license (GPL-3.0-only, authorized by the maintainer), shipped
-  byte for byte from the reviewed snapshot (SHA256 `e91628ab...27ba`, `6900d543...6f9b`, `7cc7c7d4...ac03`) with no
-  managed header, because a header would alter the skill frontmatter. They contain no credentials and no private
-  account setup. They are delivered to `~/.local/share/mirroros/pi/skills/<name>` and linked from `agent/skills`.
-- External manual skills: `external-skills` declares `teach` and `wait-what` (`mattpocock/skills`,
-  `skills/productivity`), `show-me` (`humanlayer/skills`, `plugins/show-me/skills/show-me`) and `archify`
-  (`tt-a1i/archify`, `archify`). They are not vendored. Each repository's default branch is resolved once per run
-  and recorded with its commit as `skills:<owner>/<repo>` in `sources.tsv`; the `skills` CLI version (`1.7.2`,
-  initially observed commit `671e8c320810d36fed80fac5f1a2c1bf7e82d812`) is recorded as `skills-cli`. The CLI is not
-  claimed to pin its own dependencies. Reviewed initially at `mattpocock/skills`
-  `49dd158d1076134a641b33efb035946536778336`, `humanlayer/skills` `653b6411c1f70c275a18e37673b042ff99f67ceb` and
-  `tt-a1i/archify` `ba701d20a55ed6f139484d9ead7ff45671fe40eb`: provenance observations, not pins.
-  - The only amendment is `disable-model-invocation: true` in each `SKILL.md` header (`manual-skill.mjs`); it hides
-    the skill from automatic selection but keeps `/skill:<name>` available. It is an invocation policy, not a
-    sandbox. Bodies and support files stay byte-identical to upstream.
-  - The upstream license stays with each skill. Archify's code terms and third-party artwork notices
-    (`THIRD_PARTY_NOTICES.md`) remain distinct; installing them does not relicense anything, and no skill script,
-    browser or model runs during initialization.
+- Skills: a fresh Pi configuration links the six skills delivered by
+  [`workflow/shared-skills`](../shared-skills/sources.md) into `agent/skills`. Pi does not own the store or prepare
+  a second copy, and existing configurations are not migrated. `disable-model-invocation: true` keeps the four
+  external skills out of automatic selection while retaining `/skill:<name>` in Pi. The Aikido and Atlassian skills
+  use mcporter from [`workflow/agent-tools`](../agent-tools/sources.md).
 
 ## Google Cloud CLI
 

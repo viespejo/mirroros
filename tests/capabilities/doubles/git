@@ -43,7 +43,7 @@ if [[ "$1" == init ]]; then
 fi
 [[ "$dest" == "${CFG_TEST_HOME:?}/code/"* || "$dest" == "$CFG_TEST_HOME"/.nvm* ||
   "$dest" == "$CFG_TEST_HOME"/.local/share/zplug* || "$dest" == "$CFG_TEST_HOME"/.local/share/.mirroros-zplug* ||
-  "$dest" == "$CFG_TEST_HOME"/.config/tmux/plugins* || "$dest" == "$CFG_TEST_HOME"/.pi.mirroros.*/.work/sources/* ]] || exit 97
+  "$dest" == "$CFG_TEST_HOME"/.config/tmux/plugins* || "$dest" == "$CFG_TEST_HOME"/.local/share/mirroros/.shared-skills.*/work/sources/* ]] || exit 97
 case "$1" in
   init) mkdir -p "$dest/.git" ;;
   remote)

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { amendManualSkill } from "../../capabilities/workflow/pi/manual-skill.mjs";
+import { amendManualSkill } from "../../capabilities/workflow/shared-skills/manual-skill.mjs";
 
 const body = "\nBody with --- inside\n\n---\nstays\n";
 const skill = (header, newline = "\n") => `---${newline}${header.join(newline)}${newline}---${newline}${body.replaceAll("\n", newline)}`;
@@ -44,7 +44,7 @@ for (const [label, text] of [
 
 test("the command amends the file atomically, reports unchanged on rerun and rejects invalid UTF-8", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "manual-skill-"));
-  const script = fileURLToPath(new URL("../../capabilities/workflow/pi/manual-skill.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("../../capabilities/workflow/shared-skills/manual-skill.mjs", import.meta.url));
   try {
     const file = path.join(directory, "SKILL.md");
     await writeFile(file, skill(["name: a", "description: d"]));

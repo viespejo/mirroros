@@ -1,0 +1,29 @@
+#!/usr/bin/bash
+# Runs as the target user: bash -s -- <base64 mcporter.json>.
+set -Eeuo pipefail
+
+encoded=${1:?}
+directory="$HOME/.mcporter"
+file="$directory/mcporter.json"
+
+preserve() { printf 'unchanged (preserved %s)\n' "$1"; }
+if [[ -L "$directory" || ( -e "$directory" && ! -d "$directory" ) ]]; then
+  preserve 'mcporter configuration directory'
+  exit 0
+fi
+if [[ -e "$file" || -L "$file" ]]; then
+  preserve 'mcporter.json'
+  exit 0
+fi
+
+mkdir -p -- "$directory"
+temporary="$(mktemp "$directory/.mirroros-mcporter.XXXXXXXX")"
+trap 'rm -f -- "$temporary"' EXIT
+printf '%s' "$encoded" | base64 -d > "$temporary"
+if ln -T -- "$temporary" "$file"; then
+  printf 'changed\n'
+elif [[ -e "$file" || -L "$file" ]]; then
+  preserve 'mcporter.json'
+else
+  exit 4
+fi

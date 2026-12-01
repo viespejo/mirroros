@@ -218,6 +218,33 @@ NODE
   ln -s "$CFG_TEST_DIR/bin/npx" "$bin/npx"
 }
 
+# Detailed installation and repair doubles live in workflow/agent-tools.contract.bats.
+target_agent_tools_fixture() {
+  local prefix="$CFG_TEST_HOME/.nvm/versions/node/v24.22.0"
+  local tool="$CFG_TEST_HOME/.local/share/uv/tools/markitdown"
+  local spec name
+  while IFS= read -r spec; do
+    name=${spec%@*}
+    mkdir -p "$prefix/lib/node_modules/$name"
+    printf '{"version":"%s"}\n' "${spec##*@}" > "$prefix/lib/node_modules/$name/package.json"
+    ln -s /usr/bin/true "$prefix/bin/$name"
+  done < "$CFG_SOURCE_ROOT/capabilities/workflow/agent-tools/npm-packages"
+  mkdir -p "$tool/bin" "$CFG_TEST_HOME/.local/bin"
+  ln -s /usr/bin/true "$tool/bin/markitdown"
+  ln -s "$tool/bin/markitdown" "$CFG_TEST_HOME/.local/bin/markitdown"
+  mkdir -p "$CFG_TEST_HOME/.local/share/claude/versions"
+  printf '#!/usr/bin/bash\nprintf "fixture-version\\n"\n' > "$CFG_TEST_HOME/.local/share/claude/versions/fixture"
+  cp "$CFG_TEST_HOME/.local/share/claude/versions/fixture" "$CFG_TEST_HOME/.local/bin/agy"
+  chmod +x "$CFG_TEST_HOME/.local/share/claude/versions/fixture" "$CFG_TEST_HOME/.local/bin/agy"
+  ln -s ../share/claude/versions/fixture "$CFG_TEST_HOME/.local/bin/claude"
+  cat > "$CFG_TEST_DIR/bin/uv" <<'UV'
+#!/usr/bin/bash
+[[ "$*" == 'tool list --color never' ]] || exit 1
+printf 'markitdown v0.1.9\n'
+UV
+  chmod +x "$CFG_TEST_DIR/bin/uv"
+}
+
 target_containers_fixture() {
   local root="$CFG_TEST_TARGET_ROOT"
   mkdir -p "$root/usr/lib/systemd/user"
@@ -281,7 +308,7 @@ target_containers_fixture() {
   [ "$status" -eq 1 ]
 }
 
-@test "the thirty-seven-step configuration converges in the target and reruns without transactions" {
+@test "the thirty-nine-step configuration converges in the target and reruns without transactions" {
   cp "$CFG_SOURCE_ROOT/capabilities/configure-steps" "$CFG_TEST_DIR/code/capabilities/configure-steps"
   chrome_configure_fixture
   mkdir -p "$CFG_TEST_TARGET_ROOT/usr/share/wayland-sessions" "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user" \
@@ -302,6 +329,7 @@ target_containers_fixture() {
   printf '[D-BUS Service]\nName=org.freedesktop.FileManager1\n' \
     > "$CFG_TEST_TARGET_ROOT/usr/share/dbus-1/services/io.github.lgse.Strata.FileManager1.service"
   target_pi_node_fixture
+  target_agent_tools_fixture
   target_containers_fixture
   cfg_test_boot_fixture btrfs-limine
   run target_run
@@ -309,10 +337,10 @@ target_containers_fixture() {
   local index=0 step
   local -a CFG_STEPS
   source "$CFG_SOURCE_ROOT/capabilities/configure-steps"
-  [ "${#CFG_STEPS[@]}" -eq 37 ]
+  [ "${#CFG_STEPS[@]}" -eq 39 ]
   for step in "${CFG_STEPS[@]}"; do
     index=$((index + 1))
-    [[ "$output" == *"== $index/37 $step =="* ]]
+    [[ "$output" == *"== $index/39 $step =="* ]]
   done
   [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/sockets.target.wants/gcr-ssh-agent.socket")" = \
     /usr/lib/systemd/user/gcr-ssh-agent.socket ]
@@ -396,7 +424,7 @@ target_containers_fixture() {
   : > "$CFG_TEST_CALLS"
   run target_run
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 37 ]
+  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 39 ]
   cfg_test_no_install
   run grep -qE 'rsvg-convert --width' "$CFG_TEST_CALLS"
   [ "$status" -eq 1 ]
@@ -576,8 +604,30 @@ target_containers_fixture() {
   cfg_test_no_install
 }
 
+@test "target shared skills initialize without either agent and rerun without downloads" {
+  printf 'CFG_STEPS=(workflow/shared-skills)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
+  target_pi_node_fixture
+  run target_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'workflow/shared-skills: changed'* ]]
+  local root="$CFG_TEST_HOME/.local/share/mirroros/skills" skill
+  for skill in aikido-mcp archify atlassian-mcp show-me teach wait-what; do
+    [ -f "$root/$skill/SKILL.md" ]
+  done
+  [ ! -e "$CFG_TEST_HOME/.pi" ]
+  [ ! -e "$CFG_TEST_HOME/.claude" ]
+  [ ! -e "$CFG_TEST_HOME/.agents" ]
+  [ ! -e "$CFG_TEST_TARGET_ROOT/root/.local" ]
+  grep -qF "arch-chroot $CFG_TEST_TARGET_ROOT runuser -u alice -- env -u BASH_ENV -u ENV bash --noprofile --norc -s -- apply" "$CFG_TEST_CALLS"
+  : > "$CFG_TEST_CALLS"
+  run target_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'workflow/shared-skills: unchanged'* ]]
+  ! grep -Eq '^npx |^git .* (fetch|ls-remote) ' "$CFG_TEST_CALLS"
+}
+
 @test "target Pi provisioning installs as the user inside the chroot and reruns without effects" {
-  printf 'CFG_STEPS=(workflow/pi)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
+  printf 'CFG_STEPS=(workflow/shared-skills workflow/pi)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
   target_pi_node_fixture
   run target_run
   [ "$status" -eq 0 ]
@@ -599,10 +649,10 @@ target_containers_fixture() {
   [ "$(grep -c '^npm install --prefix ' "$CFG_TEST_CALLS")" -eq 1 ]
   [ "$(grep -c '^npm-isolation .* true$' "$CFG_TEST_CALLS")" -eq 1 ]
   [ -f "$CFG_TEST_HOME/.pi/agent/npm/node_modules/pi-web-access/package.json" ]
-  [ "$(readlink "$CFG_TEST_HOME/.pi/agent/skills/aikido-mcp")" = "$CFG_TEST_HOME/.local/share/mirroros/pi/skills/aikido-mcp" ]
-  [ -f "$CFG_TEST_HOME/.local/share/mirroros/pi/skills/atlassian-mcp/SKILL.md" ]
+  [ "$(readlink "$CFG_TEST_HOME/.pi/agent/skills/aikido-mcp")" = "$CFG_TEST_HOME/.local/share/mirroros/skills/aikido-mcp" ]
+  [ -f "$CFG_TEST_HOME/.local/share/mirroros/skills/atlassian-mcp/SKILL.md" ]
   [ "$(grep -c '^disable-model-invocation: true$' "$CFG_TEST_HOME/.pi/agent/skills/archify/SKILL.md")" -eq 1 ]
-  [ ! -L "$CFG_TEST_HOME/.pi/agent/skills/teach" ]
+  [ "$(readlink "$CFG_TEST_HOME/.pi/agent/skills/teach")" = "$CFG_TEST_HOME/.local/share/mirroros/skills/teach" ]
   grep -q $'^skills:tt-a1i/archify\thttps://github.com/tt-a1i/archify.git\trefs/heads/main\tba701d20a55ed6f139484d9ead7ff45671fe40eb\t$' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/sources.tsv
   [ ! -e "$CFG_TEST_TARGET_ROOT/root/.local" ]
   grep -q $'^npm:pi-mermaid\thttps://registry.npmjs.org/pi-mermaid\tdeclared\t\t0.3.0$' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/sources.tsv

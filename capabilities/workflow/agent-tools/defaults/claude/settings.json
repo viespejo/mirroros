@@ -1,0 +1,64 @@
+{
+  "permissions": {
+    "deny": [
+      "EnterPlanMode",
+      "ExitPlanMode",
+      "DesignSync",
+      "NotebookEdit",
+      "SendMessage",
+      "PushNotification",
+      "RemoteTrigger",
+      "ReportFindings",
+      "ScheduleWakeup",
+      "AskUserQuestion",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "EnterWorktree",
+      "ExitWorktree",
+      "TaskUpdate",
+      "TaskCreate",
+      "TaskList",
+      "TaskOutput",
+      "TaskGet",
+      "LSP",
+      "Agent",
+      "WebSearch",
+      "WebFetch",
+      "ShareOnboardingGuide",
+      "Artifact"
+    ]
+  },
+  "model": "opus",
+  "disabledMcpjsonServers": [
+    "discord",
+    "telegram",
+    "fakechat",
+    "imessage"
+  ],
+  "disableClaudeAiConnectors": true,
+  "disableBundledSkills": true,
+  "disableWorkflows": true,
+  "disableArtifact": true,
+  "statusLine": {
+    "type": "command",
+    "command": "bash ~/.claude/statusline-wrapper.sh"
+  },
+  "enabledPlugins": {
+    "typescript-lsp@claude-plugins-official": true
+  },
+  "effortLevel": "high",
+  "modelSettings": {
+    "claude-opus-5": {
+      "effortLevel": "high"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    }
+  },
+  "promptSuggestionEnabled": false,
+  "awaySummaryEnabled": false,
+  "tui": "default",
+  "editorMode": "vim",
+  "agentPushNotifEnabled": true
+}

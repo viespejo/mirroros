@@ -1,0 +1,66 @@
+{
+  "version": 3,
+  "lines": [
+    [
+      {
+        "id": "1",
+        "type": "model"
+      },
+      {
+        "id": "2",
+        "type": "separator"
+      },
+      {
+        "id": "3",
+        "type": "context-percentage",
+        "color": "yellow",
+        "bold": true,
+        "rawValue": true
+      },
+      {
+        "id": "60dfa80a-b554-429c-8852-5fb48b2a7df1",
+        "type": "separator"
+      },
+      {
+        "id": "33ebf6aa-e6ad-4f75-9fbb-35cc5ecf3a27",
+        "type": "context-length",
+        "rawValue": true
+      },
+      {
+        "id": "3e209092-5dd0-4f1a-ab2b-0040b0ff0e98",
+        "type": "separator"
+      },
+      {
+        "id": "85ecf467-8ae4-4afb-b1b4-0fa67926675d",
+        "type": "session-usage"
+      },
+      {
+        "id": "8f47a5a8-db2b-442b-9197-4795764b5c3f",
+        "type": "separator"
+      },
+      {
+        "id": "981a518b-24d3-4300-b248-573accbc92f6",
+        "type": "reset-timer"
+      }
+    ],
+    [],
+    []
+  ],
+  "flexMode": "full",
+  "compactThreshold": 60,
+  "colorLevel": 2,
+  "inheritSeparatorColors": false,
+  "globalBold": false,
+  "powerline": {
+    "enabled": false,
+    "separators": [
+      ""
+    ],
+    "separatorInvertBackground": [
+      false
+    ],
+    "startCaps": [],
+    "endCaps": [],
+    "autoAlign": false
+  }
+}

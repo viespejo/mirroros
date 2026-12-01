@@ -1,0 +1,87 @@
+#!/usr/bin/bash
+# Runs as the target user: bash -s -- apply|check <base64 release key>.
+set -Eeuo pipefail
+
+mode=${1:?}
+version=2.1.330
+fingerprint=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
+release="https://downloads.claude.ai/claude-code-releases/$version"
+versions="$HOME/.local/share/claude/versions"
+bin="$HOME/.local/bin"
+entry="$bin/claude"
+
+fail() { printf 'claude: %s\n' "$*" >&2; exit 4; }
+exists() { [[ -e "$1" || -L "$1" ]]; }
+installed_version() {
+  local target directory
+  [[ -L "$entry" && -f "$entry" && -x "$entry" ]] || return 1
+  target="$(realpath -e -- "$entry")" || return 1
+  directory="$(realpath -e -- "$versions")" || return 1
+  [[ "${target%/*}" == "$directory" ]] || return 1
+  "$entry" --version
+}
+download() {
+  curl -q --fail --silent --show-error --location --proto '=https' --tlsv1.2 --connect-timeout 20 --max-time 900 \
+    --output "$2" "$1"
+}
+
+case "$mode" in
+  check) installed_version > /dev/null; exit ;;
+  apply) ;;
+  *) exit 6 ;;
+esac
+if exists "$entry"; then
+  current="$(installed_version)" || fail 'existing entry is not a working native installation; it was preserved'
+  printf 'unchanged %s\n' "$current"
+  exit 0
+fi
+if exists "$versions"; then
+  [[ -d "$versions" && ! -L "$versions" ]] || fail 'existing versions path was preserved; inspect it manually'
+  existing="$(find "$versions" -mindepth 1 -maxdepth 1 -print -quit)"
+  [[ -z "$existing" ]] || fail 'existing versions have no launcher; restore the launcher manually'
+fi
+
+encoded_key=${2:?}
+[[ "$(uname -m)" == x86_64 ]] || fail 'only Linux x86_64 is supported'
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 3' INT
+trap 'exit 5' TERM HUP
+export GNUPGHOME="$work/gnupg"
+mkdir -m 700 -- "$GNUPGHOME"
+printf '%s' "$encoded_key" | base64 -d > "$work/key"
+gpg_args=(--no-options --batch --no-auto-key-retrieve)
+key_info="$(gpg "${gpg_args[@]}" --with-colons --show-keys "$work/key")" || fail 'release key is unreadable'
+[[ "$(awk -F: '$1 == "pub" { count++ } END { print count }' <<< "$key_info")" == 1 &&
+  "$(awk -F: '$1 == "fpr" { print $10; exit }' <<< "$key_info")" == "$fingerprint" ]] || fail 'release key fingerprint mismatch'
+gpg "${gpg_args[@]}" --import "$work/key" >&2 || fail 'release key import failed'
+download "$release/manifest.json" "$work/manifest.json" || fail 'manifest download failed'
+download "$release/manifest.json.sig" "$work/manifest.json.sig" || fail 'manifest signature download failed'
+gpg "${gpg_args[@]}" --verify "$work/manifest.json.sig" "$work/manifest.json" >&2 || fail 'manifest signature verification failed'
+checksum="$(/usr/bin/python -I -c '
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    manifest = json.load(source)
+platform = manifest["platforms"]["linux-x64"]
+if manifest["version"] != sys.argv[2] or platform["binary"] != "claude":
+    sys.exit(1)
+print(platform["checksum"])
+' "$work/manifest.json" "$version")" || fail 'signed manifest does not describe this release and platform'
+[[ "$checksum" =~ ^[0-9a-f]{64}$ ]] || fail 'signed manifest has an invalid SHA256'
+download "$release/linux-x64/claude" "$work/claude" || fail 'binary download failed'
+printf '%s  %s\n' "$checksum" "$work/claude" | sha256sum --check --status || fail 'binary SHA256 verification failed'
+
+mkdir -p -- "$versions" "$bin"
+staged="$(mktemp "$versions/.mirroros-claude.XXXXXXXX")"
+trap 'rm -f -- "$staged"; rm -rf -- "$work"' EXIT
+install -m 755 -- "$work/claude" "$staged"
+ln -T -- "$staged" "$versions/$version" || fail 'version path already exists or could not be published'
+if ! ln -sT -- "../share/claude/versions/$version" "$entry"; then
+  rm -f -- "$versions/$version"
+  fail 'launcher could not be published without replacing an existing entry'
+fi
+current="$(installed_version)" || fail 'installed binary did not pass the version check'
+printf 'changed %s %s\n' "$version" "$checksum"
+printf 'claude: %s\n' "$current" >&2

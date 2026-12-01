@@ -1,0 +1,51 @@
+#!/usr/bin/bash
+# Runs as the target user: bash -s -- apply|check <markitdown spec>.
+set -Eeuo pipefail
+
+mode=${1:?}
+spec=${2:?}
+[[ "$mode" == apply || "$mode" == check ]] || exit 6
+[[ "$spec" =~ ^markitdown\[docx,pdf,pptx\]==([0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 6
+version=${BASH_REMATCH[1]}
+tools="${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools"
+bin="$HOME/.local/bin"
+entry="$bin/markitdown"
+
+fail() { printf 'agent-tools uv: %s\n' "$*" >&2; exit 4; }
+[[ "$tools" == /* ]] || fail 'XDG_DATA_HOME must be absolute'
+while IFS= read -r variable; do
+  [[ "$variable" != UV_* ]] || unset "$variable"
+done < <(compgen -e)
+unset VIRTUAL_ENV CONDA_PREFIX PYTHONHOME PYTHONPATH
+export UV_NO_CONFIG=1 UV_PYTHON_DOWNLOADS=never UV_TOOL_DIR="$tools" UV_TOOL_BIN_DIR="$bin" LC_ALL=C
+
+managed() {
+  local target
+  [[ -L "$entry" ]] || return 1
+  target="$(readlink -- "$entry")" || return 1
+  [[ "$target" == /* ]] || target="$bin/$target"
+  [[ "$(realpath -ms -- "$target")" == "$(realpath -ms -- "$tools/markitdown/bin/markitdown")" ]]
+}
+
+present() {
+  local listing
+  managed && listing="$(uv tool list --color never < /dev/null)" &&
+    grep -Fxq "markitdown v$version" <<< "$listing" &&
+    "$entry" --version < /dev/null >&2
+}
+
+if [[ -e "$entry" || -L "$entry" ]]; then
+  managed || fail "$entry is not managed by the selected uv tool directory; move it aside or uninstall it with its original installer, then rerun configure"
+fi
+if present; then
+  [[ "$mode" != apply ]] || printf 'unchanged\n'
+  exit 0
+fi
+[[ "$mode" == apply ]] || fail "$spec is missing or broken"
+
+repair=()
+if [[ -d "$tools/markitdown" ]] || managed; then repair=(--reinstall); fi
+uv tool install --python /usr/bin/python --default-index https://pypi.org/simple \
+  "${repair[@]}" "$spec" < /dev/null >&2 || fail "installing $spec on Arch Python failed; see the markitdown recovery guidance"
+present || fail "$spec is not available after installation"
+printf 'changed\n'

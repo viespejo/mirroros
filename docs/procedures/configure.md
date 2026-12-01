@@ -250,13 +250,16 @@ Managed destinations are:
 - `~/.pi`: initialized only when the path is absent, with MirrorOS-owned settings, keybindings, instructions and prompt
   templates (voice and text-to-speech disabled; no credentials, sessions or models), the npm packages listed in
   `capabilities/workflow/pi/npm-packages` (installed with lifecycle scripts disabled and a private empty npm
-  configuration; this needs access to the npm registry), the MirrorOS-owned skills (delivered without overwriting to
-  `~/.local/share/mirroros/pi/skills`), the external manual skills listed in `capabilities/workflow/pi/external-skills`
-  (current upstream, fetched by the commit resolved once per run into the staging, with `disable-model-invocation: true`
-  as the only amendment; this needs access to GitHub and the npm registry) and links to the extensions of pi-config. Any existing `~/.pi`, including a symlink or an empty directory, is preserved entirely and reported;
+  configuration; this needs access to the npm registry), links to the six skills from `workflow/shared-skills`,
+  and links to the extensions of pi-config. Any existing `~/.pi`, including a symlink or an empty directory, is
+  preserved entirely and reported;
   nothing is merged, reset or reconciled inside it. To adopt newer defaults, move the directory aside
   (for example `mv ~/.pi ~/.pi.backup`) and rerun configure. Initialization is staged outside `~/.pi` and published
   only after validation, so a failed run leaves no partial directory.
+- `${XDG_DATA_HOME:-$HOME/.local/share}/mirroros/skills`: initialize-only store shared by agent configurations.
+  The first delivery needs GitHub and the public npm registry. It records upstream revisions, preserves licenses,
+  and marks the four external skills as manual-only. No migration of old skill directories or links is performed.
+  See [shared skill sources](../../capabilities/workflow/shared-skills/sources.md).
 - `~/.config/mirroros/bash/starship.bash`: default Starship initialization for interactive bash; sourced through
   one marked block appended to `~/.bashrc`. No `starship.toml` is supplied.
 - `/etc/xdg/mimeapps.list`, `/etc/dconf/profile/user`, `/etc/dconf/db/local.d/00-mirroros-appearance` and
@@ -598,6 +601,59 @@ The [Node.js record](../../capabilities/workflow/node/sources.md#project-nodejs-
 NVM, command-scoped `nvm exec`, and how `nvm use` or user-managed mise affects editor and Pi consumers.
 The [cloud tools record](../../capabilities/workflow/cloud-tools/sources.md) covers Terraform downgrade risk
 on shared state and the Google Cloud SDK ownership of `kubectl` and its GKE authentication plugin.
+
+## Agent tools
+
+Arch maintains `openai-codex` through pacman. Configure does not install the voice package or seed `~/.codex`.
+Sign in to Codex separately if needed. Configure converges the exact `mcporter` and `ccstatusline` npm globals in
+`~/.nvm/versions/node/<declared-version>` without lifecycle scripts, using empty temporary npm configuration files
+and the public npm registry. It never reads or changes `~/.npmrc`.
+
+Use the declared Node.js runtime and put its `bin` directory on the PATH of processes that need `node`, `npx` or
+`mcporter`. Globals do not carry over to another Node.js line. In particular, `npx ccstatusline` may fetch from
+npm if its local copy is unavailable. A manual upgrade of a managed global is reverted by configure.
+
+`~/.mcporter/mcporter.json` is initialized only if absent. Add missing servers yourself in an existing file.
+Set `AIKIDO_API_KEY` in the environment that launches mcporter and perform [Atlassian OAuth](../../capabilities/workflow/shared-skills/skills/atlassian-mcp/README.md)
+in your browser. The `npx -y` launches of `@aikidosec/mcp` and `mcp-remote` are unpinned and can fetch code from
+npm. Credentials, logins, and any desired Claude Code plugins are user actions, not configure inputs.
+
+### Claude Code and Antigravity CLI
+
+Configure initializes `~/.local/bin/claude` and `~/.local/bin/agy` from verified upstream releases, then leaves
+updates to each tool's own updater. Reruns check and report existing installations without enforcing the initial
+version. A conflicting launcher is preserved; inspect it manually if the version or native-layout check fails.
+Neither upstream bootstrap script nor `agy install` is run by configure.
+
+Launch `claude` or `agy` in the user session and complete the respective sign-in flow. Configure does not manage
+login state or install Claude plugins; install the official plugin referenced in the initial settings yourself if
+wanted. `~/.claude` and `~/.config/ccstatusline` are initialized independently only while absent. Existing paths
+stay untouched. Fresh Claude defaults link to the MirrorOS shared skill store and use the declared Node.js line
+for the ccstatusline launcher.
+
+### markitdown recovery
+
+Run inspection or recovery as the target user. Configure uses `/usr/bin/python`, never downloads another
+interpreter, and installs only the declared format extras. The commands below assume the default uv tool
+locations (`${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools` and `~/.local/bin`).
+
+| Symptom | Cause | Inspect or recover |
+| --- | --- | --- |
+| `markitdown --version` fails after a Python upgrade | The old uv tool environment still points to an unavailable interpreter | Run `UV_NO_CONFIG=1 UV_PYTHON_DOWNLOADS=never uv tool install --python /usr/bin/python --reinstall 'markitdown[docx,pdf,pptx]==0.1.9'`, then `~/.local/bin/markitdown --version`. Configure also attempts this repair. |
+| uv refuses the Arch interpreter | The declared release requires Python `>=3.10,<3.15` | Run `/usr/bin/python --version`. If unsupported, wait for a compatible MirrorOS pin, then rerun configure; do not download another interpreter for this managed tool. |
+| Configure reports a non-uv entry point | A manual or pip/pipx install occupies `~/.local/bin/markitdown` | Run `ls -l ~/.local/bin/markitdown` and `pipx list` if installed. After verifying ownership, uninstall with the original installer (for example `pipx uninstall markitdown`), or run `mv -i -- ~/.local/bin/markitdown ~/.local/bin/markitdown.backup`; rerun configure. Do not force uv to overwrite it. |
+| User-added extras disappear after repair | Reinstallation restores the declared extras | Inspect with `uv tool list --show-paths`. Keep additional extras project-owned, for example use `uv run --python /usr/bin/python --with 'markitdown[docx,pdf,pptx,xlsx]==0.1.9' markitdown --version` in the project. |
+| Tool ownership or version is unclear | PATH may select another installation | Run `command -v markitdown`, `readlink -- ~/.local/bin/markitdown`, `uv tool list --show-paths`, and `~/.local/bin/markitdown --version`. |
+
+### Private npm registry
+
+In the user session, connect the required VPN through the OpenConnect plugin. Select the declared NVM Node.js
+line and run `gcloud auth application-default login`. From the project, run its approved setup script that uses
+`npx google-artifactregistry-auth` to refresh the short-lived token in the user's npm configuration, then run
+`npm install`. When the token expires, rerun the project script with the VPN connected and refresh Application
+Default Credentials if prompted. Without the VPN, check VPN and DNS reachability before troubleshooting npm
+authentication. Keep registry identifiers, npm configuration, credentials and raw private logs out of evidence.
+The workflow is user-owned; configure's npm installs are isolated from it.
 
 ## Evidence
 

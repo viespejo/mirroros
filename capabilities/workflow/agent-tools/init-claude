@@ -1,0 +1,60 @@
+#!/usr/bin/bash
+# Runs as the target user: bash -s -- <claude|ccstatusline> <base64 tar.gz>.
+set -Eeuo pipefail
+
+kind=${1:?}
+case "$kind" in
+  claude) destination="$HOME/.claude" ;;
+  ccstatusline) destination="$HOME/.config/ccstatusline" ;;
+  *) exit 6 ;;
+esac
+fail() { printf '%s: %s\n' "$kind" "$*" >&2; exit 4; }
+exists() { [[ -e "$destination" || -L "$destination" ]]; }
+preserve() { printf 'unchanged (preserved %s)\n' "$kind"; }
+if exists; then
+  preserve
+  exit 0
+fi
+
+encoded=${2:?}
+parent="${destination%/*}"
+if [[ -L "$parent" || ( -e "$parent" && ! -d "$parent" ) ]]; then
+  preserve
+  exit 0
+fi
+mkdir -p -- "$parent"
+staging="$(mktemp -d "$parent/.mirroros-$kind.XXXXXXXX")"
+trap 'rm -rf -- "$staging"' EXIT
+trap 'exit 3' INT
+trap 'exit 5' TERM HUP
+payload="$staging/defaults"
+mkdir -m 700 -- "$payload"
+printf '%s' "$encoded" | base64 -d | tar -xz -C "$payload" --no-same-owner --no-same-permissions ||
+  fail 'defaults could not be unpacked'
+[[ -z "$(find "$payload" ! -type f ! -type d -print -quit)" && -f "$payload/settings.json" ]] ||
+  fail 'invalid defaults payload'
+
+if [[ "$kind" == claude ]]; then
+  skills_root="${XDG_DATA_HOME:-$HOME/.local/share}/mirroros/skills"
+  [[ "$skills_root" == /* && -d "$skills_root" && ! -L "$skills_root" ]] || fail 'shared skill store is unavailable'
+  mkdir -- "$payload/skills"
+  for name in aikido-mcp archify atlassian-mcp show-me teach wait-what; do
+    [[ -d "$skills_root/$name" && ! -L "$skills_root/$name" &&
+      -f "$skills_root/$name/SKILL.md" && ! -L "$skills_root/$name/SKILL.md" ]] || fail "shared skill is unavailable: $name"
+    ln -sT -- "$skills_root/$name" "$payload/skills/$name"
+  done
+fi
+
+if mv -nT -- "$payload" "$destination"; then
+  if [[ ! -d "$payload" ]]; then
+    printf 'changed\n'
+  elif exists; then
+    preserve
+  else
+    fail 'defaults could not be published'
+  fi
+elif exists; then
+  preserve
+else
+  fail 'defaults could not be published'
+fi

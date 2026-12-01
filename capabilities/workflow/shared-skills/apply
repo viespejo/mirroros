@@ -1,0 +1,30 @@
+#!/usr/bin/bash
+# Prepare shared skills before any consumer initializes its defaults.
+set -Eeuo pipefail
+
+node_version="$(cfg_node_version)" || exit 6
+skills="$(tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$STEP_DIR/skills" -cf - . | gzip -n | base64 -w0)"
+external="$(base64 -w0 < "$STEP_DIR/external-skills")"
+manual="$(base64 -w0 < "$STEP_DIR/manual-skill.mjs")"
+cfg_user_script "$STEP_DIR/init-skills" apply "$node_version" "$skills" "$external" "$manual"
+read -r _ state <<< "$CFG_USER_SCRIPT_RESULT"
+case "$state" in
+  initialized)
+    while read -r kind url branch commit; do
+      case "$kind" in
+        skills-cli)
+          [[ "$url" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 6
+          cfg_source_record skills-cli https://registry.npmjs.org/skills declared '' "$url" ;;
+        skill-source)
+          [[ "$branch" == refs/heads/* && "$commit" =~ ^[0-9a-f]{40}$ ]] || exit 6
+          [[ "$url" =~ ^https://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)\.git$ ]] || exit 6
+          cfg_source_record "skills:${BASH_REMATCH[1]}" "$url" "$branch" "$commit" '' ;;
+        '') ;;
+        *) exit 6 ;;
+      esac
+    done < <(tail -n +2 <<< "$CFG_USER_SCRIPT_RESULT")
+    ;;
+  preserved) cfg_log 'shared skill store preserved' ;;
+  *) exit 6 ;;
+esac
+cfg_require cfg_user_script "$STEP_DIR/init-skills" check

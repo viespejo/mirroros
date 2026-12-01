@@ -3,11 +3,11 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "Git and SSH follow editor; runtime tools follow utilities; clipboard is step 31 of 37 before shell" {
-  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:10:3}" "${CFG_STEPS[@]:17:4}" "${CFG_STEPS[@]:28:4}"' \
+@test "Git and SSH follow editor; runtime tools follow utilities; clipboard is step 33 of 39 before shell" {
+  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:10:3}" "${CFG_STEPS[@]:13:2}" "${CFG_STEPS[@]:18:5}" "${CFG_STEPS[@]:30:4}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'37\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'39\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"
@@ -557,9 +557,27 @@ cfg_unit_reload systemd-logind /etc/power-key.conf'
 }
 
 @test "apply scripts never invoke effectful base commands directly" {
+  local script line
   while IFS= read -r -d '' script; do
-    ! grep -vE '^[[:space:]]*(#|cfg_run_host install )' "$script" |
-      grep -En '(^|[;&|()[:space:]])((/usr)?/bin/)?(pacman|systemctl|install|runuser)([[:space:]]|$)'
+    while IFS= read -r line; do
+      # The next contract checks these exact wrapper calls and the bounded transaction.
+      if [[ "$script" == "$CFG_SOURCE_ROOT/capabilities/desktop/browser/apply" ]]; then
+        case "$line" in
+          'info=$(cfg_exec env LC_ALL=C pacman -Qi -- google-chrome 2>/dev/null) || return 1' | \
+          'cfg_exec runuser -u "$TARGET_USER" -- bash -c '\''' | \
+          'installed=$(cfg_exec pacman -Q -- google-chrome)' | \
+          "foreign=\$(cfg_exec pacman -Q -- google-chrome 2>/dev/null) || foreign=''" | \
+          'transaction=(pacman -U --noconfirm -- "$package")' | \
+          'cfg_run "${transaction[@]}" || { printf '\''Chrome installation failed; review pacman output and rerun configure.\n'\'' >&2; exit 5; }' | \
+          'cfg_require test "$(cfg_exec pacman -Q -- google-chrome)" = "google-chrome $version"' | \
+          'handler=$(cfg_exec runuser -u "$TARGET_USER" -- xdg-mime query default x-scheme-handler/https 2>/dev/null) || handler='\'''\''') continue ;;
+        esac
+      fi
+      printf 'Unexpected base command in %s: %s\n' "$script" "$line" >&2
+      return 1
+    done < <(grep -vE '^[[:space:]]*(#|cfg_run_host install )' "$script" |
+      grep -E '(^|[;&|()[:space:]])((/usr)?/bin/)?(pacman|systemctl|install|runuser)([[:space:]]|$)' |
+      sed -E 's/^[[:space:]]+//')
   done < <(find "$CFG_SOURCE_ROOT/capabilities" -type f -name apply -print0)
 }
 
@@ -1692,6 +1710,10 @@ editor_clone_fixture() {
 }
 
 pi_step() {
+  printf 'CFG_STEPS=(workflow/shared-skills workflow/pi)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
+}
+
+pi_only_step() {
   printf 'CFG_STEPS=(workflow/pi)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
 }
 
@@ -1873,21 +1895,17 @@ pi_init_payload() {
     gzip -n | base64 -w0
 }
 
-pi_init_skills() {
-  tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$CFG_SOURCE_ROOT/capabilities/workflow/pi/skills" -cf - . |
-    gzip -n | base64 -w0
-}
-
 # Runs init-pi alone as the fixture user with a directory of command shims first on PATH.
 pi_init_direct() {
-  local payload skills external manual specs
+  local payload specs
   payload="$(pi_init_payload)"
-  skills="$(pi_init_skills)"
-  external="$(base64 -w0 < "$CFG_SOURCE_ROOT/capabilities/workflow/pi/external-skills")"
-  manual="$(base64 -w0 < "$CFG_SOURCE_ROOT/capabilities/workflow/pi/manual-skill.mjs")"
   mapfile -t specs < "$CFG_SOURCE_ROOT/capabilities/workflow/pi/npm-packages"
-  run env HOME="$CFG_TEST_HOME" PATH="$1:$PATH" bash --noprofile --norc -s -- apply v24.22.0 "$payload" "$skills" "$external" "$manual" "${specs[@]}" \
+  run env HOME="$CFG_TEST_HOME" PATH="$1:$PATH" bash --noprofile --norc -s -- apply v24.22.0 "$payload" "${specs[@]}" \
     < "$CFG_TEST_DIR/code/capabilities/workflow/pi/init-pi"
+}
+
+shared_only_step() {
+  printf 'CFG_STEPS=(workflow/shared-skills)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
 }
 
 @test "a fresh Pi initialization publishes the defaults, prompts and extension links as the user and a rerun has no effects" {
@@ -1917,16 +1935,16 @@ pi_init_direct() {
   [ "$(grep -c '^npm install --prefix ' "$CFG_TEST_CALLS")" -eq 1 ]
   [ "$(grep -c '^npm-isolation .* true$' "$CFG_TEST_CALLS")" -eq 1 ]
   for skill in aikido-mcp atlassian-mcp; do
-    [ "$(readlink "$agent/skills/$skill")" = "$CFG_TEST_HOME/.local/share/mirroros/pi/skills/$skill" ]
-    diff -r "$CFG_SOURCE_ROOT/capabilities/workflow/pi/skills/$skill" "$agent/skills/$skill"
+    [ "$(readlink "$agent/skills/$skill")" = "$CFG_TEST_HOME/.local/share/mirroros/skills/$skill" ]
+    diff -r "$CFG_SOURCE_ROOT/capabilities/workflow/shared-skills/skills/$skill" "$agent/skills/$skill"
   done
   [ "$(find "$agent/skills" -mindepth 1 -maxdepth 1 | wc -l)" -eq 6 ]
   [ "$(stat -c %a "$agent/skills/aikido-mcp/SKILL.md")" = 644 ]
   for skill in teach wait-what show-me archify; do
     [ -d "$agent/skills/$skill" ]
-    [ ! -L "$agent/skills/$skill" ]
+    [ "$(readlink "$agent/skills/$skill")" = "$CFG_TEST_HOME/.local/share/mirroros/skills/$skill" ]
     [ "$(grep -c '^disable-model-invocation: true$' "$agent/skills/$skill/SKILL.md")" -eq 1 ]
-    [ "$(stat -c %a "$agent/skills/$skill" "$agent/skills/$skill/SKILL.md" | tr '\n' ' ')" = '755 644 ' ]
+    [ "$(stat -Lc %a "$agent/skills/$skill" "$agent/skills/$skill/SKILL.md" | tr '\n' ' ')" = '755 644 ' ]
   done
   [ ! -e "$agent/skills/grill-me" ]
   [ "$(< "$agent/skills/teach/LICENSE")" = 'upstream license' ]
@@ -1943,7 +1961,7 @@ pi_init_direct() {
   grep -qF $'skills:humanlayer/skills\thttps://github.com/humanlayer/skills.git\trefs/heads/main\t653b6411c1f70c275a18e37673b042ff99f67ceb' "$CFG_TEST_DIR/pi-init/sources.tsv"
   grep -qF $'skills:tt-a1i/archify\thttps://github.com/tt-a1i/archify.git\trefs/heads/main\tba701d20a55ed6f139484d9ead7ff45671fe40eb' "$CFG_TEST_DIR/pi-init/sources.tsv"
   grep -qF $'skills-cli\thttps://registry.npmjs.org/skills\tdeclared\t\t1.7.2' "$CFG_TEST_DIR/pi-init/sources.tsv"
-  refute compgen -G "$CFG_TEST_HOME/.local/share/mirroros/pi/skills/.staging.*" > /dev/null
+  refute compgen -G "$CFG_TEST_HOME/.local/share/mirroros/.shared-skills.*" > /dev/null
   [ "$(stat -c %a "$CFG_TEST_HOME/.pi" "$agent" "$agent/settings.json" | tr '\n' ' ')" = '755 755 644 ' ]
   [ ! -e "$CFG_TEST_HOME/.pi/.mirroros-pi-staging" ]
   refute compgen -G "$CFG_TEST_HOME/.pi.mirroros.*" > /dev/null
@@ -1965,7 +1983,7 @@ pi_init_direct() {
 
 @test "an existing Pi directory with unknown files is preserved byte for byte and nothing runs inside it" {
   local pi="$CFG_TEST_HOME/.pi" before
-  pi_step
+  pi_only_step
   pi_node_fixture
   mkdir -p "$pi/agent/npm" "$pi/unknown"
   printf '{"mine":true}\n' > "$pi/agent/settings.json"
@@ -2017,7 +2035,7 @@ pi_init_direct() {
 
 @test "a failed Pi initialization publishes nothing and the rerun initializes" {
   local pi="$CFG_TEST_HOME/.pi" defaults="$CFG_TEST_DIR/code/capabilities/workflow/pi/defaults"
-  pi_step
+  pi_only_step
   pi_node_fixture
   sed -i 's/"enabled": false/"enabled": true/' "$defaults/settings.json"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-voice"
@@ -2034,6 +2052,7 @@ pi_init_direct() {
   [ ! -e "$pi" ]
   refute compgen -G "$CFG_TEST_HOME/.pi.mirroros.*" > /dev/null
   mkdir "$CFG_TEST_HOME/code/pi-config/extensions/planning"
+  pi_step
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-retry"
   [ "$status" -eq 0 ]
   [[ "$output" == *'workflow/pi: changed'* ]]
@@ -2042,8 +2061,8 @@ pi_init_direct() {
 }
 
 @test "a failed or mismatched Pi package installation publishes nothing, delivers no skills and the rerun initializes" {
-  local pi="$CFG_TEST_HOME/.pi" skills="$CFG_TEST_HOME/.local/share/mirroros/pi"
-  pi_step
+  local pi="$CFG_TEST_HOME/.pi" skills="$CFG_TEST_HOME/.local/share/mirroros/skills"
+  pi_only_step
   pi_node_fixture
   export CFG_TEST_NPM_PACKAGES_FAIL=1
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-packages-failed"
@@ -2061,15 +2080,16 @@ pi_init_direct() {
   [ ! -e "$pi" ]
   [ ! -e "$skills" ]
   refute compgen -G "$CFG_TEST_HOME/.pi.mirroros.*" > /dev/null
+  pi_step
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-packages-retry"
   [ "$status" -eq 0 ]
   [ -f "$pi/agent/npm/node_modules/pi-mermaid/package.json" ]
   [ -L "$pi/agent/skills/atlassian-mcp" ]
 }
 
-@test "a failed external Pi skill resolution, installation or validation publishes nothing, delivers no skills and the rerun initializes" {
-  local pi="$CFG_TEST_HOME/.pi" skills="$CFG_TEST_HOME/.local/share/mirroros/pi" case_name message
-  pi_step
+@test "a failed external shared skill resolution, installation or validation publishes nothing, delivers no skills and the rerun succeeds without Pi" {
+  local pi="$CFG_TEST_HOME/.pi" skills="$CFG_TEST_HOME/.local/share/mirroros/skills" case_name message
+  shared_only_step
   pi_node_fixture
   for case_name in 'CFG_TEST_SKILLS_RESOLVE_FAIL=1|could not be resolved' 'CFG_TEST_SKILLS_FETCH_FAIL=1|could not be fetched at' \
     'CFG_TEST_SKILLS_INSTALL_FAIL=1|upstream skills could not be installed' 'CFG_TEST_SKILLS_ALTER=1|differs from its upstream source' \
@@ -2083,18 +2103,24 @@ pi_init_direct() {
     grep -q 'nothing was published' "$CFG_TEST_DIR/pi-skill-failure/configure.log"
     [ ! -e "$pi" ]
     [ ! -e "$skills" ]
-    refute compgen -G "$CFG_TEST_HOME/.pi.mirroros.*" > /dev/null
+    refute compgen -G "${skills%/*}/.shared-skills.*" > /dev/null
     rm -rf "$CFG_TEST_DIR/pi-skill-failure"
   done
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-skill-retry"
   [ "$status" -eq 0 ]
-  [ -f "$pi/agent/skills/archify/SKILL.md" ]
-  [ -L "$pi/agent/skills/atlassian-mcp" ]
+  [ -f "$skills/archify/SKILL.md" ]
+  [ -f "$skills/atlassian-mcp/SKILL.md" ]
+  [ ! -e "$pi" ]
+  : > "$CFG_TEST_CALLS"
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/shared-rerun"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'workflow/shared-skills: unchanged'* ]]
+  refute grep -qE '^(npx |git .* (fetch|ls-remote) )' "$CFG_TEST_CALLS"
 }
 
-@test "an external Pi skill name that repeats an owned or declared name is rejected before publication" {
-  local pi="$CFG_TEST_HOME/.pi" file="$CFG_TEST_DIR/code/capabilities/workflow/pi/external-skills"
-  pi_step
+@test "an external shared skill name that repeats an owned or declared name is rejected before publication" {
+  local pi="$CFG_TEST_HOME/.pi" file="$CFG_TEST_DIR/code/capabilities/workflow/shared-skills/external-skills"
+  shared_only_step
   pi_node_fixture
   printf 'https://github.com/tt-a1i/archify.git archify aikido-mcp\n' > "$file"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-skill-duplicate"
@@ -2112,19 +2138,19 @@ pi_init_direct() {
   refute grep -q '^npx ' "$CFG_TEST_CALLS"
 }
 
-@test "owned Pi skills never replace a different existing delivery and an identical one is accepted" {
-  local pi="$CFG_TEST_HOME/.pi" root="$CFG_TEST_HOME/.local/share/mirroros/pi/skills" before
-  pi_step
+@test "the shared skill store preserves conflicts and publishes only a complete store" {
+  local pi="$CFG_TEST_HOME/.pi" root="$CFG_TEST_HOME/.local/share/mirroros/skills" before
+  shared_only_step
   pi_node_fixture
   mkdir -p "$root/aikido-mcp"
   printf 'mine\n' > "$root/aikido-mcp/SKILL.md"
   before="$(pi_snapshot "$root")"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-skill-conflict"
   [ "$status" -eq 5 ]
-  grep -q 'exists with different content' "$CFG_TEST_DIR/pi-skill-conflict/configure.log"
+  grep -q 'exists but is incomplete' "$CFG_TEST_DIR/pi-skill-conflict/configure.log"
   [ "$(pi_snapshot "$root")" = "$before" ]
   [ ! -e "$pi" ]
-  refute compgen -G "$root/.staging.*" > /dev/null
+  refute compgen -G "${root%/*}/.shared-skills.*" > /dev/null
   rm -rf "$root/aikido-mcp"
   mkdir -p "$CFG_TEST_DIR/elsewhere"
   ln -s "$CFG_TEST_DIR/elsewhere" "$root/aikido-mcp"
@@ -2133,13 +2159,12 @@ pi_init_direct() {
   [ "$(readlink "$root/aikido-mcp")" = "$CFG_TEST_DIR/elsewhere" ]
   [ -z "$(ls -A "$CFG_TEST_DIR/elsewhere")" ]
   [ ! -e "$pi" ]
-  rm -f "$root/aikido-mcp"
-  cp -r "$CFG_SOURCE_ROOT/capabilities/workflow/pi/skills/aikido-mcp" "$root/aikido-mcp"
+  rm -rf "$root"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-skill-identical"
   [ "$status" -eq 0 ]
-  [ "$(readlink "$pi/agent/skills/aikido-mcp")" = "$root/aikido-mcp" ]
-  [ "$(readlink "$pi/agent/skills/atlassian-mcp")" = "$root/atlassian-mcp" ]
-  diff -r "$CFG_SOURCE_ROOT/capabilities/workflow/pi/skills/atlassian-mcp" "$root/atlassian-mcp"
+  [ ! -e "$pi" ]
+  [ -f "$root/archify/SKILL.md" ]
+  diff -r "$CFG_SOURCE_ROOT/capabilities/workflow/shared-skills/skills/atlassian-mcp" "$root/atlassian-mcp"
 }
 
 @test "an interrupted Pi initialization leaves no staging and no ~/.pi" {
@@ -2187,6 +2212,7 @@ pi_init_direct() {
 
 @test "init-pi decides initialize-only before any write and the Pi defaults are portable and keep voice disabled" {
   local directory="$CFG_SOURCE_ROOT/capabilities/workflow/pi" guard write
+  local shared="$CFG_SOURCE_ROOT/capabilities/workflow/shared-skills"
   refute grep -nE 'sudo|systemctl|pacman' "$directory/init-pi"
   refute grep -rniE '/home/|\.zcustom|token|secret|password|api[_-]?key|bearer' "$directory/defaults"
   refute grep -rq 'managed by MirrorOS' "$directory/defaults"
@@ -2199,11 +2225,11 @@ pi_init_direct() {
   [ "$(grep -cE '^[^#]*npm install ' "$directory/init-pi")" -eq 1 ]
   grep -qE 'npm install --prefix .* --ignore-scripts --legacy-peer-deps --no-audit --no-fund' "$directory/init-pi"
   grep -q 'NPM_CONFIG_IGNORE_SCRIPTS=true' "$directory/init-pi"
-  [ "$(wc -l < "$directory/external-skills")" -eq 3 ]
-  refute grep -vE '^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.git [A-Za-z0-9._/-]+( [a-z0-9]+(-[a-z0-9]+)*)+$' "$directory/external-skills"
-  [ "$(grep -cE '^[^#]*npx ' "$directory/init-pi")" -eq 1 ]
-  grep -qE 'skills_cli_version=[0-9]+\.[0-9]+\.[0-9]+$' "$directory/init-pi"
-  grep -q 'NPM_CONFIG_IGNORE_SCRIPTS=true' "$directory/init-pi"
+  [ "$(wc -l < "$shared/external-skills")" -eq 3 ]
+  refute grep -vE '^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.git [A-Za-z0-9._/-]+( [a-z0-9]+(-[a-z0-9]+)*)+$' "$shared/external-skills"
+  [ "$(grep -cE '^[^#]*npx ' "$shared/init-skills")" -eq 1 ]
+  grep -qE 'skills_cli_version=[0-9]+\.[0-9]+\.[0-9]+$' "$shared/init-skills"
+  grep -q 'NPM_CONFIG_IGNORE_SCRIPTS=true' "$shared/init-skills"
   [ "$(wc -l < "$directory/npm-packages")" -eq 6 ]
   refute grep -vE '^(@[a-z0-9._-]+/)?[a-z0-9._-]+@[0-9]+\.[0-9]+\.[0-9]+$' "$directory/npm-packages"
   run node --eval 'const fs = require("node:fs");
@@ -2212,10 +2238,11 @@ const selected = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).packages
   .map((e) => (typeof e === "string" ? e : e.source).slice(4)).sort();
 process.exit(JSON.stringify(declared) === JSON.stringify(selected) ? 0 : 1)' "$directory/defaults/settings.json" "$directory/npm-packages"
   [ "$status" -eq 0 ]
-  [ "$(cd "$directory/skills" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum)" = \
+  [ "$(cd "$shared/skills" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum)" = \
     "$(printf '%s\n' \
       'e91628ab05d758ae7f4eb9434dda2b6af2e9507f562ba81519a094998da427ba  ./aikido-mcp/README.md' \
       '6900d5436d1aa1e57b7b60b0f8b3f1813556eff1e77ddaabe4b6081847fc6f9b  ./aikido-mcp/SKILL.md' \
+      '59c10c6303a913e003379b6d0f9393fc8e014ea3d9fd6ffa40e81f23db78fa84  ./atlassian-mcp/README.md' \
       '7cc7c7d4de1ba934eeecc53527750f7b8cc93704f4613c8bafdc596dfb9bac03  ./atlassian-mcp/SKILL.md' | sha256sum)" ]
   run node --eval 'const s = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
 process.exit(s.voice.enabled === false && s.voice.ttsEnabled === false ? 0 : 1)' "$directory/defaults/settings.json"
