@@ -46,6 +46,7 @@ never project-owned QML.
 | Bluetooth | configure | BlueZ (bluez and bluez-utils) | Story 4.4 reviewed provider selection; permanent bluetoothctl terminal path; [hardware procedure](procedures/hardware.md) |
 | Corporate Cisco OpenConnect VPN | configure | networkmanager-openconnect with OpenConnect authentication | Story 4.4 scope addition for daily corporate connectivity; NetworkManager owns routes and DNS; owned `vpn-connect`/`vpn-profile` commands for terminal authentication and verified disconnect, launched from the network panel under [ADR 0025](adr/0025-shell-panels.md); private profile procedure in the [hardware procedure](procedures/hardware.md#private-corporate-vpn-procedure) |
 | Package updates with AUR review | configure | yay | Story 4.7 |
+| Occasional tailnet access | configure | Arch Tailscale | Stopped and disabled by default; attended login and optional operator control; [ADR 0037](adr/0037-tailscale-service-control-and-panel.md) |
 
 ### Hardware
 

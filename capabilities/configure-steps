@@ -29,6 +29,7 @@ CFG_STEPS=(
   system/fingerprint
   system/network
   system/vpn
+  system/tailscale
   system/keyboard
   desktop/compositor/providers/hyprland
   desktop/screenshot

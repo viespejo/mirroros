@@ -9,7 +9,7 @@
       "center": [{ "id": "omarchy.clock", "format": "dddd HH:mm", "formatAlt": "d MMMM 'W'ww yyyy", "verticalFormat": "HH\n—\nmm" }],
       "centerEnd": [{ "id": "omarchy.elsewhen" }, { "id": "omarchy.weather" }],
       "right": [
-        { "id": "omarchy.tray" }, { "id": "omarchy.keyboard-layout" },
+        { "id": "omarchy.tray" }, { "id": "omarchy.keyboard-layout" }, { "id": "mirroros.tailscale" },
         { "id": "omarchy.bluetooth" }, { "id": "omarchy.network" },
         { "id": "omarchy.microphone" }, { "id": "omarchy.audio" }, { "id": "omarchy.monitor" }, { "id": "omarchy.power" }
       ]

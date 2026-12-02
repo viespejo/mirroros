@@ -56,6 +56,17 @@ function parseActiveApSignal(raw) {
 // browser keeps plain HTTP and the portal can intercept it.
 var captivePortalUrl = "http://neverssl.com/"
 
+// Exit codes from the owned tailscale-exit-node command.
+function captivePortalPauseAction(exitCode) {
+  if (exitCode === 0 || exitCode === 10 || exitCode === 11) return "open"
+  if (exitCode === 12) return "refused"
+  return "failed"
+}
+
+function shouldRestoreExitNode(connectivity, pauseRunning, restoreRunning) {
+  return connectivity === "full" && !pauseRunning && !restoreRunning
+}
+
 function connectivityState(kind, connectivity, states, checksEnabled) {
   if (kind === "disconnected") return "none"
   // Ignore stale cached results when the operator has disabled probing.
@@ -516,6 +527,8 @@ if (typeof module !== "undefined") {
     parseActiveApSignal: parseActiveApSignal,
     connectivityState: connectivityState,
     captivePortalUrl: captivePortalUrl,
+    captivePortalPauseAction: captivePortalPauseAction,
+    shouldRestoreExitNode: shouldRestoreExitNode,
     formatHeaderSpeed: formatHeaderSpeed,
     formatHeaderFreq: formatHeaderFreq,
     headerDetail: headerDetail,

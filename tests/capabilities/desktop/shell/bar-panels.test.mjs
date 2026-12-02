@@ -77,9 +77,10 @@ test('positional panels count drawn panel icons of one monitor and skip non-pane
   assert.equal(names('').length, 5);
 });
 
-test('the default right section numbers Bluetooth 1, network 2, audio 3, display 4 and power 5', () => {
+test('the default right section places Tailscale after the keyboard layout', () => {
   const defaults = JSON.parse(readFileSync(new URL('defaults.json', shell), 'utf8'));
   const right = defaults.bar.layout.right.map(entry => entry.id);
+  assert.deepEqual(right.slice(0, 3), ['omarchy.tray', 'omarchy.keyboard-layout', 'mirroros.tailscale']);
   const isPanel = id => {
     const component = bar.match(new RegExp(`"${id.replace('.', '\\.')}": (\\w+)`))[1];
     const widget = bar.match(new RegExp(`id: ${component}; Widgets\\.(\\w+) \\{`))[1];
@@ -87,7 +88,7 @@ test('the default right section numbers Bluetooth 1, network 2, audio 3, display
   };
   const slots = right.map(id => ({ region: 'right', moduleName: id, screenName: 'A', panel: isPanel(id), drawn: true }));
   assert.deepEqual([...model.panelSlots(['right'], { right: right.map(id => ({ id })) }, slots, 'A')].map(s => s.moduleName),
-    ['omarchy.bluetooth', 'omarchy.network', 'omarchy.audio', 'omarchy.monitor', 'omarchy.power']);
+    ['mirroros.tailscale', 'omarchy.bluetooth', 'omarchy.network', 'omarchy.audio', 'omarchy.monitor', 'omarchy.power']);
 });
 
 test('panel IPC targets are declared once, outside the per-screen bar, with open/close/toggle only', () => {

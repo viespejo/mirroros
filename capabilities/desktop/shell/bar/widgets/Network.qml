@@ -19,8 +19,8 @@ import "../../panels/network/Model.js" as Model
 // chosen, current and switching states distinct with Automatic as a pill;
 // packet loss is urgent only past the ADR 0028 threshold and network-status
 // (which pings) runs only while the panel is open; the captive-portal action
-// opens a fixed plain-HTTP URL with xdg-open; clipboard copy passes the value
-// as argv. Removed: QR sharing, speed test, enterprise identity field and
+// pauses any Tailscale exit node before opening a fixed plain-HTTP URL with
+// xdg-open; clipboard copy passes the value as argv. Removed: QR sharing, speed test, enterprise identity field and
 // credential script (an Advanced action opens nmtui instead). Kept from
 // MirrorOS: the missing-provider glyph and actionable tooltip. MirrorOS-owned
 // with no upstream source: the VPN section (ADR 0025 G8, plan 02-30).
@@ -32,6 +32,7 @@ Panel {
   readonly property string statusCommand: "/usr/share/mirroros/hardware/network-status"
   readonly property string bandCommand: "/usr/share/mirroros/hardware/network-band"
   readonly property string dnsTool: "/usr/share/mirroros/hardware/network-dns"
+  readonly property string exitNodeCommand: "/usr/share/mirroros/hardware/tailscale-exit-node"
   readonly property string enterpriseHint: "Enterprise network: use Advanced…"
   // Custom DNS runs in foot: network-dns names the target profile and reads
   // the servers; empty input exits 6 without a change. Arguments arrive as
@@ -44,7 +45,7 @@ Panel {
     root.controller.hide()
     cancelPasswordPrompt()
     dismissDnsConfirmation()
-    portalLaunchFailed = false
+    portalError = ""
   }
 
   function cancelPasswordPrompt() {
@@ -113,7 +114,7 @@ Panel {
   // header profile it names ({ provider, uuid, name }). Focus starts on Cancel.
   property var dnsConfirmation: null
   property bool dnsConfirmApplyFocused: false
-  property bool portalLaunchFailed: false
+  property string portalError: ""
 
   // MirrorOS-owned VPN section (ADR 0025 G8, plan 02-30), no upstream source.
   // OpenConnect profiles come from `vpn-profile list`; Connect opens
@@ -360,7 +361,7 @@ Panel {
       dnsIndex = idx >= 0 ? idx : 0
       syncBandIndex()
       dismissDnsConfirmation()
-      portalLaunchFailed = false
+      portalError = ""
       cursorActive = hasCaptivePortal
       refreshVpn()
     } else {
@@ -562,6 +563,7 @@ Panel {
 
   onConnectionKeyChanged: Qt.callLater(checkConnectivity)
   onConnectivityChecksEnabledChanged: Qt.callLater(checkConnectivity)
+  onConnectivityChanged: Qt.callLater(restoreExitNode)
   onHasCaptivePortalChanged: {
     if (hasCaptivePortal && opened && passwordSsid === "") {
       focusSection = "portal"
@@ -570,7 +572,7 @@ Panel {
       focusSection = headerActionCount > 0 ? "header" : "dns"
       headerIndex = 0
     }
-    if (!hasCaptivePortal) portalLaunchFailed = false
+    if (!hasCaptivePortal) portalError = ""
   }
   onRestrictedChanged: {
     connectionPhraseSwap.stop()
@@ -582,22 +584,43 @@ Panel {
   }
 
   function openCaptivePortal() {
-    if (!hasCaptivePortal || portalProc.running) return
-    // Explicit user action only. argv (not a shell string), and a fixed HTTP
-    // URL: let the browser handle the redirect without trusting portal input.
-    // MirrorOS: the default browser opens it directly; there is no Tailscale
-    // exit node to pause (TODO-023) and no web-app window to close afterwards.
-    // connectivityPoll keeps re-checking until the sign-in completes.
-    portalLaunchFailed = false
-    portalProc.running = true
+    if (!hasCaptivePortal || pauseExitNodeProc.running || restoreExitNodeProc.running || portalProc.running) return
+    portalError = ""
+    pauseExitNodeProc.running = true
+  }
+
+  function restoreExitNode() {
+    if (Model.shouldRestoreExitNode(connectivity, pauseExitNodeProc.running, restoreExitNodeProc.running)) {
+      // The helper is a no-op without a marker, including at shell startup.
+      restoreExitNodeProc.running = true
+    }
+  }
+
+  Process {
+    id: pauseExitNodeProc
+    command: [root.exitNodeCommand, "pause"]
+    onExited: function(exitCode) {
+      const action = Model.captivePortalPauseAction(exitCode)
+      if (action === "open") portalProc.running = true
+      else if (action === "refused") root.portalError = "Turn off the Tailscale exit node to sign in"
+      else root.portalError = "Could not pause the Tailscale exit node"
+      // Full may have arrived while the pause request was still running.
+      Qt.callLater(root.restoreExitNode)
+    }
+  }
+
+  Process {
+    id: restoreExitNodeProc
+    command: [root.exitNodeCommand, "restore"]
   }
 
   Process {
     id: portalProc
+    // Fixed HTTP URL: let the browser handle the redirect without trusting portal input.
     command: ["uwsm", "app", "--", "xdg-open", Model.captivePortalUrl]
     onExited: function(exitCode) {
       if (exitCode === 0) root.close()
-      else root.portalLaunchFailed = true
+      else root.portalError = "Could not open a web browser"
     }
   }
 
@@ -1033,7 +1056,10 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  Component.onCompleted: refresh()
+  Component.onCompleted: {
+    refresh()
+    Qt.callLater(restoreExitNode)
+  }
 
   // Pulls everything we want about the active route's interface in one shot.
   Process {
@@ -1570,10 +1596,10 @@ Panel {
       }
 
       Text {
-        visible: root.hasCaptivePortal && root.portalLaunchFailed
+        visible: root.hasCaptivePortal && root.portalError !== ""
         width: parent.width
         textFormat: Text.PlainText
-        text: "Could not open a web browser"
+        text: root.portalError
         color: root.bar.urgent
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.bodySmall

@@ -1,0 +1,16 @@
+// managed by MirrorOS configure
+polkit.addRule(function(action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units" || !subject.local || !subject.active) {
+        return polkit.Result.NOT_HANDLED;
+    }
+
+    var unit = action.lookup("unit");
+    var verb = action.lookup("verb");
+    if (unit === "tailscaled.service" && (verb === "start" || verb === "stop")) {
+        return polkit.Result.YES;
+    }
+    if (verb === "start" && unit === "mirroros-tailscale-operator@" + subject.user + ".service") {
+        return polkit.Result.AUTH_SELF;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

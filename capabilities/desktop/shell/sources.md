@@ -136,6 +136,18 @@ repository metadata read on 2026-11-22 and the same version installed on the ref
 (`b894ea7803af6aade63d60a4381e006098ec9c4d`) `glyphnames.json` maps `linux-ferris` to `f323`. The maintainer
 confirmed the rendering on the reference VM during the plan 02-44 acceptance gate.
 
+## Tailscale panel (plan 02-56)
+
+- Source: Omarchy `v4.5.0` (`ac2690cd7be4f47e4a255f5e2e78d904d436b068`),
+  `shell/plugins/panels/tailscale/`. The nine-dot QML glyph is adapted under the upstream MIT license in
+  [`LICENSE.omarchy`](LICENSE.omarchy). See [`UPSTREAM.md`](UPSTREAM.md) for per-file adaptations.
+- Authority: [ADR 0037](../../../docs/adr/0037-tailscale-service-control-and-panel.md). `systemctl` controls the
+  daemon and requests the caller's operator grant; daemon status and read-only preferences are queried only
+  when the system unit is active. The panel checks NetworkManager's active profile types without a connectivity
+  probe; a failed check also blocks exit-node changes. There are no routing or DNS changes by the shell.
+- Coordination: a successful panel Stop discards the same session marker and takes the same lock as the
+  [captive-portal helper](../../system/tailscale/tailscale-exit-node).
+
 ## Upstream material
 
 Per-file provenance, licenses and the pinned Omarchy revision are recorded in

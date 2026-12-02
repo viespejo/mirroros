@@ -1,0 +1,7 @@
+# managed by MirrorOS configure
+[Unit]
+Description=Allow %i to control Tailscale
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/tailscale set --operator=%i

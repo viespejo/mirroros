@@ -1,0 +1,80 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Usage: tailscale-exit-node pause|restore|status
+# Exit codes: 0 paused/restored (or marker present for status), 10 absent/inactive daemon,
+# 11 no active exit node or no applicable marker, 12 pause denied by the daemon, 1 other failure.
+set -u
+
+case "${1:-}" in
+  pause|restore|status) [[ $# == 1 ]] || exit 1 ;;
+  *) printf 'Usage: tailscale-exit-node pause|restore|status\n' >&2; exit 1 ;;
+esac
+
+runtime=${XDG_RUNTIME_DIR:-}
+[[ $runtime == /* && -d $runtime && -O $runtime ]] || exit 1
+marker=$runtime/mirroros-tailscale-exit-node.paused
+
+if [[ $1 == status ]]; then
+  [[ -f $marker ]] && exit 0
+  exit 11
+fi
+
+umask 077
+exec 9>"$runtime/mirroros-tailscale-exit-node.lock" || exit 1
+flock -x -w 10 9 || exit 1
+
+# The native toggle remembers the selected node. The socket authorizes the caller, not the command.
+toggle() {
+  curl -q --silent --show-error --noproxy '*' --max-time 5 \
+    --unix-socket /run/tailscale/tailscaled.sock --request POST --output /dev/null --write-out '%{http_code}' \
+    "http://local-tailscaled.sock/localapi/v0/set-use-exit-node-enabled?enabled=$1" 2>/dev/null
+}
+
+notice() {
+  /usr/bin/mirroros-notification-send "$@" 9>&- >/dev/null 2>&1 || :
+}
+
+if [[ $1 == restore ]]; then
+  [[ -f $marker ]] || exit 11
+  if code=$(toggle true) && [[ $code == 200 ]] && rm -- "$marker"; then
+    notice --app-name mirroros-tailscale 'Tailscale exit node restored'
+    exit 0
+  fi
+  notice -u critical 'Could not restore the Tailscale exit node' 'Re-enable the exit node in Tailscale when online.'
+  exit 1
+fi
+
+command -v tailscale >/dev/null || exit 10
+if systemctl is-active --quiet tailscaled.service; then
+  :
+else
+  case $? in
+    3|4) exit 10 ;;
+    *) exit 1 ;;
+  esac
+fi
+state=$(timeout 5 tailscale status --json 2>/dev/null) || exit 1
+active=$(jq -er 'if type == "object" and (.BackendState | type == "string") then
+                   (.ExitNodeStatus != null) | tostring
+                 else error("invalid Tailscale status") end' <<< "$state" 2>/dev/null) || exit 1
+if [[ $active == false ]]; then
+  [[ -f $marker ]] && exit 0
+  exit 11
+fi
+
+# Create the marker before the request so a shell restart cannot lose a successful pause.
+[[ -f $marker ]] && had_marker=1 || had_marker=0
+: > "$marker" || exit 1
+if code=$(toggle false); then
+  case $code in
+    200)
+      notice --app-name mirroros-tailscale 'Tailscale exit node paused' 'Sign in to the network to restore it.'
+      exit 0 ;;
+    403)
+      # An explicit denial left the daemon unchanged; keep any marker from an earlier pause.
+      (( had_marker )) || rm -- "$marker" || exit 1
+      exit 12 ;;
+  esac
+fi
+# A failed or interrupted request may have reached the daemon. Preserve the recovery marker.
+exit 1

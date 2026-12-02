@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+# Prerequisites: validated packages; curl and jq are supplied by configure.
+# Context: CONFIGURE_CONTEXT, STEP_DIR and shared helpers.
+# Postconditions: the Arch package and tracked policy and command files are delivered.
+# Service state, login and the operator grant belong to the user.
+set -Eeuo pipefail
+
+cfg_packages_ensure "$STEP_DIR/packages"
+
+deliver() {
+  cfg_tracked_file "$STEP_DIR/${1##*/}" "$1" "$2"
+  cfg_require cfg_tracked_file_present "$1"
+}
+
+deliver /etc/systemd/system/tailscaled.service.d/10-mirroros-no-logs.conf 0644
+deliver /etc/polkit-1/rules.d/50-mirroros-tailscale.rules 0644
+deliver /etc/systemd/system/mirroros-tailscale-operator@.service 0644
+deliver /usr/share/mirroros/hardware/tailscale-exit-node 0755
+cfg_require cfg_packages_present "$STEP_DIR/packages"

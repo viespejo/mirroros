@@ -193,6 +193,7 @@ The thirty-four steps run in this order:
 | `system/fingerprint` | fprintd and libfprint on every target; the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate before `pam_fprintd`; the owned reader, enrollment and invitation commands, and the invitation user unit enabled only while its marker is absent; fails on a locally edited `/etc/pam.d/sudo` ([sources](../../capabilities/system/fingerprint/sources.md)) |
 | `system/network` | NetworkManager/systemd-resolved backend and stub, resolver enablement, private migration/recovery and isolated target DNS; no provider/profile edits |
 | `system/vpn` | NetworkManager OpenConnect plugin, with an offline registration check; no corporate profile or connection |
+| `system/tailscale` | Arch Tailscale, telemetry drop-in, scoped polkit rule and operator unit, and the exit-node pause command; no change to service state or login |
 | `system/keyboard` | `mirroros-kanata` built by the user from a reviewed recipe, shipping Kanata, the `mirroros-kanata` system user, the udev grant of the built-in i8042 keyboard and `/dev/uinput`, the `uinput` modules-load entry, the never-enabled session-bound template unit and its polkit rule; the Ferris map and `keyboard-mode` under `/usr/share/mirroros/keyboard`, and the mode restore user unit enabled only. Nothing is started and the user joins no group ([ADR 0033](../adr/0033-session-bound-keyboard-remapping-with-kanata.md), [sources](../../capabilities/system/keyboard/sources.md)) |
 | `desktop/compositor/providers/hyprland` | Session and greeter with the shared resolved-first layout list (`us,es` declared), the approved Story 4.3 and hardware bindings, runtime-only display helper, the greeter layout indicator, Wayland greeter, one uwsm session entry, the file manager chords, and the Hyprland portal backend with `grim`, `hyprland-portals.conf`, the user `xdph.conf` and the portal-dialog window rules |
 | `desktop/screenshot` | Provider-neutral screenshot command with validated modes and optional pre-output annotation, backend status supervision, actionable failures and journal diagnostics ([screenshots](screenshots.md)) |
@@ -503,6 +504,39 @@ recorded only after the effective parameters, the referenced boot files and the 
 are checked; a failed or interrupted regeneration stays pending and is retried by the next run. Configure never
 reboots. See the [greeter and Plymouth procedure](greeter-plymouth.md) for diagnostics and recovery, and its
 [VM qualification record](greeter-plymouth.md#vm-qualification-record) for the bounded VM evidence.
+
+## Tailscale
+
+Configure installs Tailscale but does not enable, disable, start, stop or restart it. A fresh installation leaves
+it disabled and inactive. From a local, active session, use `systemctl start tailscaled.service` and
+`systemctl stop tailscaled.service` without a password. Starting can resume a previously configured connection.
+
+In the default bar, the Tailscale icon is dimmed when the daemon is stopped and highlighted when an exit node is
+active. Turn the **SERVICE** switch on to start the daemon. The tailnet view is read-only until you choose
+**Allow control** in the **TAILNET** row and authenticate. Choose **Log in** when prompted and complete
+authentication in the browser. The panel closes once the desktop URL opener starts and does not collect credentials.
+Once logged in, the **TAILNET** switch
+connects or disconnects the tailnet without stopping the daemon. The machine list labels offline machines and
+offers a copy menu for each machine, including offline ones. Choose **Direct internet** to use the current
+internet connection without disconnecting from the tailnet. The panel blocks exit-node changes while
+NetworkManager reports an active VPN. Turning the **SERVICE** switch off cancels any in-progress panel login,
+stops the daemon, and discards any pending captive-portal pause.
+
+For attended terminal login, run `sudo tailscale up` and follow the authentication URL yourself. To opt in to
+operator control at login, use `sudo tailscale up --operator="$USER"` instead. For a running daemon, the tracked
+`mirroros-tailscale-operator@<user>.service` unit grants the same control and requires self-authentication for your
+own instance. The grant persists after stopping the daemon. It permits changing Tailscale preferences from the
+CLI, including connecting, disconnecting and selecting an exit node; it does not grant general root access.
+
+`--accept-routes` is an explicit user option, not a MirrorOS default. Do not use it with the corporate VPN:
+overlapping Tailscale subnet routes take precedence. Use an exit node only while the corporate VPN is disconnected.
+For concurrent use, leave both options off. MirrorOS does not change routing or DNS to accommodate overlap.
+
+The `TS_NO_LOGS_NO_SUPPORT=true` drop-in opts out of Tailscale daemon log uploads; Tailscale support will not have
+those logs. Configure leaves `/etc/default/tailscaled` untouched. A drop-in change applies at the next daemon
+start after systemd has loaded it. If systemd reports that the loaded unit changed on disk, an administrator
+must run `sudo systemctl daemon-reload` before the next start. Configure does not reload systemd or restart
+an already running daemon to apply the drop-in.
 
 ## Git identity and SSH agent
 

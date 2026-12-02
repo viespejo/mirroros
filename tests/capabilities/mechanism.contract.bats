@@ -3,11 +3,11 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "Git and SSH follow editor; runtime tools follow utilities; clipboard is step 33 of 39 before shell" {
-  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:10:3}" "${CFG_STEPS[@]:13:2}" "${CFG_STEPS[@]:18:5}" "${CFG_STEPS[@]:30:4}"' \
+@test "Git and SSH follow editor; runtime tools follow utilities; Tailscale follows VPN; clipboard is step 34 of 40" {
+  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:10:3}" "${CFG_STEPS[@]:13:2}" "${CFG_STEPS[@]:18:5}" "${CFG_STEPS[@]:28:2}" "${CFG_STEPS[@]:31:4}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'39\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'40\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/vpn\nsystem/tailscale\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"

@@ -320,6 +320,7 @@ MirrorOS exposes no remote product API and introduces no application-specific au
 - User configuration never inherits root privileges for convenience.
 - The complete workflow must not run under a single persistent privileged session.
 - Ferris mode keyboard remapping runs Kanata as the dedicated, unprivileged `mirroros-kanata` system user in the never-enabled, hardened template `mirroros-kanata@<session>.service`, bound to the selecting logind session. A packaged udev rule grants only that user's group the built-in i8042 keyboard event node and `/dev/uinput`; the session user joins no input-related group and no device is tagged `uaccess`. The package also ships the first MirrorOS-owned polkit rule, which allows only start and stop of that instance, without a prompt, for a local, active subject when logind reports the instance as that user's active, local `wayland` session on `seat0`. All three are governed by [ADR 0033](adr/0033-session-bound-keyboard-remapping-with-kanata.md); widening them requires a superseding ADR.
+- Under proposed [ADR 0037](adr/0037-tailscale-service-control-and-panel.md), a local, active session can start and stop `tailscaled.service` without a prompt and self-authenticate only to start its own `mirroros-tailscale-operator@<user>.service` instance. The oneshot runs only `tailscale set --operator=<user>`; configure never starts the daemon or grants an operator.
 - The observed Arch package version is `sudo 1.9.17.p2-6`; this is recorded evidence, not an architecture pin.
 
 **Destructive authorization:**

@@ -78,7 +78,8 @@ Item {
     "omarchy.microphone": microphoneComponent,
     "omarchy.audio": audioComponent,
     "omarchy.monitor": monitorComponent,
-    "omarchy.power": powerComponent
+    "omarchy.power": powerComponent,
+    "mirroros.tailscale": tailscaleComponent
   })
   Component { id: menuComponent; Widgets.MenuButton { } }
   Component { id: workspacesComponent; Widgets.Workspaces { } }
@@ -95,6 +96,7 @@ Item {
   Component { id: audioComponent; Widgets.Audio { } }
   Component { id: monitorComponent; Widgets.Monitor { } }
   Component { id: powerComponent; Widgets.Power { } }
+  Component { id: tailscaleComponent; Widgets.Tailscale { } }
   Component { id: emptyModuleComponent; Item { implicitWidth: 0; implicitHeight: 0; visible: false } }
 
   function barSizeFor(screenName) { return BarModel.barSizeFor({}, screenName, barSize) }

@@ -267,12 +267,12 @@ keeps the panel open with "Could not open a web browser". Portal connectivity re
 closes. The laboratory exercised a simulated portal and missing-browser failure, not real browser sign-in or a real
 portal. There is no web-app/window rule or automatic browser close.
 
-If a manually installed Tailscale uses an exit node, privately note the current selection, disable it with
-`tailscale set --exit-node=` before portal sign-in, then re-enable that same node afterwards through the local Tailscale
-interface. This is a manual, separately authorized network operation, not performed by the panel. Automatic exit-node
-pause/restore and its operator privileges remain TODO-023 in the
-[network interview log](../technical-interviews/story-4-4-network-panel_log.md#todo-023); a test guard blocks adding
-Tailscale to product packages without revisiting that integration. No Tailscale handling was validated here.
+If Tailscale is using an exit node and your session has operator control, the panel pauses the node before opening
+the browser and restores it when NetworkManager reports full connectivity, even if the shell restarted in between.
+Without operator control, the panel shows "Turn off the Tailscale exit node to sign in" and does not open the browser.
+To sign in without granting operator control, privately note the selected node, run `sudo tailscale set --exit-node=`,
+and try the portal action again. After sign-in, reselect the same node manually, only while the corporate VPN is
+disconnected. See [Tailscale in the configure procedure](configure.md#tailscale) for the operator grant and its scope.
 
 ## Permanent connectivity fallback
 

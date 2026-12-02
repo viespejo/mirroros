@@ -358,3 +358,8 @@ These findings supplement, and do not rewrite, DEC-049 to DEC-066.
 - `docs/architecture.md:486` still states the general no-control-panel boundary without local ADR 0025 alignment;
   that documentation alignment is outside this plan. No global DNS layer, provider configuration, accepted decision
   text, personal configuration or unrelated panel was changed by Task 6.
+
+## TODO-023 status update
+
+Resolved by Story 4.6 P12 (plan `02-56`). [ADR 0037](../adr/0037-tailscale-service-control-and-panel.md)
+governs the captive-portal exit-node pause and restore. Behavioral tests replace the package guard.

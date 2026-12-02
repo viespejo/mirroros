@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -239,16 +239,37 @@ test('the vpn-connect Foot wrapper reports Connected, Cancelled or Failed', () =
   assert.doesNotMatch(Model.vpnConnectScript, /eval|sudo|pkexec|nmcli/);
 });
 
-test('Tailscale guard: no capability declares the tailscale package (TODO-023)', () => {
-  const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
-    entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]);
-  const files = walk(path.join(repo, 'capabilities')).filter(file => path.basename(file) === 'packages');
-  assert.ok(files.length > 0, 'no capabilities/**/packages files found');
-  for (const file of files) {
-    const names = readFileSync(file, 'utf8').split('\n').map(line => line.replace(/#.*/, '').trim().split(/\s+/)[0]);
-    assert.equal(names.includes('tailscale'), false,
-      'Tailscale is now a MirrorOS package: implement the captive-portal exit-node pause (TODO-023, '
-      + 'docs/technical-interviews/story-4-4-network-panel_log.md) and then update this guard '
-      + `(${path.relative(repo, file)})`);
+test('captive portal opens only after a successful or unnecessary pause', () => {
+  for (const [code, action] of [[0, 'open'], [10, 'open'], [11, 'open'], [12, 'refused'], [1, 'failed'], [-1, 'failed']]) {
+    assert.equal(Model.captivePortalPauseAction(code), action, `pause exit ${code}`);
   }
+  assert.match(panel, /exitNodeCommand: "\/usr\/share\/mirroros\/hardware\/tailscale-exit-node"/);
+  assert.match(panel, /function openCaptivePortal\(\) \{[^}]*pauseExitNodeProc\.running = true\s*\}/);
+  assert.match(panel, /id: pauseExitNodeProc\s+command: \[root\.exitNodeCommand, "pause"\]/);
+  assert.match(panel, /const action = Model\.captivePortalPauseAction\(exitCode\)\s+if \(action === "open"\) portalProc\.running = true/);
+  assert.equal((panel.match(/\bportalProc\.running = true/g) || []).length, 1);
+  assert.match(panel, /else if \(action === "refused"\) root\.portalError = "Turn off the Tailscale exit node to sign in"/);
+  assert.match(panel, /id: portalProc[\s\S]*?if \(exitCode === 0\) root\.close\(\)\s+else root\.portalError = "Could not open a web browser"/);
+});
+
+test('Full connectivity restores a marked pause on a transition or shell startup', () => {
+  for (const state of ['portal', 'limited', 'none', 'unknown']) {
+    assert.equal(Model.shouldRestoreExitNode(state, false, false), false, state);
+  }
+  assert.equal(Model.shouldRestoreExitNode('full', true, false), false);
+  assert.equal(Model.shouldRestoreExitNode('full', false, true), false);
+  assert.equal(Model.shouldRestoreExitNode('full', false, false), true);
+  assert.match(panel, /onConnectivityChanged: Qt\.callLater\(restoreExitNode\)/);
+  assert.match(panel, /Component\.onCompleted: \{\s+refresh\(\)\s+Qt\.callLater\(restoreExitNode\)/);
+  assert.match(panel, /id: pauseExitNodeProc[\s\S]*?Qt\.callLater\(root\.restoreExitNode\)/);
+  assert.match(panel, /Model\.shouldRestoreExitNode\(connectivity, pauseExitNodeProc\.running, restoreExitNodeProc\.running\)\) \{\s+restoreExitNodeProc\.running = true/);
+  assert.match(panel, /id: restoreExitNodeProc\s+command: \[root\.exitNodeCommand, "restore"\]/);
+});
+
+test('captive portal keeps the existing NetworkManager poll without adding probes', () => {
+  assert.match(panel, /Timer \{\s+id: connectivityPoll\s+interval: 10000\s+repeat: true\s+running: root\.restricted && root\.connectivityChecksEnabled\s+onTriggered: root\.checkConnectivity\(\)\s+\}/);
+  assert.equal((panel.match(/\bNetworking\.checkConnectivity\(/g) || []).length, 1);
+  assert.deepEqual(panel.match(/\bnmcli\b/g), ['nmcli']);
+  assert.match(panel, /command: \["nmcli", "-t", "-f", "IN-USE,SIGNAL", "device", "wifi", "list",[^\n]*"--rescan", "no"\]/);
+  assert.doesNotMatch(panel, /\bcurl\b/);
 });
