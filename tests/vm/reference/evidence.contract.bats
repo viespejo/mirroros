@@ -72,6 +72,58 @@ evidence_module() {
   [ "$(stat -c '%a' "${EVIDENCE_DIR}/gitleaks-evidence.json")" == '600' ]
 }
 
+evidence_write_chrome_provenance() (
+  umask 077
+  local configure_dir="${EVIDENCE_DIR}/install/engine/configure"
+
+  mkdir -p -m 700 "$configure_dir"
+  printf 'name\tsource\tref\tcommit\tversion\n%s\t%s\t%s\t%s\t%s\n' \
+    'google-chrome' 'https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_158.0.8127.36-1_amd64.deb' \
+    'InRelease=2024-03-09T16:00:00Z; signing-fingerprint=FEDCBA9876543210FEDCBA9876543210FEDCBA98' \
+    'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' '158.0.8127.36-1.1' \
+    > "${configure_dir}/sources.tsv"
+)
+
+@test "the real scanner passes clean Chrome provenance evidence" {
+  evidence_write_chrome_provenance
+
+  REFERENCE_GITLEAKS_REAL=1 run evidence_module '
+    scan_status=0
+    evidence_scan "$EVIDENCE_RUN_DIR" || scan_status=$?
+    printf "%s %s\n" "$scan_status" "${OUTCOME_SCANS[evidence]}"
+  '
+  [ "$status" -eq 0 ]
+  [ "$output" == '0 passed' ]
+  [ "$(stat -c '%a' "${EVIDENCE_DIR}/gitleaks-evidence.json")" == '600' ]
+}
+
+@test "the real scanner detects a synthetic token without disclosing it" {
+  local synthetic='ghp_' fragment index report_path="${EVIDENCE_DIR}/gitleaks-evidence.json"
+
+  evidence_write_chrome_provenance
+  for ((index = 0; index < 9; index++)); do
+    printf -v fragment '%04x' "$RANDOM"
+    synthetic+="$fragment"
+  done
+  (umask 077; printf 'token=%s\n' "$synthetic" > "${EVIDENCE_DIR}/input.txt")
+
+  REFERENCE_GITLEAKS_REAL=1 run evidence_module '
+    scan_status=0
+    evidence_scan "$EVIDENCE_RUN_DIR" || scan_status=$?
+    printf "%s %s %s %s\n" "$scan_status" "${OUTCOME_SCANS[evidence]}" "$OUTCOME_PRIMARY_STATUS" "$OUTCOME_FAILED_STAGE"
+  '
+  if [[ "$output" == *"$synthetic"* ]]; then
+    output=''
+    lines=()
+    printf '%s\n' 'Synthetic value appeared in scanner output.' >&2
+    return 1
+  fi
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'2 findings 2 evidence-scan' ]]
+  run grep -Fq -- "$synthetic" "$report_path"
+  [ "$status" -eq 1 ]
+}
+
 @test "a scanner execution failure yields 5 with the original status recorded" {
   export REFERENCE_GITLEAKS_FAIL_ON='/evidence/'
   export REFERENCE_GITLEAKS_STATUS=126

@@ -152,7 +152,7 @@ else
     cfg_log "Replaced non-MirrorOS Google Chrome (${foreign#* }; for example, from AUR) with $version."
   fi
   cfg_source_record google-chrome "$channel/google-chrome-stable_${version%.1}_amd64.deb" \
-    "InRelease=$release_date; signing-subkey=$subkey" "sha256:$hash" "$version"
+    "InRelease=$release_date; signing-fingerprint=$subkey" "sha256:$hash" "$version"
 fi
 cfg_package_record google-chrome "$version" local
 

@@ -15,7 +15,8 @@ browser and `extra/chromium` as the alternative provider.
   `.deb` SHA256. `makepkg` verifies the payload against that SHA256. The primary fingerprint is pinned in
   `chrome-channel`; only valid signing subkeys bound to it are accepted.
 - The Arch package uses the `MirrorOS Browser` packager identity and the Debian release with a `.1` suffix.
-  Configure records the upstream URL, `.deb` SHA256, `InRelease` date and signing subkey in `sources.tsv`.
+  Configure records the upstream URL, `.deb` SHA256, `InRelease` date and signing subkey in `sources.tsv`,
+  with the signing subkey recorded as `signing-fingerprint=<fingerprint>` in the `ref` field.
   A successful manual update appends the corresponding provenance under the user's MirrorOS state directory.
 
 ## Desktop integration

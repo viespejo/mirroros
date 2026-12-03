@@ -52,8 +52,10 @@ PY
   [ "$(stat -c '%a:%u:%g' "$policy/mirroros.json")" = "644:$(/usr/bin/id -u):$(/usr/bin/id -g)" ]
   grep -Fx 'chrome color offline=0' "$CFG_TEST_CALLS"
   grep -Fx 'chrome transaction SNAP_PAC_SKIP=unset' "$CFG_TEST_CALLS"
-  grep -F $'InRelease=2024-03-09T16:00:00Z; signing-subkey=FEDCBA9876543210FEDCBA9876543210FEDCBA98\tsha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' \
+  grep -F $'InRelease=2024-03-09T16:00:00Z; signing-fingerprint=FEDCBA9876543210FEDCBA9876543210FEDCBA98\tsha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' \
     "$MIRROROS_CONFIGURE_ROOT"/var/log/mirroros/configure/*/sources.tsv
+  run grep -F 'signing-subkey=' "$MIRROROS_CONFIGURE_ROOT"/var/log/mirroros/configure/*/sources.tsv
+  [ "$status" -eq 1 ]
   printf '159.0.0.0-1.1\n' > "$CFG_TEST_INSTALLED/google-chrome"
   : > "$CFG_TEST_CALLS"
   export CHROME_TEST_HANDLER=org.example.Other.desktop

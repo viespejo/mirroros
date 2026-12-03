@@ -710,6 +710,9 @@ An explicit `--output` is used as supplied to the coordinator, not automatically
 | `packages.tsv` | Declared package names, resolved or installed versions, and repositories; not a full dependency inventory |
 | `sources.tsv` (when consumed) | Public external source names/URLs, selected refs/commits and declared versions; no configuration or private-state dumps |
 
+Field labels in `sources.tsv` must not contain secret-scanner keywords (`key`, `token`, `secret`, `password`,
+`auth`, `credential`, `api`) because retained evidence is secret-scanned without exceptions.
+
 TSV values have tabs and newlines replaced. Git identity uses `git rev-parse HEAD` and a dirty flag when git
 and `.git` exist. Otherwise configure reads `commit` and `dirty` from the code root's `identity.json`, using
 Bash without Node.js or jq; missing identity data is `unavailable`. The TSV dirty flag is `yes` or `no` when

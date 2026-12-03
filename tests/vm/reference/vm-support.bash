@@ -197,6 +197,9 @@ EOF
   cat > "${REFERENCE_DOUBLE_DIR}/gitleaks" <<'EOF'
 #!/usr/bin/bash
 printf 'gitleaks %s\n' "$*" >> "${REFERENCE_CALL_LOG:?}"
+if [[ "${REFERENCE_GITLEAKS_REAL:-0}" == '1' ]]; then
+  exec "${REFERENCE_REAL_GITLEAKS:-/usr/bin/gitleaks}" "$@"
+fi
 target="${*: -1}"
 while [[ "$#" -gt 0 ]]; do
   if [[ "$1" == '--report-path' ]]; then printf '[]\n' > "$2"; fi
