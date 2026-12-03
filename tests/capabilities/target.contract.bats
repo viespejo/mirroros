@@ -626,6 +626,18 @@ target_containers_fixture() {
   ! grep -Eq '^npx |^git .* (fetch|ls-remote) ' "$CFG_TEST_CALLS"
 }
 
+@test "target validation probes the selected repository on the live medium before any step" {
+  cfg_test_step workflow/editor 'printf "step ran\n" >> "$CFG_TEST_CALLS"'
+  export CFG_TEST_REPOSITORY_OFFLINE=1
+  run target_run --refresh
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'nvim: cannot reach https://github.com/viespejo/nvim-lua-new (network or DNS unreachable)'* ]]
+  [ "$(grep -c '^repository-probe ' "$CFG_TEST_CALLS")" -eq 1 ]
+  grep -qF 'https://github.com/viespejo/nvim-lua-new.git/info/refs?service=git-upload-pack' "$CFG_TEST_CALLS"
+  ! grep -Eq '^arch-chroot .*info/refs|^step ran$|^arch-chroot .*pacman -S(yu)? ' "$CFG_TEST_CALLS"
+  cfg_test_no_install
+}
+
 @test "target Pi provisioning installs as the user inside the chroot and reruns without effects" {
   printf 'CFG_STEPS=(workflow/shared-skills workflow/pi)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
   target_pi_node_fixture
@@ -675,6 +687,7 @@ target_containers_fixture() {
   run target_run
   [ "$status" -eq 0 ]
   [[ "$output" == *'workflow/pi: unchanged'* ]]
+  [ "$(grep -c '^repository-probe .*pi-config[.]git/info/refs?service=git-upload-pack$' "$CFG_TEST_CALLS")" -eq 1 ]
   [ "$(grep -cE '^curl |^npm (install|ci|view) |^npx |^git .* (fetch|checkout|init|merge) |^git .*ls-remote --symref ' "$CFG_TEST_CALLS")" -eq 0 ]
   [ ! -e "$CFG_TEST_TARGET_ROOT/root/.pi" ]
   [ "$(grep -cE '^(makepkg|pacman -U) ' "$CFG_TEST_CALLS")" -eq 0 ]

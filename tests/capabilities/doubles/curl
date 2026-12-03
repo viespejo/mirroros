@@ -1,10 +1,11 @@
 #!/usr/bin/bash
 set -Eeuo pipefail
-printf 'curl %s\n' "$*" >> "${CFG_TEST_CALLS:?}"
-output='' url=''
+args="$*"
+output='' url='' write_out=''
 while (( $# )); do
   case "$1" in
     --output) output=$2; shift 2 ;;
+    --write-out) write_out=$2; shift 2 ;;
     --connect-timeout|--max-time) shift 2 ;;
     --proto) [[ "$2" == '=https' ]] || exit 97; shift 2 ;;
     --tlsv1.2|--fail|--silent|--show-error|--location) shift ;;
@@ -12,6 +13,19 @@ while (( $# )); do
     *) url=$1; shift ;;
   esac
 done
+case "$url" in
+  'https://github.com/viespejo/nvim-lua-new.git/info/refs?service=git-upload-pack') status=${CFG_TEST_NVIM_HTTP_STATUS:-200} ;;
+  'https://github.com/viespejo/pi-config.git/info/refs?service=git-upload-pack') status=${CFG_TEST_PI_HTTP_STATUS:-200} ;;
+  *) status='' ;;
+esac
+if [[ -n "$status" ]]; then
+  printf 'repository-probe %s\n' "$args" >> "${CFG_TEST_CALLS:?}"
+  [[ "$output" == /dev/null && "$write_out" == '%{http_code}' ]] || exit 97
+  if [[ ${CFG_TEST_REPOSITORY_OFFLINE:-0} == 1 ]]; then printf '000'; exit 6; fi
+  printf '%s' "$status"
+  exit 0
+fi
+printf 'curl %s\n' "$args" >> "${CFG_TEST_CALLS:?}"
 if [[ "$url" == https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-589.0.0-linux-x86_64.tar.gz ]]; then
   [[ "$output" == "${CFG_TEST_HOME:?}/.local/opt/.google-cloud-sdk.mirroros."*/archive.tgz ]] || exit 97
   if [[ ${CFG_TEST_CURL_FAIL:-0} == 1 ]]; then printf 'fixture download failure\n' >&2; exit 22; fi

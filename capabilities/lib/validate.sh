@@ -76,6 +76,23 @@ cfg_keyboard_validate() {
   done
 }
 
+cfg_repositories_validate() {
+  local declaration name remote branch relative repository_step step status
+  for declaration in "${CFG_REPOSITORY_DECLARATIONS[@]}"; do
+    read -r name remote branch relative repository_step <<< "$declaration"
+    for step in "${CFG_STEPS[@]}"; do
+      [[ "$step" == "$repository_step" ]] || continue
+      if ! status="$(curl --silent --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 \
+        --output /dev/null --write-out '%{http_code}' "$remote.git/info/refs?service=git-upload-pack")"; then
+        cfg_problem "$name: cannot reach $remote (network or DNS unreachable); restore network access, then rerun."
+      elif [[ "$status" != 200 ]]; then
+        cfg_problem "$name: $remote is inaccessible (HTTP $status); check the repository, then rerun."
+      fi
+      break
+    done
+  done
+}
+
 cfg_lock() {
   local directory
   directory="$(cfg_path /run/mirroros)"
@@ -158,7 +175,10 @@ cfg_validate() {
       cfg_problem '--output must be absent or empty; select a new directory.'
     fi
   fi
-  if (( context_ok )); then cfg_keyboard_validate; fi
+  if (( context_ok )); then
+    cfg_keyboard_validate
+    cfg_repositories_validate
+  fi
   if (( context_ok )) && ! compgen -G "$(cfg_path /var/lib/pacman/sync)/*.db" > /dev/null; then
     cfg_problem 'Sync databases are absent; run sudo pacman -Syu before configuring.'
   fi

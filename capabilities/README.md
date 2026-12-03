@@ -201,9 +201,12 @@ speculatively; whether it is required remains a graphical-checkpoint finding.
 
 ## External repository synchronization
 
-`cfg_repository_sync` supports the Neovim and pi-config consumers. The consumer supplies its public GitHub URL,
-`master` branch and relative `code/` destination. Git runs through `cfg_exec` and `runuser`, including inside
-arch-chroot in target context; neither root nor the live user's home executes external repository code.
+`capabilities/lib/repositories.sh` declares each external repository's name, remote, branch, relative destination
+and step. `cfg_repository_sync` requires its arguments to match exactly one declaration. Before running any
+step, validation uses `curl` to probe each selected step's declared repositories at the HTTPS Git `info/refs`
+endpoint. The probe runs on the host side (the live medium in target context), not through `cfg_exec`, and does
+not seed the selected-commit cache. Git runs through `cfg_exec` and `runuser`, including inside arch-chroot in
+target context; neither root nor the live user's home executes external repository code.
 
 The helper resolves the selected branch once per repository per execution and reuses the selected commit on
 repeated calls. An absent destination is prepared in a unique sibling staging directory and published only
@@ -216,6 +219,9 @@ Modified/untracked files, unexpected origins or branches, divergent/local-only h
 unrelated destinations stop synchronization with an actionable error. A failed status query is not considered
 a clean checkout. Preserve local work and resolve the named conflict manually before rerunning configure.
 Ignored dependency directories are not treated as untracked work; dependency provisioning is a separate effect.
+If `git ls-remote` or `git fetch` fails, `remote_fail` logs the repository, remote, branch and next action, then
+exits `5`. A missing branch has its own diagnostic; a failed fetch for a new clone identifies the retained staging
+directory.
 
 When a source is consumed, evidence creates `sources.tsv` with `name`, public `source`, `ref`, `commit` and
 `version` columns. Repeated records replace the same source's row rather than duplicating it. No source-file,

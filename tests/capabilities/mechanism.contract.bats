@@ -245,6 +245,105 @@ cfg_unit_reload systemd-logind /etc/power-key.conf'
   cfg_test_no_install
 }
 
+@test "unreachable declared repositories block all steps and package transactions" {
+  cfg_test_step workflow/editor 'printf "step ran\n" >> "$CFG_TEST_CALLS"'
+  printf 'CFG_STEPS=(workflow/editor workflow/pi)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
+  export CFG_TEST_REPOSITORY_OFFLINE=1
+  run "$CFG_TEST_ENTRY" --refresh
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'nvim: cannot reach https://github.com/viespejo/nvim-lua-new (network or DNS unreachable); restore network access, then rerun.'* ]]
+  [[ "$output" == *'pi-config: cannot reach https://github.com/viespejo/pi-config (network or DNS unreachable); restore network access, then rerun.'* ]]
+  [ "$(grep -c '^repository-probe ' "$CFG_TEST_CALLS")" -eq 2 ]
+  ! grep -Eq '^curl |^step ran$|^git ' "$CFG_TEST_CALLS"
+  cfg_test_no_install
+}
+
+@test "HTTP 401 and 404 are inaccessible repositories rather than transport failures" {
+  printf 'CFG_STEPS=(workflow/editor workflow/pi)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
+  export CFG_TEST_NVIM_HTTP_STATUS=401 CFG_TEST_PI_HTTP_STATUS=404
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'nvim: https://github.com/viespejo/nvim-lua-new is inaccessible (HTTP 401); check the repository, then rerun.'* ]]
+  [[ "$output" == *'pi-config: https://github.com/viespejo/pi-config is inaccessible (HTTP 404); check the repository, then rerun.'* ]]
+  cfg_test_no_install
+}
+
+@test "validation only probes repositories declared for selected steps and does not cache a commit" {
+  cfg_test_step workflow/editor '[[ ${#CFG_REPOSITORIES[@]} -eq 0 ]]'
+  export CFG_TEST_PI_HTTP_STATUS=404
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^repository-probe ' "$CFG_TEST_CALLS")" -eq 1 ]
+  grep -qxF "repository-probe --silent --proto =https --tlsv1.2 --connect-timeout 10 --max-time 30 --output /dev/null --write-out %{http_code} https://github.com/viespejo/nvim-lua-new.git/info/refs?service=git-upload-pack" "$CFG_TEST_CALLS"
+}
+
+@test "repository synchronization requires exactly one matching name remote branch and path" {
+  for arguments in \
+    'pi-config https://github.com/viespejo/nvim-lua-new master code/nvim' \
+    'nvim https://github.com/viespejo/pi-config master code/nvim' \
+    'nvim https://github.com/viespejo/nvim-lua-new main code/nvim' \
+    'nvim https://github.com/viespejo/nvim-lua-new master code/pi-config'; do
+    run cfg_test_helpers "cfg_repository_sync $arguments"
+    [ "$status" -eq 6 ]
+  done
+  run cfg_test_helpers '
+    CFG_REPOSITORY_DECLARATIONS+=("${CFG_REPOSITORY_DECLARATIONS[0]}")
+    cfg_repository_sync nvim https://github.com/viespejo/nvim-lua-new master code/nvim
+  '
+  [ "$status" -eq 6 ]
+  [ ! -s "$CFG_TEST_CALLS" ]
+}
+
+repository_failure_run() {
+  cfg_test_step workflow/editor 'cfg_repository_sync nvim https://github.com/viespejo/nvim-lua-new master code/nvim'
+  cfg_test_step later 'printf "later step ran\n" >> "$CFG_TEST_CALLS"'
+  printf 'CFG_STEPS=(workflow/editor later)\n' > "$CFG_TEST_DIR/code/capabilities/configure-steps"
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/out"
+  [ "$status" -eq 5 ]
+  grep -q '^repository-probe ' "$CFG_TEST_CALLS"
+  refute grep -qx 'later step ran' "$CFG_TEST_CALLS"
+  grep -Fxq "$1" "$CFG_TEST_DIR/out/configure.log"
+}
+
+repository_network_failure_run() {
+  repository_failure_run 'nvim: cannot obtain https://github.com/viespejo/nvim-lua-new (branch master); check network access to the remote, then rerun sudo operations/configure.'
+}
+
+@test "a failed repository lookup after validation reports how to recover and stops configure" {
+  export CFG_TEST_GIT_REMOTE_FAIL=1
+  repository_network_failure_run
+  grep -Fq 'fixture remote failure' "$CFG_TEST_DIR/out/configure.log"
+}
+
+@test "a missing remote branch after validation reports the branch rather than a network problem" {
+  cat > "$CFG_TEST_DIR/bin/git" <<'BASH'
+#!/usr/bin/bash
+[[ "$*" == 'ls-remote --exit-code --heads https://github.com/viespejo/nvim-lua-new refs/heads/master' ]] || exit 97
+exit 2
+BASH
+  repository_failure_run 'nvim: branch master was not found on https://github.com/viespejo/nvim-lua-new; check the declared branch, then rerun sudo operations/configure.'
+}
+
+@test "a failed fetch in an existing clone stops configure without changing HEAD" {
+  editor_clone_fixture aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  export CFG_TEST_GIT_FETCH_FAIL=1
+  repository_network_failure_run
+  grep -Fq 'fixture fetch failure' "$CFG_TEST_DIR/out/configure.log"
+  [ "$(< "$CFG_TEST_HOME/code/nvim/.git/fixture-head")" = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ]
+  refute grep -Fq 'staging directory' "$CFG_TEST_DIR/out/configure.log"
+}
+
+@test "a failed fetch for a new clone names and retains staging without publishing the clone" {
+  export CFG_TEST_GIT_FETCH_FAIL=1
+  repository_network_failure_run
+  grep -Fq 'fixture fetch failure' "$CFG_TEST_DIR/out/configure.log"
+  local staging=("$CFG_TEST_HOME"/code/.mirroros-nvim.*)
+  [ "${#staging[@]}" -eq 1 ]
+  [ -d "${staging[0]}/repository/.git" ]
+  grep -Fxq "nvim: staging directory ${staging[0]} was retained and may be removed." "$CFG_TEST_DIR/out/configure.log"
+  [ ! -e "$CFG_TEST_HOME/code/nvim" ]
+}
+
 @test "the partial-upgrade guard sees the conditional Hyprland Spanish OCR package" {
   local step=desktop/compositor/providers/hyprland
   printf 'CFG_STEPS=(%s)\n' "$step" > "$CFG_TEST_DIR/code/capabilities/configure-steps"

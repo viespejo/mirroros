@@ -75,6 +75,9 @@ capability helpers or target DNS adapter, or missing or invalid listed steps rep
   needed for missing packages; configure never initializes databases or modifies the keyring automatically.
   The Node.js step also needs HTTPS access to GitHub and nodejs.org when the declared runtime is missing, and the
   editor step needs it for the Neovim configuration and its plugin and tool registries.
+- Every run needs HTTPS access to the declared external repositories. Validation probes them before any step
+  runs, from the live medium in target context. This precheck does not verify access to Arch mirrors or other
+  downloads, such as npm packages, nodejs.org, Google Cloud CLI archives or release binaries.
 - `xkeyboard-config` must already supply `/usr/share/xkeyboard-config-2/rules/base.lst`, or
   `/usr/share/X11/xkb/rules/base.lst` in the legacy directory layout. Target validation reads the real directory
   under the target root, not the absolute X11 compatibility alias that would resolve against the live medium.
@@ -129,7 +132,9 @@ user, required tools, lock availability, output path, XKB layout data and layout
 resolution of every declared package to its declared repository. Concurrent runs are excluded by `flock` on
 `/run/mirroros/configure.lock` on the configured system (under the mounted root in target context). The target's
 on-disk `/run` is hidden by tmpfs at boot. Lock metadata and evidence are infrastructure writes, not convergence
-changes.
+changes. Validation reports each external repository it cannot reach (network or DNS failure) or cannot access
+(non-200 HTTP response, with the status). Either problem stops configure with outcome `2` before any step or
+package transaction.
 
 Without `--refresh`, if any package is missing, non-ignored output from `pacman -Qu` blocks the run with outcome
 `2`; the diagnostic advises a full `sudo pacman -Syu` or an explicit rerun with `--refresh`. Otherwise missing
@@ -752,6 +757,11 @@ Outcomes `3`, `4`, and `5` never claim readiness. Package download, signature, o
 check network and mirror availability or repair the system keyring deliberately, rather than disabling signature
 checks. A missing mirror version may require a full system upgrade or `--refresh`. Preserve the failed run's
 evidence and choose a new absent or empty `--output` directory for each rerun.
+
+If a Git remote lookup or fetch fails during a step, configure stops with outcome `5`. `configure.log` names
+the repository, remote and branch and advises checking network access (or the declared branch if it was not
+found) before rerunning. A failed fetch for a new clone retains the reported staging directory, which may be
+removed manually when no longer needed.
 
 ## Story 4.3 reconstruction checkpoint
 
