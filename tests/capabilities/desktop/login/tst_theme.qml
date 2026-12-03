@@ -409,11 +409,17 @@ Item {
 
         function test_mouse_shutdown_is_confirmed_once() {
             mouseClick(item("powerButton"));
-            mouseClick(item("shutdownButton"));
+            const shutdown = item("shutdownButton");
+            verify(waitForPolish(shutdown.parent));
+            mouseClick(shutdown);
+            verify(item("powerQuestion").visible);
             compare(item("powerQuestion").text, "Shut down the computer?");
             verify(item("powerCancel").activeFocus);
             compare(sddm.powerCalls.length, 0);
-            mouseClick(item("powerConfirm"));
+            const confirm = item("powerConfirm");
+            verify(waitForPolish(confirm.parent));
+            mouseClick(confirm);
+            compare(sddm.powerCalls, ["shutdown"]);
             loader.item.confirmPower();
             compare(sddm.powerCalls, ["shutdown"]);
             verify(!item("powerPanel").visible);

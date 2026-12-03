@@ -120,6 +120,9 @@ test('metadata selects the Qt 6 greeter and the neutral configuration matches th
 test('qmllint diagnostics match the reviewed baseline entry by entry', t => {
   const qmllint = path.join(qtBin, 'qmllint');
   if (!fs.existsSync(qmllint)) return t.skip('qmllint is not installed');
+  const version = spawnSync(qmllint, ['--version'], { encoding: 'utf8' });
+  assert.equal(version.status, 0, version.stderr);
+  const baselineName = /^qmllint 6\.12\./m.test(version.stdout) ? 'qmllint-baseline-6.12.txt' : 'qmllint-baseline.txt';
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mirroros-sddm-lint-'));
   try {
     const report = path.join(tmp, 'lint.json');
@@ -129,7 +132,7 @@ test('qmllint diagnostics match the reviewed baseline entry by entry', t => {
     const keys = JSON.parse(fs.readFileSync(report, 'utf8')).files.flatMap(file => file.warnings.map(warning =>
       JSON.stringify([warning.id, warning.message, (lines[warning.line - 1] || '').trim()]))).sort();
     if (process.env.MIRROROS_QMLLINT_CAPTURE) console.log(keys.join('\n'));
-    const baseline = fs.readFileSync(path.join(testsDir, 'qmllint-baseline.txt'), 'utf8').split('\n')
+    const baseline = fs.readFileSync(path.join(testsDir, baselineName), 'utf8').split('\n')
       .filter(line => line && !line.startsWith('#')).sort();
     assert.deepEqual(keys, baseline);
   } finally {

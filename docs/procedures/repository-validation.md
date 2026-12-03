@@ -137,12 +137,15 @@ The `grep` check must return `1` (no match); status `0` means the value remains,
 
 ## Acceptance secret scans
 
-Run redacted Gitleaks scans with a JSON report in the evidence directory. Do not use an allowlist, baseline, or global exception. Each scan must return `0` findings; record the native status and result.
+Run redacted Gitleaks scans with a JSON report in the evidence directory. Do not use a baseline, a rule-wide or path-wide allowlist, or a global exception. Each scan must return zero findings and exit `0`; record the native status and result.
+
+Only Git history scans use [`gitleaks-history.ignore`](gitleaks-history.ignore). It records the reviewed fingerprint of a synthetic password fixture in the installer confirmation non-disclosure contract. It does not exempt other matches in the same file or rule. New entries require maintainer review of the exact fingerprint and evidence that the finding is a false positive; never record the matched value.
 
 Scan Git history and the working tree:
 
 ```bash
 gitleaks git --redact --report-format json \
+  --gitleaks-ignore-path docs/procedures/gitleaks-history.ignore \
   --report-path "$EVIDENCE_DIR/gitleaks-history.json" .
 gitleaks dir --redact --report-format json \
   --report-path "$EVIDENCE_DIR/gitleaks-working-tree.json" .
@@ -223,6 +226,7 @@ shellcheck \
   operations/lib/lifecycle-discovery.sh tests/operations/lifecycle-discovery.bash
 bats tests/operations
 gitleaks git --redact --report-format json \
+  --gitleaks-ignore-path docs/procedures/gitleaks-history.ignore \
   --report-path "$EVIDENCE_DIR/clean-clone-gitleaks-history.json" .
 gitleaks dir --redact --report-format json \
   --report-path "$EVIDENCE_DIR/clean-clone-gitleaks-working-tree.json" .

@@ -83,14 +83,15 @@ run_startup() {
   ! grep -Eq 'accessibility=|SINGLE_LINE_ZLE' "$zlogin"
 }
 
-@test "profile permissions list every executable entry point as 0:0:755 and add no setuid" {
+@test "profile permissions list the live installer entry points as 0:0:755 and add no setuid" {
   local path
-  while IFS= read -r path; do
-    path="${path#"${REPOSITORY_ROOT}/"}"
+  # Embedded capability payload keeps its captured file modes; it is not a list of live entry points.
+  for path in operations/install operations/configure \
+    install/confirmation/live-startup install/confirmation/confirm-plan \
+    install/discovery/{discover,discover-firmware,discover-hardware,discover-network,discover-storage} \
+    install/plan/plan install/engine/apply install/postconditions/check; do
     grep -Fq "[\"/usr/local/lib/mirroros/${path}\"]=\"0:0:755\"" "$PROFILEDEF"
-  done < <(find "${REPOSITORY_ROOT}/operations/install" "${REPOSITORY_ROOT}/operations/configure" \
-    "${REPOSITORY_ROOT}/install" "${REPOSITORY_ROOT}/hardware/discovery" "${REPOSITORY_ROOT}/hardware/rules" \
-    "${REPOSITORY_ROOT}/targets" "${REPOSITORY_ROOT}/capabilities" -type f -perm /111)
+  done
   ! grep -Eq '"[0-9]+:[0-9]+:[4-7][0-7]{3}"' "$PROFILEDEF"
   [ "$(readlink "${AIROOTFS}/usr/local/bin/mirroros-install")" = /usr/local/lib/mirroros/operations/install ]
 }

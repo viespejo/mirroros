@@ -49,21 +49,21 @@ Rectangle {
     function layoutNames() {
         var names = [];
         var layouts = keyboard ? keyboard.layouts : [];
-        for (var i = 0; layouts && i < layouts.length; i++)
+        for (let i = 0; layouts && i < layouts.length; i++)
             names.push(layouts[i] ? layouts[i].longName : "");
         return names;
     }
 
     function refresh() {
         var names = [], labels = [], files = [];
-        for (var i = 0; i < users.count; i++) {
-            var user = users.itemAt(i) as UserEntry;
+        for (let i = 0; i < users.count; i++) {
+            const user = users.itemAt(i) as UserEntry;
             if (!user) continue;
             names.push(user.name);
             labels.push(LoginModel.displayName(user.name, user.realName));
         }
-        for (var j = 0; j < sessions.count; j++) {
-            var entry = sessions.itemAt(j) as SessionEntry;
+        for (let j = 0; j < sessions.count; j++) {
+            const entry = sessions.itemAt(j) as SessionEntry;
             if (entry) files.push(entry.file);
         }
         userNames = names;

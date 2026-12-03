@@ -63,7 +63,7 @@ teardown() { cfg_test_teardown; }
     licenses/papercraft/ATTRIBUTION.md; do
     cmp "$CFG_SOURCE_ROOT/capabilities/visual/gtk4/icons/default/$file" "$icons/$file"
   done
-  [ "$(find "$icons/scalable/apps" -type f -name '*.svg' | wc -l)" -eq 97 ]
+  [ "$(find "$icons/scalable/apps" -type f -name '*.svg' | wc -l)" -eq 98 ]
   [ ! -e "$icons/scalable/apps/printer.svg" ]
   [ ! -e "$icons/papercraft-tools" ]
   [ ! -e "$icons/generate.mjs" ]

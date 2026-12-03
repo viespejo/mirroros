@@ -2,6 +2,7 @@
 # shellcheck disable=SC1091,SC2034,SC2329 # Presentation libraries consume the doubles and shared state.
 # shellcheck disable=SC2030,SC2031 # Bats isolates each test and its shared-state changes.
 setup() {
+  export LC_ALL=C.UTF-8
   SOURCE_ROOT="$(cd -- "${BATS_TEST_DIRNAME}/../../.." && pwd -P)"
   source "${SOURCE_ROOT}/install/confirmation/lib/ui.sh"
   source "${SOURCE_ROOT}/install/confirmation/lib/live.sh"

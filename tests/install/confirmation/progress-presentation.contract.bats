@@ -1,6 +1,7 @@
 # Synthetic presentation only; no engine, target, discovery, or power actions.
 # shellcheck disable=SC1091,SC2034,SC2329 # Sourced functions consume shared state and doubles.
 setup() {
+  export LC_ALL=C.UTF-8
   source "${BATS_TEST_DIRNAME}/../../../install/confirmation/lib/ui.sh"
   LOGO_PATH="${BATS_TEST_TMPDIR}/symbol.txt"
   printf 'symbol-a\nsymbol-b\n' > "$LOGO_PATH"
