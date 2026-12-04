@@ -80,6 +80,42 @@ test('the Chromium theme color matches the palette background', () => {
   assert.equal(readFileSync(resolve(theme, 'default/chromium.theme'), 'utf8'), `${rgb}\n`);
 });
 
+test('the HeidiSQL scheme uses approved roles and meets the contrast contract (ADR 0038)', () => {
+  const palette = new Map([...readFileSync(resolve(theme, 'default/colors.toml'), 'utf8')
+    .matchAll(/^([a-z_]+) = "(#[0-9a-f]{6})"$/gim)].map(([, key, value]) => [key, value.toLowerCase()]));
+  const [header, ...lines] = readFileSync(resolve(theme, 'default/heidisql.colors'), 'utf8').trimEnd().split('\n');
+  assert.equal(header, '[ColorScheme]');
+  assert.equal(lines.length, 3);
+  const active = ['foreground', '#2a3d35', 'light_foreground', 'muted', 'darker_background', 'dark_background',
+    'foreground', 'bright_foreground', 'foreground', 'dark_background', 'lighter_background', 'darker_background',
+    'accent', 'darker_background', 'cyan', 'magenta', 'background', 'darker_background', 'lighter_background',
+    'light_foreground', 'accent', 'accent'];
+  const disabled = [...active];
+  for (const index of [0, 6, 19]) disabled[index] = 'dark_foreground';
+  for (const index of [14, 15, 21]) disabled[index] = 'muted';
+  disabled[1] = '#303d36';
+  disabled[8] = '#878982';
+  disabled[12] = 'selection';
+  disabled[13] = 'foreground';
+  const luminance = hex => hex.slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255)
+    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  for (const [index, group] of ['active', 'disabled', 'inactive'].entries()) {
+    const [key, values] = lines[index].split('=');
+    assert.equal(key, `${group}_colors`);
+    const colors = values.split(', ');
+    assert.deepEqual(colors, (group === 'disabled' ? disabled : active).map(role => palette.get(role) ?? role));
+    const pairs = [[20, 9, 3], [6, 9, 4.5], [0, 10, 4.5], [8, 1, 4.5], [13, 12, 4.5], [19, 18, 4.5]];
+    for (const [text, background, minimum] of pairs) {
+      const a = luminance(colors[text]);
+      const b = luminance(colors[background]);
+      const threshold = group === 'disabled' && [0, 6, 8, 19].includes(text) ? 3 : minimum;
+      assert.ok((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= threshold,
+        `${group} roles ${text}/${background} must reach ${threshold}:1`);
+    }
+  }
+});
+
 test('the Omarchy MIT notice is retained with the palette', () => {
   const notice = readFileSync(resolve(theme, 'default/LICENSE.omarchy'), 'utf8');
   assert.match(notice, /Copyright \(c\) David Heinemeier Hansson/);

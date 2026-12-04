@@ -2,7 +2,7 @@
 Type=Application
 Name=HeidiSQL
 Comment=Manage SQL databases
-Exec=heidisql
+Exec=/usr/lib/mirroros/heidisql/launch
 Icon=heidisql
 Terminal=false
 Categories=Development;Database;

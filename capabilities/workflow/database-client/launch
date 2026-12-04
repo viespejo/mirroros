@@ -1,0 +1,93 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# HeidiSQL desktop entry only; /usr/bin/heidisql remains the upstream launch path.
+set -euo pipefail
+
+here="${BASH_SOURCE[0]%/*}"
+usr="$(realpath -e -- "$here/../../..")"
+stock() { exec "$usr/bin/heidisql" "$@"; }
+
+if [[ -v QT_QPA_PLATFORMTHEME || -v QT_STYLE_OVERRIDE ]]; then
+  stock "$@"
+fi
+state="${XDG_STATE_HOME:-${HOME:-}/.local/state}"
+[[ "$state" == /* && -n "${HOME:-}" ]] || stock "$@"
+scheme_dir="$state/mirroros/current/theme"
+default="$usr/share/mirroros/heidisql/qt6ct.conf"
+
+scheme_present() {
+  local scheme="$scheme_dir/heidisql.colors"
+  [[ -f "$scheme" && -r "$scheme" ]] || return 1
+  LC_ALL=C awk '
+    NR == 1 { if ($0 != "[ColorScheme]") exit 1; next }
+    /^[[:space:]]*$/ { next }
+    {
+      key = substr($0, 1, index($0, "=") - 1)
+      if (key !~ /^(active|inactive|disabled)_colors$/ || seen[key]++) exit 1
+      count = split(substr($0, index($0, "=") + 1), colors, /, */)
+      if (count != 22) exit 1
+      for (i = 1; i <= count; i++)
+        if (length(colors[i]) != 7 || colors[i] !~ /^#[[:xdigit:]]+$/) exit 1
+    }
+    END { if (length(seen) != 3) exit 1 }
+  ' "$scheme"
+}
+
+libraries_present() {
+  local plugin result
+  for plugin in "$usr/lib/qt6/plugins/platformthemes/libqt6ct.so" "$usr/lib/qt6/plugins/styles/libqt6ct-style.so"; do
+    [[ -f "$plugin" && -r "$plugin" ]] || return 1
+    result="$(LC_ALL=C ldd -r -- "$plugin" 2>&1)" || return 1
+    [[ -n "$result" && "$result" != *'not found'* && "$result" != *'undefined symbol'* ]] || return 1
+  done
+}
+
+default_present() {
+  [[ -f "$default" && -r "$default" ]] || return 1
+  local checksum recorded
+  checksum=$(sha256sum < "$default") || return 1
+  recorded=$(< "$usr/../var/lib/mirroros/configure/delivered/usr/share/mirroros/heidisql/qt6ct.conf.sha256") || return 1
+  [[ "${checksum%% *}" == "$recorded" ]]
+}
+
+if ! default_present || ! scheme_present || ! libraries_present; then
+  stock "$@"
+fi
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+[[ "$config" == /* ]] || stock "$@"
+
+qt_dir="$config/qt6ct"
+qt_config="$qt_dir/qt6ct.conf"
+if [[ -e "$qt_config" || -L "$qt_config" ]]; then
+  [[ -f "$qt_config" && -r "$qt_config" ]] || stock "$@"
+else
+  # qt6ct expands $ and ~ in paths; QSettings treats quotes and backslashes as syntax.
+  [[ "$scheme_dir" != *[[:cntrl:]\"\$\~\\]* && ! -L "$qt_dir" ]] || stock "$@"
+  [[ ! -e "$qt_dir" || ( -d "$qt_dir" && -w "$qt_dir" ) ]] || stock "$@"
+fi
+
+seed_qt_config() (
+  umask 077
+  local staging line
+  if [[ -e "$qt_config" || -L "$qt_config" ]]; then [[ -f "$qt_config" && -r "$qt_config" ]]; return; fi
+  mkdir -p -- "$qt_dir" || return 1
+  staging=$(mktemp -- "$qt_dir/.qt6ct.mirroros.XXXXXXXX") || return 1
+  trap 'rm -f -- "$staging"' EXIT
+  while IFS= read -r line; do
+    if [[ "$line" == 'color_scheme_path="@MIRROROS_SCHEME@"' ]]; then
+      printf 'color_scheme_path="%s/heidisql.colors"\n' "$scheme_dir" || return 1
+    elif [[ "$line" != '; managed by MirrorOS configure (system template only)' ]]; then
+      printf '%s\n' "$line" || return 1
+    fi
+  done < "$default" > "$staging" || return 1
+  ln -T -- "$staging" "$qt_config" 2>/dev/null || [[ -f "$qt_config" && -r "$qt_config" ]]
+)
+
+# Portable HeidiSQL settings are never seeded by MirrorOS.
+if [[ ! -e "$usr/../opt/heidisql/portable.lock" ]]; then
+  bash "$here/seed-fonts" "$config/heidisql/settings.json" || stock "$@"
+fi
+seed_qt_config || stock "$@"
+export QT_QPA_PLATFORMTHEME=qt6ct
+stock "$@"

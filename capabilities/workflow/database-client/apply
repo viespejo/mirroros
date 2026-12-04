@@ -1,10 +1,13 @@
 #!/usr/bin/bash
 # Prerequisites: official Arch repositories, base-devel and HTTPS access to the reviewed release.
 # Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, STEP_DIR and shared helpers.
-# Postconditions: the reviewed HeidiSQL package is installed and all link-time libraries resolve.
+# Postconditions: HeidiSQL and official qt6ct are installed, with the guarded desktop entry.
 set -Eeuo pipefail
 
 cfg_packages_ensure "$STEP_DIR/packages"
+cfg_tracked_file "$STEP_DIR/qt6ct/qt6ct.conf" /usr/share/mirroros/heidisql/qt6ct.conf 0644
+cfg_tracked_file "$STEP_DIR/seed-fonts" /usr/lib/mirroros/heidisql/seed-fonts 0644
+cfg_tracked_file "$STEP_DIR/launch" /usr/lib/mirroros/heidisql/launch 0755
 recipe="$STEP_DIR/heidisql/PKGBUILD"
 desktop="$(base64 -w0 -- "$STEP_DIR/heidisql/heidisql.desktop")"
 cfg_local_package_ensure heidisql-qt6-bin "$recipe" <(
@@ -14,10 +17,10 @@ cfg_local_package_ensure heidisql-qt6-bin "$recipe" <(
 cfg_source_record heidisql https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/build-qt6-v12.22.tgz \
   sha256:4ac33af44f36b581e395674dda5cff38eb0f7a388d3d046dbe7c84bd734c7cd5 '' "$(cfg_recipe_version "$recipe")"
 
-heidisql_libraries_present() {
+libraries_resolve() {
   local result
-  result="$(cfg_exec env LC_ALL=C ldd /opt/heidisql/heidisql)" || return 1
-  if [[ -z "$result" || "$result" == *'not found'* ]]; then
+  result="$(cfg_exec env LC_ALL=C ldd "$@" 2>&1)" || { printf '%s\n' "$result" >&2; return 1; }
+  if [[ -z "$result" || "$result" == *'not found'* || "$result" == *'undefined symbol'* ]]; then
     printf '%s\n' "$result" >&2
     return 1
   fi
@@ -25,4 +28,9 @@ heidisql_libraries_present() {
 
 cfg_require cfg_packages_present "$STEP_DIR/packages"
 cfg_require cfg_local_package_present heidisql-qt6-bin "$recipe"
-cfg_require heidisql_libraries_present
+cfg_require cfg_tracked_file_present /usr/share/mirroros/heidisql/qt6ct.conf
+cfg_require cfg_tracked_file_present /usr/lib/mirroros/heidisql/seed-fonts
+cfg_require cfg_tracked_file_present /usr/lib/mirroros/heidisql/launch
+cfg_require libraries_resolve /opt/heidisql/heidisql
+cfg_require libraries_resolve -r /usr/lib/qt6/plugins/platformthemes/libqt6ct.so
+cfg_require libraries_resolve -r /usr/lib/qt6/plugins/styles/libqt6ct-style.so

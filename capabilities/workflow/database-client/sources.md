@@ -19,3 +19,33 @@ was rejected in favor of repackaging the verified upstream asset rather than com
 [AUR meta package](https://aur.archlinux.org/cgit/aur.git/commit/?h=heidisql&id=5c037495c573d53904be41ddb0e3a525bc4c9005)
 was not used; the delivery does not use a separate unchecked translation download. `hicolor` carries the upstream
 PNG as a fallback for the [original MirrorOS theme icon](../../visual/gtk4/sources.md#application-icons).
+
+## Qt6 desktop integration (ADR 0038)
+
+Release `12.22-1.2` changes the owned desktop entry's `Exec` only. It retains `Icon=heidisql`, the verified upstream
+asset and the stock `/usr/bin/heidisql` entry point. Configure publishes `launch` and `seed-fonts` under
+`/usr/lib/mirroros/heidisql` as tracked files; neither runs under configure or with privilege at launch.
+
+Configure installs [official Arch Extra qt6ct](https://archlinux.org/packages/extra/x86_64/qt6ct/) (reviewed
+at `0.11-10`, BSD-2-Clause) and tracks the MirrorOS-owned template at `/usr/share/mirroros/heidisql/qt6ct.conf`.
+There is no local qt6ct build or patch. The reference lab used Qt `6.12.1-1` and `ttf-jetbrains-mono-nerd 3.5.1-2`;
+these are observations, not version pins.
+
+The launcher verifies both plugins and their relocations with `ldd -r`, the packaged read-only default and the
+three 22-role lists in `<state>/mirroros/current/theme/heidisql.colors`. The [theme capability](../../visual/theme/sources.md#heidisql-qt6-palette)
+owns publication. The launcher steps aside for either pre-set Qt selector, including an empty one; missing or
+invalid prerequisites fall back with no added overrides. On the integrated path it creates the personal
+`qt6ct.conf` only if absent, pointing to the live theme link. It passes `QT_QPA_PLATFORMTHEME=qt6ct` only to
+HeidiSQL and its children. Other applications opting into qt6ct can read that shared file ([DEC-020](../../../docs/technical-interviews/heidisql-qt6-theme_log.md#dec-020)).
+There are no extraction-only variables. Light and Dark retain upstream semantics; SQL dialogs stay
+application-owned and no portal helper ships.
+
+The supported non-portable profile uses `<config>/heidisql/settings.json` via the pinned upstream
+[`TAppSettings`](https://github.com/HeidiSQL/HeidiSQL/blob/816a8192f7056388fca29226948a66421420efa6/source/apphelpers.pas)
+and [FPC 3.2.2 `GetAppConfigDir`](https://github.com/fpc/FPCSource/blob/release_3_2_2/rtl/unix/sysutils.pp).
+After all adapter guards pass, `seed-fonts` inserts only missing `FontName`, `FontSize`, `DataFontName` and
+`DataFontSize` at the JSON root, in accordance with [DEC-019](../../../docs/technical-interviews/heidisql-qt6-theme_log.md#dec-019).
+It uses Arch `jq` only to validate and detect keys, not to reserialize existing data; a complete profile is never
+rewritten. Malformed or linked settings cause stock fallback, and portable settings are never seeded. Focused tests
+use disposable profiles and simulated installed plugins. Installed validation of the real plugin and launcher is
+still required by [ADR 0038](../../../docs/adr/0038-heidisql-qt6-palette.md).

@@ -129,6 +129,15 @@ invokes it through `cfg_user_script` with `apply|check --session|--default`. It 
 the bridge, any existing path there is the user's stylesheet: it is preserved and reported, never a conflict.
 Every future theme must publish this file, with light values for a light theme.
 
+## HeidiSQL Qt6 palette
+
+Each published theme provides `heidisql.colors` in qt6ct's three-group, 22-role format. The existing theme manifest
+publishes it beside `colors.toml`. The MirrorOS-owned default scheme follows the role mapping and final attended
+variant in the [research record](../../../docs/technical-interviews/heidisql-qt6-theme-research.md#task-5-attended-candidate-review)
+([ADR 0038](../../../docs/adr/0038-heidisql-qt6-palette.md)). `Window` uses `lighter_background`. The normal button
+fill `#2a3d35` matches GTK4; `#303d36` and `#878982` distinguish disabled buttons while preserving contrast. These
+are scheme-only values, not new palette keys. The focused palette test checks role provenance and contrast.
+
 ## Backgrounds
 
 The images in `default/backgrounds/` are the default theme's reviewed backgrounds, displayed and selected by the shell

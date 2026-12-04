@@ -1,0 +1,45 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Initialize only absent top-level keys in HeidiSQL's non-portable JSON settings.
+set -euo pipefail
+umask 077
+file=${1:?}
+dir=${file%/*}
+[[ "$file" == /*/heidisql/settings.json && ! -L "$dir" && ! -L "$file" ]] || exit 1
+command -v jq >/dev/null || exit 1
+mkdir -p -- "$dir"
+exec {lock}< "$dir"
+flock -xn "$lock" || exit 1
+
+original='{}'
+exists=false
+if [[ -e "$file" || -L "$file" ]]; then
+  [[ -f "$file" && ! -L "$file" && -O "$file" ]] || exit 1
+  # Bash returns success only if it finds a NUL delimiter, which JSON files must not contain.
+  if IFS= read -r -d '' original < "$file"; then exit 1; fi
+  exists=true
+fi
+additions=$(jq -ces '
+  if length != 1 or (.[0] | type) != "object" then error("invalid settings") else .[0] end
+  | . as $settings
+  | {FontName: "JetBrainsMono Nerd Font Mono", FontSize: 9,
+     DataFontName: "JetBrainsMono Nerd Font Mono", DataFontSize: 9}
+  | with_entries(.key as $key | select($settings | has($key) | not))
+  | [($settings | length > 0), (tojson | .[1:-1])] | @tsv
+' --raw-output <<< "$original" 2>/dev/null) || exit 1
+IFS=$'\t' read -r nonempty members <<< "$additions"
+[[ -n "$members" ]] || exit 0
+separator=''
+[[ "$nonempty" != true ]] || separator=,
+
+# Splice new members without reserializing any existing values (including wide integers).
+staging=$(mktemp -- "$dir/.settings.mirroros.XXXXXXXX")
+trap 'rm -f -- "$staging"' EXIT
+printf '%s{%s%s%s' "${original%%\{*}" "$members" "$separator" "${original#*\{}" > "$staging"
+if "$exists"; then
+  [[ ! -L "$file" ]] && cmp -s -- "$file" <(printf '%s' "$original") || exit 1
+  chmod --reference="$file" -- "$staging"
+  mv -fT -- "$staging" "$file"
+else
+  ln -T -- "$staging" "$file"
+fi

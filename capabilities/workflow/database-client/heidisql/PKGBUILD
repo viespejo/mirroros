@@ -1,7 +1,7 @@
 # Reviewed MirrorOS recipe; see ../sources.md.
 pkgname=heidisql-qt6-bin
 pkgver=12.22
-pkgrel=1.1
+pkgrel=1.2
 pkgdesc='Graphical SQL database client (upstream Qt6 build)'
 arch=('x86_64')
 url='https://github.com/HeidiSQL/HeidiSQL'
@@ -14,7 +14,7 @@ source=("${pkgname}-${pkgver}.tgz::${url}/releases/download/v${pkgver}/build-qt6
         'heidisql.desktop')
 noextract=("${pkgname}-${pkgver}.tgz")
 sha256sums=('4ac33af44f36b581e395674dda5cff38eb0f7a388d3d046dbe7c84bd734c7cd5'
-            '048b7767064dad11ed1d3c23c4ab3e2ea81ed018cf2621c1738414133315d246')
+            '2e55b2f8ad8e497563fb92684027253aa34cc339220e348c33a505a3a48fb71c')
 
 package() {
     install -d "$pkgdir/opt/heidisql" "$pkgdir/usr/bin"

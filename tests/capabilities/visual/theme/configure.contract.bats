@@ -16,6 +16,7 @@ teardown() { cfg_test_teardown; }
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/colors.toml" "$dest/colors.toml"
   [ -f "$dest/LICENSE.omarchy" ]
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/gtk-4.0.css" "$dest/gtk-4.0.css"
+  cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/heidisql.colors" "$dest/heidisql.colors"
   [ ! -e "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/gtk4" ]
   [ ! -e "${dest%/default}/gtk4" ]
   [ ! -e "$CFG_TEST_HOME/.config/gtk-4.0" ]
@@ -62,6 +63,8 @@ teardown() { cfg_test_teardown; }
     "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/themes/default/hyprland.lua"
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/gtk-4.0.css" \
     "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/themes/default/gtk-4.0.css"
+  cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/heidisql.colors" \
+    "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/themes/default/heidisql.colors"
   [ ! -e "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/gtk4" ]
   [ "$(readlink "$CFG_TEST_HOME/.local/state/mirroros/current/theme")" = /usr/share/mirroros/themes/default ]
   run "$CFG_TEST_ENTRY" --target-root "$CFG_TEST_TARGET_ROOT" --user alice

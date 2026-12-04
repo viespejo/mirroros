@@ -4,3 +4,6 @@ mariadb-clients extra
 postgresql-libs extra
 sqlite core
 freetds extra
+jq extra
+ttf-jetbrains-mono-nerd extra
+qt6ct extra

@@ -124,6 +124,13 @@ a MirrorOS provisioning dependency. The ADR records the Track 8 results and the 
 [ADR 0037: Tailscale service control and panel](0037-tailscale-service-control-and-panel.md) is Accepted.
 It records the bounded service and operator controls and the shell panel amendment, pending reference-VM qualification.
 
+## HeidiSQL Qt6 palette
+
+[ADR 0038: HeidiSQL Qt6 Palette](0038-heidisql-qt6-palette.md) is Accepted. DEC-020 selects official qt6ct and
+missing-only initialization of its shared personal configuration, with activation scoped to HeidiSQL. DEC-019's
+9 pt typography and missing-only editor/grid font settings remain. Running-system validation passed on the
+reference VM.
+
 ## Numbering and filenames
 
 Use four digits and a short descriptive title: `NNNN-short-title.md`. Allocate the next unused number when creating an ADR. Do not reuse a number, even if an ADR is later rejected or superseded.
