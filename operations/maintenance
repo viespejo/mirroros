@@ -1,0 +1,79 @@
+#!/usr/bin/bash
+set -euo pipefail
+
+here=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
+
+case "${1:-}" in
+  --help|-h|'')
+    printf '%s\n' 'Usage: maintenance inspect [--checkout PATH] [--candidate COMMIT | --notify]' \
+      '       maintenance plan --checkout PATH --candidate COMMIT [--limine-set PATH] [--hyprlock-set PATH] [--accept-risk ID]...' \
+      '       maintenance build-limine --checkout PATH --candidate COMMIT [--reuse-set PATH]' \
+      '       sudo maintenance apply --plan PATH --sha256 DIGEST' \
+      '       maintenance wait --run RUN-ID' \
+      '       maintenance recover [--run RUN-ID]' \
+      '       sudo maintenance recover --resume RUN-ID'
+    ;;
+  inspect|plan|build-limine)
+    if (( EUID == 0 )); then
+      printf '%s\n' 'Run maintenance analysis as the maintainer, not root.' >&2
+      exit 2
+    fi
+    if ! command -v node > /dev/null; then
+      printf '%s\n' 'Load the maintainer nvm environment before running maintenance analysis.' >&2
+      exit 2
+    fi
+    exec node "$here/lib/maintenance/main.mjs" "$@"
+    ;;
+  apply|wait|recover)
+    privileged=false
+    if [[ "$1" == apply || ( "$1" == recover && "${2:-}" == --resume ) ]]; then
+      privileged=true
+      export PATH=/usr/bin
+      cd /
+      base=/usr/local/lib/mirroros
+      installed_runner="$here/maintenance"
+      if (( EUID != 0 )) || [[ ! -t 0 || ! -t 1 ||
+        "$installed_runner" != "$(readlink -f -- "$base/current/operations/maintenance" 2>/dev/null)" &&
+        "$installed_runner" != "$base/operations/maintenance" ]]; then
+        printf '%s\n' 'Use sudo in an interactive terminal with the active installed maintenance command.' >&2
+        exit 2
+      fi
+      for delivered in "$installed_runner" "$here/lib/maintenance-root.sh" "$here/lib/maintenance/approved-input.sh" \
+        "$here/lib/maintenance/execution.sh"; do
+        while [[ -n "$delivered" ]]; do
+          [[ ! -L "$delivered" ]] && attributes=$(stat -c '%u %a' -- "$delivered") &&
+            [[ "$attributes" =~ ^0\ ([0-7]{3,4})$ ]] && (( (8#${BASH_REMATCH[1]} & 0022) == 0 )) || exit 6
+          delivered="${delivered%/*}"
+        done
+      done
+    fi
+    # shellcheck source=operations/lib/maintenance-root.sh
+    source "$here/lib/maintenance-root.sh" || exit 6
+    # shellcheck source=operations/lib/maintenance/approved-input.sh
+    source "$here/lib/maintenance/approved-input.sh" || exit 6
+    # shellcheck source=operations/lib/maintenance/execution.sh
+    source "$here/lib/maintenance/execution.sh" || exit 6
+    status=0
+    case "$1:$#:${2:-}" in
+      apply:5:--plan)
+        [[ "$4" == --sha256 ]] || exit 2
+        maintenance_apply '' false "$3" "$5" "$installed_runner" || status=$? ;;
+      recover:3:--resume) maintenance_apply '' true "$3" '' "$installed_runner" || status=$? ;;
+      wait:3:--run) maintenance_wait '' "$3" 14400 2 || status=$? ;;
+      recover:3:--run)
+        maintenance_run_id "$3" || exit 2
+        summary="/var/log/mirroros/maintenance/$3/summary.json"
+        [[ -r "$summary" ]] || exit 2
+        maintenance_report "$summary" || status=6 ;;
+      recover:1:)
+        [[ -r /var/lib/mirroros/maintenance/state.json ]] || exit 2
+        jq . /var/lib/mirroros/maintenance/state.json || status=6 ;;
+      *) exit 2 ;;
+    esac
+    if [[ "$privileged" == true && "$status" != 0 ]]; then
+      printf 'Maintenance stopped (status %s). Use recover or wait to read recorded outcomes.\n' "$status" >&2
+    fi
+    exit "$status"
+    ;;
+  *) printf '%s\n' 'Unsupported maintenance command. See --help.' >&2; exit 2 ;;
+esac

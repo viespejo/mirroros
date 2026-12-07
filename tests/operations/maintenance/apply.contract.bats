@@ -1,0 +1,352 @@
+#!/usr/bin/env bats
+
+setup() {
+  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
+  source "$REPO_ROOT/operations/lib/maintenance-root.sh"
+  source "$REPO_ROOT/operations/lib/maintenance/approved-input.sh"
+  source "$REPO_ROOT/operations/lib/maintenance/execution.sh"
+  maintenance_trusted_path() { [[ -e "$1" ]]; }
+  ROOT="$BATS_TEST_TMPDIR/root"
+  BASE="$ROOT/usr/local/lib/mirroros"
+  A=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  RUN=12345678-1234-1234-1234-123456789012
+  CURRENT="$BASE/revisions/$A/operations/maintenance"
+  STATE="$ROOT/var/lib/mirroros/maintenance/state.json"
+  SUMMARY="$ROOT/var/log/mirroros/maintenance/$RUN/summary.json"
+  CHECKOUT="$BATS_TEST_TMPDIR/checkout"
+  INPUTS="$BATS_TEST_TMPDIR/inputs"
+  PLAN="$INPUTS/plan.json"
+  export CALLS="$BATS_TEST_TMPDIR/calls" CONFIGURE_FAIL="$BATS_TEST_TMPDIR/configure-fail"
+  export SUDO_USER=test-maintainer SUDO_UID=1000
+  mkdir -p "$BASE/revisions/$A/operations" "$ROOT/usr/local/bin" "$INPUTS" \
+    "$CHECKOUT/operations/lib/maintenance" "$CHECKOUT/capabilities/system/maintenance" "$CHECKOUT/image/builder"
+  ln -s "revisions/$A" "$BASE/current"
+  ln -s "$BASE/current/operations/configure" "$ROOT/usr/local/bin/mirroros-configure"
+  printf '%s\n' '#!/usr/bin/bash' 'printf "configure\n" >> "$CALLS"' '[[ ! -e "$CONFIGURE_FAIL" ]]' > "$CHECKOUT/operations/configure"
+  printf '#!/usr/bin/bash\nexit 0\n' > "$CHECKOUT/operations/maintenance"
+  chmod +x "$CHECKOUT/operations/"{configure,maintenance}
+  touch "$CHECKOUT/operations/lib/maintenance-root.sh" "$CHECKOUT/operations/lib/maintenance/"{approved-input.sh,execution.sh,main.mjs}
+  printf '%s\n' '{"schema_version":1,"packages":[]}' > "$CHECKOUT/capabilities/system/maintenance/external-packages.json"
+  printf '\xff\x00' > "$CHECKOUT/capabilities/data"
+  ln -s ../capabilities/data "$CHECKOUT/operations/data"
+  printf 'builder\n' > "$CHECKOUT/image/builder/script"
+  if [[ "$BATS_TEST_NAME" == *hyprlock* ]]; then
+    maintenance_hyprlock_attended() { :; }
+    maintenance_hyprlock_prepare() { test_hyprlock_prepare "$@"; }
+    maintenance_hyprlock_verify() { [[ "${HYPRLOCK_RESULT:-}" != invalid ]]; }
+    local lock="$CHECKOUT/capabilities/desktop/lock"
+    mkdir -p "$lock/hyprlock"
+    printf 'pkgver=2\npkgrel=1\n' > "$lock/hyprlock/PKGBUILD"
+    touch "$lock/apply" "$lock/build-hyprlock"
+    cp "$REPO_ROOT/capabilities/system/maintenance/external-packages.json" \
+      "$CHECKOUT/capabilities/system/maintenance/external-packages.json"
+  fi
+  git -C "$CHECKOUT" init -q
+  git -C "$CHECKOUT" add .
+  git -C "$CHECKOUT" -c user.name=test -c user.email=test@example.test commit -qm candidate
+  CANDIDATE=$(git -C "$CHECKOUT" rev-parse HEAD)
+  node --input-type=module - "$REPO_ROOT" "$CHECKOUT" "$CANDIDATE" "$INPUTS" > "$INPUTS/staged.json" <<'JS'
+const [root, checkout, candidate, inputs] = process.argv.slice(2);
+const { repository, stageCandidate } = await import(`${root}/operations/lib/maintenance/revision.mjs`);
+console.log(JSON.stringify(stageCandidate(repository(checkout), candidate, inputs)));
+JS
+  jq -n --arg run "$RUN" --arg a "$A" --arg b "$CANDIDATE" --slurpfile staged "$INPUTS/staged.json" '
+    {schema_version:1, run_id:$run, ready:true, blockers:[], risks:[], state:null, iso:null,
+     active:{revision:$a, commit:$a, exact:true, legacy:false}, candidate:$b, mode:"maintenance",
+     staged:$staged[0], arch:{available:true, updates:[], blockers:[]}, packages:{user_managed:[]}, restart:"none",
+     actions:[{kind:"arch-upgrade",updates:[]},{kind:"configure",revision:$b,packages:[]},
+              {kind:"activate",revision:$b},{kind:"verify"}]}' > "$PLAN"
+}
+
+# Only the privilege plumbing and package manager are replaced. Use real Git, jq and staged inputs.
+chown() { :; }
+id() { [[ "$*" == '-u -- test-maintainer' ]] && printf '1000\n'; }
+runuser() { [[ "$1 $2 $3" == '-u test-maintainer --' ]] && shift 3 && command "$@"; }
+timeout() { shift; "$@"; }
+pacman() {
+  printf 'pacman %s\n' "$*" >> "$CALLS"
+  case "$1" in
+    --dbpath)
+      case "$3" in
+        -Qqe) printf 'hyprlock-mirroros\n' ;;
+        -Q) [[ -e "$INSTALLED" ]] && printf 'hyprgraphics 2\nhyprlock-mirroros 2-1\n' ;;
+        *) return 1 ;;
+      esac ;;
+    -Qk) return 0 ;;
+    -Sy) return 0 ;;
+    -Sup) if [[ -n "${TRANSACTION:-}" ]]; then printf '%s\n' "$TRANSACTION"; fi ;;
+    -Su) touch "$INSTALLED" ;;
+    -Q)
+      if [[ "$3" == hyprlock-mirroros && -e "$INSTALLED" ]]; then printf '%s 2-1\n' "$3"
+      elif [[ -e "$INSTALLED" ]]; then printf '%s 2\n' "$3"; else printf '%s 1\n' "$3"; fi ;;
+    -S) printf '#!/usr/bin/bash\nexit 0\n' > "$BIN/checkupdates" && chmod +x "$BIN/checkupdates" ;;
+    *) return 1 ;;
+  esac
+}
+
+apply() {
+  maintenance_apply "$ROOT" false "$PLAN" "$(maintenance_digest "$PLAN")" "$CURRENT"
+}
+
+@test "approved Git tree is verified before Arch, configured before activation, and published safely" {
+  run apply
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
+  [ "$(< "$CALLS")" = $'pacman -Sy\npacman -Sup --print-format %n %v\nconfigure' ]
+  jq -e --arg b "$CANDIDATE" --arg a "$A" '.status == 0 and .active_revision == $b and .previous_success == $a' "$STATE"
+  [ "$(stat -c %a "$STATE" "$SUMMARY" "${SUMMARY%/*}/private/plan.json")" = $'644\n644\n600' ]
+  [ "$(stat -c %a "$BASE/current/operations" "$BASE/current/operations/configure" "$BASE/current/capabilities/data")" = $'755\n755\n644' ]
+  ! grep -F "$INPUTS" "$SUMMARY"
+}
+
+@test "changed plan or unknown action parameters never reach pacman" {
+  run maintenance_apply "$ROOT" false "$PLAN" "$(printf '%064d' 0)" "$CURRENT"
+  [ "$status" -eq 2 ]
+  jq '.actions[1].command = "unapproved"' "$PLAN" > "$PLAN.new" && mv "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 2 ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "a rewritten manifest and matching staged bytes cannot substitute for the Git commit tree" {
+  printf 'forged\n' > "$INPUTS/candidate/capabilities/data"
+  jq --arg hash "$(maintenance_digest "$INPUTS/candidate/capabilities/data")" \
+    '(.entries[] | select(.path == "capabilities/data")).sha256 = $hash' "$INPUTS/manifest.json" > "$INPUTS/new"
+  mv "$INPUTS/new" "$INPUTS/manifest.json"
+  jq --arg hash "$(maintenance_digest "$INPUTS/manifest.json")" '.staged.sha256 = $hash' "$PLAN" > "$PLAN.new"
+  mv "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 2 ]
+  [ ! -e "$CALLS" ]
+  jq -e '.step == "inputs" and .status == 2' "$SUMMARY"
+}
+
+@test "an explicitly user-managed foreign package is never an approved Arch upgrade target" {
+  jq '.packages.user_managed = [{name:"planned",version:"1"}] |
+    .arch.updates = [{name:"planned",installed:"1",candidate:"2"}] | .actions[0].updates = .arch.updates' \
+    "$PLAN" > "$PLAN.new" && mv "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 2 ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "an extra staged file is rejected even though the approved files are intact" {
+  touch "$INPUTS/candidate/operations/extra"
+  run apply
+  [ "$status" -eq 2 ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "configure rebuilds an approved same-version recipe and records the reviewed recipe digest" {
+  source "$REPO_ROOT/capabilities/lib/packages.sh"
+  source "$REPO_ROOT/capabilities/lib/evidence.sh"
+  export CFG_OUTPUT="$BATS_TEST_TMPDIR/configure-output" CONFIGURE_CONTEXT=running
+  mkdir "$CFG_OUTPUT"
+  : > "$CFG_OUTPUT/packages.tsv"
+  recipe="$BATS_TEST_TMPDIR/PKGBUILD"
+  printf 'pkgver=1\npkgrel=1\n' > "$recipe"
+  cfg_context() { :; }
+  cfg_exec() { printf 'example 1-1\n'; }
+  cfg_changed() { :; }
+  cfg_user_script() { CFG_USER_SCRIPT_RESULT='built /example.pkg.tar.zst'; }
+  cfg_run() { printf '%s\n' "$*" >> "$CALLS"; }
+
+  MIRROROS_MAINTENANCE_RECIPES='' cfg_local_package_ensure example "$recipe" builder
+  [ ! -e "$CALLS" ]
+  MIRROROS_MAINTENANCE_RECIPES=example cfg_local_package_ensure example "$recipe" builder
+  [ "$(< "$CALLS")" = 'pacman -U --noconfirm -- /example.pkg.tar.zst' ]
+  [ "$(< "$CFG_OUTPUT/local-rebuilds.tsv")" = "example"$'\t'"1-1"$'\t'"$(maintenance_digest "$recipe")" ]
+}
+
+@test "Chrome action is closed, ordered and bound to the approved channel report" {
+  jq --arg hash "$(printf '%064d' 0)" '
+    .chrome = {state:"update",installed:"122.0.0.0-1.1",version:"123.0.0.0-1.1",sha256:$hash} |
+    .actions = (.actions[:1] + [(.chrome | del(.state) + {kind:"chrome-update"})] + .actions[1:])
+  ' "$PLAN" > "$PLAN.next"
+  maintenance_plan_valid "$PLAN.next"
+  jq '.actions[1].sha256 = ("1" * 64)' "$PLAN.next" > "$PLAN"
+  ! maintenance_plan_valid "$PLAN"
+  jq '.packages.user_managed = [{name:"google-chrome"}]' "$PLAN.next" > "$PLAN"
+  ! maintenance_plan_valid "$PLAN"
+}
+
+@test "an unexpected resolved Arch transaction stops before package installation or configure" {
+  TRANSACTION='unexpected 2'
+  run apply
+  [ "$status" -eq 2 ]
+  [ "$(readlink "$BASE/current")" = "revisions/$A" ]
+  ! grep -Eq '^configure$|^pacman -Su$' "$CALLS"
+}
+
+@test "configure failure leaves A active and recovery does not repeat completed Arch work" {
+  export INSTALLED="$BATS_TEST_TMPDIR/arch-installed"
+  TRANSACTION='planned 2'
+  jq '.arch.updates = [{name:"planned",installed:"1",candidate:"2"}] | .actions[0].updates = .arch.updates' \
+    "$PLAN" > "$PLAN.new" && mv "$PLAN.new" "$PLAN"
+  touch "$CONFIGURE_FAIL"
+  run apply
+  [ "$status" -eq 5 ]
+  [ "$(readlink "$BASE/current")" = "revisions/$A" ]
+  jq -e '.safe_retry and .completed == ["arch-upgrade"] and .step == "configure"' "$STATE"
+  rm "$CONFIGURE_FAIL"
+  run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 0 ]
+  [ "$(grep -cx 'pacman -Su' "$CALLS")" -eq 1 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 2 ]
+  [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
+}
+
+prepare_hyprlock_apply() {
+  INSTALLED="$BATS_TEST_TMPDIR/arch-installed"
+  LIVE_DB="$BATS_TEST_TMPDIR/db"
+  mkdir -p "$LIVE_DB/local" "$LIVE_DB/sync"
+  touch "$LIVE_DB/sync/core.db"
+  jq --arg directory "$INPUTS" '
+    .arch.updates = [{name:"hyprgraphics",installed:"1",candidate:"2"}] | .restart = "reboot-required" |
+    .actions[0] = {kind:"arch-upgrade-hyprlock",directory:$directory,manifest_sha256:("a" * 64),packages:[
+      {name:"hyprgraphics",file:"official.pkg.tar.zst",repo:"extra",version:"2"},
+      {name:"hyprlock-mirroros",file:"locker.pkg.tar.zst",version:"2-1"}]}
+  ' "$PLAN" > "$PLAN.new" && mv "$PLAN.new" "$PLAN"
+}
+
+test_hyprlock_prepare() {
+  local workspace="$4/hyprlock-input.fixture" identity
+  identity=$(git -C "$CHECKOUT" ls-tree -z "$CANDIDATE" -- \
+    capabilities/desktop/lock/{apply,build-hyprlock,hyprlock,hyprlock/PKGBUILD} | sha256sum) || return 1
+  jq -e --arg b "$CANDIDATE" --arg identity "${identity%% *}" \
+    '.candidate == $b and .registry_identity == $identity and .version == "2-1"' -- "$5" >/dev/null || return 1
+  mkdir -p "$workspace/archives" "$workspace/signatures"
+  printf '%s\n' "$LIVE_DB" > "$workspace/live-db"
+  maintenance_hyprlock_db_digest "$LIVE_DB" > "$workspace/db.sha256"
+  printf '%s\n' '{"hyprgraphics":"1","hyprlock-mirroros":"1-1"}' > "$workspace/installed.json"
+  touch "$workspace/archives/"{official,locker}.pkg.tar.zst "$workspace/signatures/official.pkg.tar.zst.sig"
+  printf '%s\n' "$workspace"
+}
+pacman-conf() {
+  printf '%s\n' '[options]' 'SigLevel = Required DatabaseOptional' 'LocalFileSigLevel = Optional' \
+    '[core]' 'Server = https://example.invalid' '[extra]' 'Usage = All'
+}
+
+pactrans() {
+  local workspace="${1#--config=}" config="${1#--config=}" targets=$'hyprlock-mirroros\nhyprgraphics'
+  workspace="${workspace%/*}"
+  printf 'pactrans\n' >> "$CALLS"
+  grep -Fxq 'SigLevel = Required DatabaseOptional' "$config" && grep -Fxq 'LocalFileSigLevel = Optional' "$config" &&
+    grep -Fxq 'Usage = Sync' "$config" && ! grep -Eq '^Server|^\[extra\]' "$config" &&
+    [[ "$*" != *--no-confirm* && "$*" == *"--file $workspace/archives/official.pkg.tar.zst $workspace/archives/locker.pkg.tar.zst" &&
+       -f "$workspace/archives/official.pkg.tar.zst.sig" ]] || return 1
+  case "${HYPRLOCK_RESULT:-}" in
+    cancel) return 0 ;;
+    failed) return 1 ;;
+    drift) touch "$LIVE_DB/local/unexpected" ;;
+    extra) targets+=$'\nunapproved' ;;
+  esac
+  touch "$LIVE_DB/db.lck"
+  printf '%s\n' "$targets" | bash "$workspace/check-transaction" || { rm "$LIVE_DB/db.lck"; return 1; }
+  rm "$LIVE_DB/db.lck"
+  touch "$INSTALLED"
+}
+
+@test "hyprlock transaction is recorded before configure and never repeated on safe resume" {
+  prepare_hyprlock_apply
+  touch "$CONFIGURE_FAIL"
+  run apply
+  [ "$status" -eq 5 ]
+  [ "$(readlink "$BASE/current")" = "revisions/$A" ]
+  jq -e '.safe_retry and .completed == ["arch-upgrade-hyprlock"] and .step == "configure"' "$STATE"
+  jq -e '.name == "hyprlock-mirroros" and .version == "2-1"' "${SUMMARY%/*}/private/hyprlock-installed.json"
+  rm "$CONFIGURE_FAIL"
+  run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 4 ]
+  [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
+  [ "$(grep -cx pactrans "$CALLS")" -eq 1 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 2 ]
+  ! grep -Eq '^pacman -S' "$CALLS"
+}
+
+@test "hyprlock rejects an unverified archive set before starting the transaction" {
+  prepare_hyprlock_apply
+  HYPRLOCK_RESULT=invalid run apply
+  [ "$status" -eq 2 ]
+  [ -d "${SUMMARY%/*}/private/hyprlock-input.fixture" ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "hyprlock journals a declined transaction as cancelled and does not configure" {
+  prepare_hyprlock_apply
+  HYPRLOCK_RESULT=cancel run apply
+  [ "$status" -eq 3 ]
+  jq -e '.phase == "cancelled" and .completed == [] and (.safe_retry | not)' "$SUMMARY"
+  [ ! -e "$INSTALLED" ]
+  ! grep -qx configure "$CALLS"
+}
+
+@test "hyprlock guard rejects database drift after pactrans takes the lock" {
+  prepare_hyprlock_apply
+  HYPRLOCK_RESULT=drift run apply
+  [ "$status" -eq 5 ]
+  jq -e '.phase == "failed" and .completed == [] and (.safe_retry | not)' "$SUMMARY"
+  [ ! -e "$INSTALLED" ]
+  ! grep -qx configure "$CALLS"
+}
+
+@test "hyprlock guard rejects extra targets and refuses simultaneous ordinary Arch action" {
+  prepare_hyprlock_apply
+  jq '.actions |= [{kind:"arch-upgrade",updates:[]}] + .' "$PLAN" > "$PLAN.extra"
+  ! maintenance_plan_valid "$PLAN.extra"
+  HYPRLOCK_RESULT=extra run apply
+  [ "$status" -eq 5 ]
+  [ ! -e "$INSTALLED" ]
+  ! grep -qx configure "$CALLS"
+}
+
+@test "a recorded open step cannot be resumed as a normally failed configure" {
+  touch "$CONFIGURE_FAIL"
+  run apply
+  [ "$status" -eq 5 ]
+  jq '.phase = "running" | .status = null | .safe_retry = false' "$SUMMARY" > "$SUMMARY.new" && mv "$SUMMARY.new" "$SUMMARY"
+  run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 2 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 1 ]
+}
+
+@test "a stale runner cannot apply even a plan that matches the active revision" {
+  run maintenance_apply "$ROOT" false "$PLAN" "$(maintenance_digest "$PLAN")" "$BASE/operations/maintenance"
+  [ "$status" -eq 2 ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "the same commit can be reapplied without replacing the partial installer revision" {
+  mv "$BASE/revisions/$A" "$BASE/revisions/$CANDIDATE"
+  ln -sfn "revisions/$CANDIDATE" "$BASE/current"
+  cp "$CHECKOUT/operations/configure" "$BASE/current/operations/configure"
+  CURRENT="$BASE/revisions/$CANDIDATE/operations/maintenance"
+  jq --arg b "$CANDIDATE" '.active.revision = $b | .active.commit = $b' "$PLAN" > "$PLAN.new" && mv "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 0 ]
+  [ ! -e "$BASE/current/image" ]
+  [ "$(grep -cx configure "$CALLS")" -eq 1 ]
+}
+
+@test "reboot requirement leaves B active with verification pending" {
+  jq '.restart = "reboot-required"' "$PLAN" > "$PLAN.new" && mv "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 4 ]
+  [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
+  jq -e '.verification == "pending" and .completed[-1] == "activate"' "$STATE"
+}
+
+@test "preparation uses current sync databases and does not configure B" {
+  export BIN="$BATS_TEST_TMPDIR/bin"
+  mkdir "$BIN"
+  # The host may have checkupdates; hide only its presence for this fixture.
+  command() {
+    if [[ "$*" == '-v checkupdates' ]]; then [[ -x "$BIN/checkupdates" ]]; else builtin command "$@"; fi
+  }
+  jq '.mode = "preparation" | .staged = null | .arch.available = false | .actions = [{kind:"prepare-pacman-contrib"}]' \
+    "$PLAN" > "$PLAN.new" && mv "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 0 ]
+  [ "$(< "$CALLS")" = 'pacman -S --needed pacman-contrib' ]
+  [ "$(readlink "$BASE/current")" = "revisions/$A" ]
+}

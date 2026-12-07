@@ -9,6 +9,12 @@ trap 'exit 5' TERM HUP
 fail() { printf 'Chrome update: %s\n' "$1" >&2; exit "${2:-4}"; }
 (( EUID != 0 )) || fail 'run chrome-update as your regular user, without sudo'
 here=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
+approved_installed='' approved_version='' approved_hash=''
+if (( $# )); then
+  [[ $# == 4 && "$1" == --approved && "$2" =~ ^[A-Za-z0-9._+:-]+$ &&
+    "$3" =~ ^[0-9]+(\.[0-9]+){3}-[1-9][0-9]*\.1$ && "$4" =~ ^[0-9a-f]{64}$ ]] || fail 'invalid approved release' 2
+  approved_installed="$2" approved_version="$3" approved_hash="$4"
+fi
 state="${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/chrome-update"
 mkdir -p -- "$state" || fail 'make the update state directory writable and retry'
 exec 9>"$state/lock" || fail 'make the update state directory writable and retry'
@@ -21,9 +27,15 @@ installed_version() {
   printf '%s\n' "${query#* }"
 }
 installed=$(installed_version) || fail 'install the browser through configure first'
+if [[ -n "$approved_installed" && "$installed" != "$approved_installed" ]]; then
+  fail 'the installed Chrome version changed; review a new maintenance plan' 2
+fi
 metadata=$("$here/chrome-channel") || fail 'check the network or resolve the reported integrity failure and retry'
 IFS=$'\t' read -r version hash release_date subkey <<< "$metadata"
 comparison=$(vercmp "$version.1" "$installed") || fail 'check the installed Chrome version and retry'
+if [[ -n "$approved_version" && ( "$version.1" != "$approved_version" || "$hash" != "$approved_hash" || "$comparison" != 1 ) ]]; then
+  fail 'the installed or signed release changed; review a new maintenance plan' 2
+fi
 if [[ "$comparison" != 1 ]]; then
   printf 'Chrome is up to date (%s).\n' "$installed"
   exit 0

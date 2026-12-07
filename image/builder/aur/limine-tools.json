@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "package_set_version": 1,
   "makedepends": [
     "base-devel",
     "git",

@@ -12,20 +12,14 @@ copy_boot_first_code() {
 }
 
 copy_configure_code() {
-  local destination="$TARGET/usr/local/lib/mirroros"
-  install -d -m 0755 -- "$destination/operations/lib" "$TARGET/usr/local/bin" &&
-    cp -- "$CODE_ROOT/operations/configure" "$destination/operations/configure" &&
-    cp -- "$CODE_ROOT/operations/lib/lifecycle-discovery.sh" "$destination/operations/lib/lifecycle-discovery.sh" &&
-    cp -- "$CODE_ROOT/operations/lib/timing.sh" "$destination/operations/lib/timing.sh" &&
-    cp -R -- "$CODE_ROOT/capabilities" "$destination/" &&
-    cp -- "$CODE_ROOT/identity.json" "$destination/identity.json" &&
-    find "$destination" -type d -exec chmod 0755 {} + &&
-    find "$destination" -type f ! -perm /111 -exec chmod 0644 {} + &&
-    find "$destination" -type f -perm /111 -exec chmod 0755 {} + &&
-    chmod 0755 -- "$destination/operations/configure" &&
-    chown -R 0:0 -- "$destination" &&
-    ln -sfn -- /usr/local/lib/mirroros/operations/configure "$TARGET/usr/local/bin/mirroros-configure" &&
-    chown -h 0:0 -- "$TARGET/usr/local/bin/mirroros-configure"
+  local destination="$TARGET/usr/local/lib/mirroros" revision commit=''
+  # shellcheck disable=SC1091 # Delivered alongside the engine in the live payload.
+  source "$CODE_ROOT/operations/lib/maintenance-root.sh" || return 1
+  [[ ! -e "$destination/current" && ! -L "$destination/current" ]] || return 1
+  install -d -m 0755 -- "$destination" "$TARGET/usr/local/bin" || return 1
+  if [[ "$IDENTITY_DIRTY" == false ]]; then commit="$IDENTITY_COMMIT"; fi
+  revision="$(maintenance_stage_configure "$destination" "$CODE_ROOT" installer "$commit")" || return 1
+  maintenance_activate_revision "$destination" "$revision" && maintenance_install_configure_launcher "$TARGET"
 }
 
 run_configure() {

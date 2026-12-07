@@ -66,7 +66,7 @@ cfg_packages_ensure() {
 }
 
 # A reviewed local recipe is parsed as data by root, built by the selected user, and only the resulting package is
-# installed with privileges. Only an installed version different from the recipe's triggers a build.
+# installed with privileges. Maintenance may also explicitly request a same-version rebuild.
 cfg_recipe_version() {
   local version release
   version="$(awk -F= '$1 == "pkgver" { print $2; exit }' "$1")" || return 1
@@ -82,22 +82,32 @@ cfg_local_package_present() {
   [[ "$(cfg_exec pacman -Q -- "$1" 2>/dev/null)" == "$1 $version" ]]
 }
 
+cfg_local_recipe_evidence() {
+  local sum
+  sum=$(sha256sum < "$2") || return 6
+  cfg_record "$1" "$3" "${sum%% *}" >> "$CFG_OUTPUT/local-rebuilds.tsv"
+}
+
 cfg_local_package_ensure() {
   local name="$1" recipe="$2" builder="$3" version path installed
+  local -a install_flags=(--needed --noconfirm)
+  if [[ " ${MIRROROS_MAINTENANCE_RECIPES-} " == *" $name "* ]]; then install_flags=(--noconfirm); fi
   cfg_context
   version="$(cfg_recipe_version "$recipe")" || { printf 'Invalid package recipe: %s\n' "$recipe" >&2; exit 6; }
-  if ! cfg_local_package_present "$name" "$recipe"; then
+  if (( ${#install_flags[@]} == 1 )) || ! cfg_local_package_present "$name" "$recipe"; then
+    [[ ! -v MIRROROS_MAINTENANCE_RECIPES || ${#install_flags[@]} == 1 ]] || return 4
     cfg_user_script "$builder" build "$(base64 -w0 -- "$recipe")"
     read -r _ path <<< "$CFG_USER_SCRIPT_RESULT"
     [[ "$path" == /* ]] || { printf 'The package build did not report a package file.\n' >&2; return 5; }
     if [[ "$CONFIGURE_CONTEXT" == target ]]; then
-      cfg_run env SNAP_PAC_SKIP=y pacman -U --needed --noconfirm -- "$path"
+      cfg_run env SNAP_PAC_SKIP=y pacman -U "${install_flags[@]}" -- "$path"
     else
-      cfg_run pacman -U --needed --noconfirm -- "$path"
+      cfg_run pacman -U "${install_flags[@]}" -- "$path"
     fi
     cfg_changed
     installed="$(cfg_exec pacman -Q -- "$name")"
     [[ "$installed" == "$name $version" ]] || return 5
+    if [[ -v MIRROROS_MAINTENANCE_RECIPES ]]; then cfg_local_recipe_evidence "$name" "$recipe" "$version" || return 6; fi
   fi
   cfg_package_record "$name" "$version" local
 }
@@ -106,10 +116,12 @@ cfg_local_package_ensure() {
 # The builder receives the recipe as base64 plus a base64 tar.gz of its directory for reviewed local sources.
 cfg_local_package_replace() {
   local official="$1" name="$2" recipe="$3" builder="$4" protected="$5" version sources path installed checked
-  local -a pacman_command=(pacman)
+  local -a pacman_command=(pacman) install_flags=(--needed --noconfirm)
+  if [[ " ${MIRROROS_MAINTENANCE_RECIPES-} " == *" $name "* ]]; then install_flags=(--noconfirm); fi
   cfg_context
   version="$(cfg_recipe_version "$recipe")" || { printf 'Invalid package recipe: %s\n' "$recipe" >&2; exit 6; }
-  if ! cfg_local_package_present "$name" "$recipe"; then
+  if (( ${#install_flags[@]} == 1 )) || ! cfg_local_package_present "$name" "$recipe"; then
+    [[ ! -v MIRROROS_MAINTENANCE_RECIPES || ${#install_flags[@]} == 1 ]] || return 4
     sources="$(tar -czf - -C "$(dirname -- "$recipe")" . | base64 -w0)" || return $?
     cfg_user_script "$builder" build "$(base64 -w0 -- "$recipe")" "$sources" || return $?
     read -r _ path <<< "$CFG_USER_SCRIPT_RESULT"
@@ -126,7 +138,7 @@ cfg_local_package_replace() {
       fi
       cfg_run "${pacman_command[@]}" -Rdd --noconfirm -- "$official" || return $?
     fi
-    if ! cfg_run "${pacman_command[@]}" -U --needed --noconfirm -- "$path"; then
+    if ! cfg_run "${pacman_command[@]}" -U "${install_flags[@]}" -- "$path"; then
       printf 'Local package installation failed; attempting to reinstall %s.\n' "$official" >&2
       if ! cfg_run "${pacman_command[@]}" -S --noconfirm -- "$official"; then
         printf 'Recovery failed: reinstall %s before locking the session.\n' "$official" >&2
@@ -136,6 +148,7 @@ cfg_local_package_replace() {
     cfg_changed
     installed="$(cfg_exec pacman -Q -- "$name")" || return $?
     [[ "$installed" == "$name $version" ]] || return 5
+    if [[ -v MIRROROS_MAINTENANCE_RECIPES ]]; then cfg_local_recipe_evidence "$name" "$recipe" "$version" || return 6; fi
   fi
   cfg_package_record "$name" "$version" local
 }

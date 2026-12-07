@@ -131,6 +131,17 @@ missing-only initialization of its shared personal configuration, with activatio
 9 pt typography and missing-only editor/grid font settings remain. Running-system validation passed on the
 reference VM.
 
+## Installed-system maintenance
+
+[ADR 0039: Installed-system maintenance boundary](0039-installed-system-maintenance-boundary.md) is Accepted.
+It records Story 4.7 DEC-035 and replaces only the installed-system Limine `yay` path in ADR 0008. It governs
+privilege separation, revision activation and retention, recovery state, and notices.
+
+[ADR 0040: Coordinated Hyprlock ABI transitions](0040-hyprlock-abi-transition.md) is Accepted. It narrowly
+amends ADR 0039's package action order for a proven `hyprlock-mirroros` ABI blocker. The exception permits one
+archive-only transaction for the complete official upgrade and the verified local locker, with no new package
+installs. Runner delivery and installed-system qualification remain separate gates.
+
 ## Numbering and filenames
 
 Use four digits and a short descriptive title: `NNNN-short-title.md`. Allocate the next unused number when creating an ADR. Do not reuse a number, even if an ADR is later rejected or superseded.

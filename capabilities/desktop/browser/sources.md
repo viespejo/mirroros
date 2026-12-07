@@ -19,6 +19,8 @@ browser and `extra/chromium` as the alternative provider.
   with the signing subkey recorded as `signing-fingerprint=<fingerprint>` in the `ref` field.
   A successful manual update appends the corresponding provenance under the user's MirrorOS state directory.
 
+Maintenance registers `google-chrome` under [ADR 0039](../../../docs/adr/0039-installed-system-maintenance-boundary.md). Its read-only check uses `chrome-channel` without sending an offer. The Chrome timer remains the notification owner. An approved update pins the installed version, signed target version, and `.deb` digest; `chrome-update` rechecks them before following the attended ADR 0032 path.
+
 ## Desktop integration
 
 - `policies/mirroros.json` retains two keys from [Omarchy `origin/quattro` at `2eb7eb3`](https://github.com/basecamp/omarchy/blob/2eb7eb3/default/chromium/policies/omarchy.json).

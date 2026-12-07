@@ -405,6 +405,7 @@ test('rejects Limine recipes with movable or malformed pins', () => {
     recipe => { recipe.packages = []; },
     recipe => { recipe.makedepends = ['base-devel', 'gradle; rm -rf /']; },
     recipe => { recipe.schema_version = 2; },
+    recipe => { recipe.package_set_version = 2; },
   ]) {
     const recipe = validRecipe();
     mutate(recipe);
@@ -461,4 +462,27 @@ test('CLI emits NUL-delimited recipe arguments and writes a host-hashed package 
     cli, 'write-package-manifest', '--recipe', recipePath, '--directory', directory, '--output', join(root, 'other.json'),
   ], { encoding: 'utf8' });
   assert.equal(mismatch.status, 6);
+}));
+
+test('CLI binds a reusable set to its revision and rejects unexpected files and changed bytes', () => withFixture(root => {
+  const recipe = join(repository, 'image/builder/aur/limine-tools.json');
+  const rows = builtRows(validRecipe());
+  const manifestPath = join(root, 'packages.json');
+  const revision = 'a'.repeat(40);
+  for (const [, , file] of rows) writeFileSync(join(root, file), file);
+  const buildRecord = join(root, 'packages.tsv');
+  writeFileSync(buildRecord, `${rows.map(row => row.join('\t')).join('\n')}\n`);
+  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
+  const write = run('write-package-manifest', '--recipe', recipe, '--directory', root, '--output', manifestPath,
+    '--revision', revision, '--image-digest', `sha256:${'b'.repeat(64)}`);
+  assert.equal(write.status, 0, write.stderr);
+  const verify = (commit = revision) => run('verify-limine-set', '--recipe', recipe, '--directory', root, '--revision', commit);
+  assert.equal(verify().status, 6);
+  rmSync(buildRecord);
+  const verified = verify();
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.equal(verified.stdout.trim(), hash(readFileSync(manifestPath)));
+  assert.equal(verify('c'.repeat(40)).status, 6);
+  writeFileSync(join(root, rows[1][2]), 'wrong bytes');
+  assert.equal(verify().status, 6);
 }));

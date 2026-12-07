@@ -21,6 +21,17 @@ setup() {
   [ "$(wc -l < "$PROVENANCE")" -eq 1 ]
 }
 
+@test "maintenance authorization pins both versions and the signed digest before building" {
+  run bash "$UPDATE" --approved 156.0.0.0-1.1 "$CHROME_VERSION.1" "$CHROME_HASH"
+  [ "$status" -eq 2 ]
+  run bash "$UPDATE" --approved 157.0.0.0-1.1 "$CHROME_VERSION.1" "$(printf '%064d' 0)"
+  [ "$status" -eq 2 ]
+  ! grep -Eq '^(build-chrome|sudo) ' "$CHROME_TEST_DIR/calls"
+  run bash "$UPDATE" --approved 157.0.0.0-1.1 "$CHROME_VERSION.1" "$CHROME_HASH"
+  [ "$status" -eq 0 ]
+  [ -s "$PROVENANCE" ]
+}
+
 @test "integrity or build failure never invokes sudo" {
   run env CHROME_CHANNEL_STATUS=11 bash "$UPDATE"
   [ "$status" -eq 4 ]

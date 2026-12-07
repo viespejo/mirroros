@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { createReadStream, readFileSync, writeFileSync, chmodSync, statSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { createReadStream, lstatSync, readFileSync, readdirSync, writeFileSync, chmodSync, statSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import {
+  bindLiminePackageSet,
   buildArtifactMetadata,
   buildExecutionResult,
   buildLiminePackageManifest,
@@ -67,7 +68,8 @@ async function run(arguments_) {
   }
 
   if (command === 'write-package-manifest') {
-    const options = parseOptions(rest, ['--recipe', '--directory', '--output']);
+    const binding = rest.includes('--revision') || rest.includes('--image-digest');
+    const options = parseOptions(rest, ['--recipe', '--directory', '--output', ...(binding ? ['--revision', '--image-digest'] : [])]);
     const recipe = readJson(options['--recipe']);
     const rows = readFileSync(join(options['--directory'], 'packages.tsv'), 'utf8')
       .split('\n')
@@ -77,9 +79,48 @@ async function run(arguments_) {
     for (const row of rows) {
       const file = row[2];
       if (typeof file !== 'string' || file !== basename(file)) throw new ContractError('malformed build record');
-      hashes[file] = await sha256File(join(options['--directory'], file));
+      const path = join(options['--directory'], file);
+      if (!lstatSync(path).isFile()) throw new ContractError('package artifact must be a regular file');
+      hashes[file] = await sha256File(path);
     }
-    writeJson(options['--output'], buildLiminePackageManifest(recipe, rows, hashes));
+    const manifest = buildLiminePackageManifest(recipe, rows, hashes);
+    writeJson(options['--output'], binding ? bindLiminePackageSet(manifest, dirname(dirname(options['--recipe'])),
+      options['--revision'], options['--image-digest']) : manifest);
+    return 0;
+  }
+
+  if (command === 'limine-set-key') {
+    const options = parseOptions(rest, ['--recipe', '--revision']);
+    const { package_set: set } = bindLiminePackageSet({}, dirname(dirname(options['--recipe'])),
+      options['--revision'], `sha256:${'0'.repeat(64)}`);
+    process.stdout.write(`${set.revision}-${set.recipe_sha256}\n`);
+    return 0;
+  }
+
+  if (command === 'verify-limine-set') {
+    const options = parseOptions(rest, ['--recipe', '--directory', '--revision']);
+    const directory = options['--directory'];
+    const path = join(directory, 'packages.json');
+    if (!lstatSync(path).isFile()) throw new ContractError('expected a regular package manifest');
+    const manifest = readJson(path);
+    const recipe = readJson(options['--recipe']);
+    const hashes = {};
+    const rows = manifest.packages.map(({ name, version, file, aur_commit, upstream_commit }) => {
+      if (!/^[A-Za-z0-9@._+-]+\.pkg\.tar\.zst$/.test(file)) throw new ContractError('unsafe package filename');
+      return [name, version, file, aur_commit, upstream_commit];
+    });
+    if (readdirSync(directory).sort().join('\n') !== ['packages.json', ...rows.map(row => row[2])].sort().join('\n')) {
+      throw new ContractError('unexpected package set contents');
+    }
+    for (const [, , file] of rows) {
+      const artifact = join(directory, file);
+      if (!lstatSync(artifact).isFile()) throw new ContractError('expected a regular package artifact');
+      hashes[file] = await sha256File(artifact);
+    }
+    const expected = bindLiminePackageSet(buildLiminePackageManifest(recipe, rows, hashes), dirname(dirname(options['--recipe'])),
+      options['--revision'], manifest.package_set?.provenance?.image_digest);
+    if (JSON.stringify(expected) !== JSON.stringify(manifest)) throw new ContractError('package set does not match recipe or manifest');
+    process.stdout.write(`${await sha256File(path)}\n`);
     return 0;
   }
 

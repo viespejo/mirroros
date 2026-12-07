@@ -45,7 +45,7 @@ never project-owned QML.
 | Audio | configure | PipeWire, WirePlumber, pipewire-pulse and pipewire-alsa | Story 4.4 reviewed provider selection; owned volume command and A2DP preference; `pavucontrol` as the advanced audio tool, launched from the audio panel ([ADR 0026](adr/0026-mpris-player-names-and-advanced-audio-tool.md)); [hardware procedure](procedures/hardware.md) |
 | Bluetooth | configure | BlueZ (bluez and bluez-utils) | Story 4.4 reviewed provider selection; permanent bluetoothctl terminal path; [hardware procedure](procedures/hardware.md) |
 | Corporate Cisco OpenConnect VPN | configure | networkmanager-openconnect with OpenConnect authentication | Story 4.4 scope addition for daily corporate connectivity; NetworkManager owns routes and DNS; owned `vpn-connect`/`vpn-profile` commands for terminal authentication and verified disconnect, launched from the network panel under [ADR 0025](adr/0025-shell-panels.md); private profile procedure in the [hardware procedure](procedures/hardware.md#private-corporate-vpn-procedure) |
-| Package updates with AUR review | configure | yay | Story 4.7 |
+| Maintain an existing installation without reinstalling | post-installation maintenance | [Maintenance procedure](procedures/maintenance.md): full Arch upgrades, governed external-package paths, and revisioned configure | [Story 4.7](epics.md#story-47-update-the-system-safely); reference VM upgrade and reboot checks, with recovery guidance |
 | Occasional tailnet access | configure | Arch Tailscale | Stopped and disabled by default; attended login and optional operator control; [ADR 0037](adr/0037-tailscale-service-control-and-panel.md) |
 
 ### Hardware

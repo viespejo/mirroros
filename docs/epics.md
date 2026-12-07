@@ -861,22 +861,32 @@ So that I can resume development without restoring personal content into MirrorO
 **Requirements:** FR21, NFR12
 
 As the MirrorOS maintainer,
-I want the post-installation update path to be reviewed and bounded,
-So that the installed system's supply chain stays reviewable after first login.
+I want to keep an existing MirrorOS installation up to date using a maintenance skill that follows a documented, reviewable procedure,
+So that I can maintain my own machines without reinstalling and know how to recover if an update fails.
+
+The `mirroros-maintenance` skill is the maintainer's normal interface for updates. It is delivered through the
+MirrorOS-owned shared skill store and is not required by the runtime. [ADR 0039](adr/0039-installed-system-maintenance-boundary.md)
+governs the lifecycle boundary, the [maintenance contract](../contracts/maintenance.md) defines the interface,
+and the [maintenance procedure](procedures/maintenance.md) is authoritative and can be followed without an agent.
 
 Chrome's update path is governed by [ADR 0032](adr/0032-chrome-supply-chain-and-update-flow.md).
 
 **Acceptance Criteria:**
 
-**Given** the installed system needs AUR packages
-**When** `yay` is used
-**Then** each `PKGBUILD` is explicitly reviewed, its identity is recorded, and the package is built unprivileged
+**Given** an existing MirrorOS installation needs updates from the official Arch repositories
+**When** I follow the maintenance procedure
+**Then** I check Arch notices for required manual intervention and perform a full system upgrade with `pacman`, not a partial upgrade
 **And** Chaotic-AUR and unapproved third-party repositories remain disabled.
+
+**Given** the installation includes packages not updated by the official Arch repositories
+**When** I consult the maintenance procedure
+**Then** I can identify those packages and find the documented path for discovering, reviewing, and applying updates to each
+**And** each `PKGBUILD` used for an update is explicitly reviewed and its identity recorded before an unprivileged build.
 
 **Given** ADRs 0003, 0008, and 0009 route obligations to the former Story 3.2
 **When** this story is complete
-**Then** the AUR sources of the two Limine snapshot tools are pinned and reviewed, and their post-installation update path is defined
-**And** the update path does not bypass review or build privileged.
+**Then** the AUR and upstream revisions of the two Limine snapshot tools remain pinned and reviewed, and their post-installation update path is documented
+**And** that path preserves source review and unprivileged builds under ADR 0039, which supersedes only ADR 0008's installed-system Limine update path.
 
 **Given** Gradle dependencies are pinned by version only
 **When** this story is complete
@@ -887,6 +897,19 @@ Chrome's update path is governed by [ADR 0032](adr/0032-chrome-supply-chain-and-
 **When** their versions are inspected
 **Then** package versions are not pinned beyond what an accepted ADR requires
 **And** every package introduced by this slice has provenance under the Epic 4 common contract.
+
+**Given** the reference VM is running an earlier MirrorOS installation
+**When** I use the maintenance skill to bring it up to date
+**Then** the skill inspects the installed state without changing it and presents a plan that identifies the proposed MirrorOS revision, package updates, privileged steps, and reboot
+**And** after explicit operator approval it executes the approved steps, including a full Arch upgrade, an update to at least one package maintained by MirrorOS, and application of the selected MirrorOS revision, without reinstalling
+**And** it requests explicit approval before rebooting and checks the documented boot, graphical login, and updated-package postconditions after reboot
+**And** a subsequent `mirroros-configure` rerun uses the successfully applied revision rather than the original installer copy.
+
+**Given** the Arch upgrade succeeds but `configure` fails while applying the selected revision
+**When** I inspect the attempt or resume maintenance with the skill
+**Then** the recorded state distinguishes the last successfully applied revision from the attempted revision and identifies completed steps, the failure, and any pending checks
+**And** the skill stops at the failure and explains what is safe to retry without automatically repeating the full upgrade or rolling back
+**And** the procedure provides the same stop and recovery guidance without an agent, without replacing the general recovery contract in Epic 5.
 
 ### Story 4.8: Deliver a Coherent First Graphical Login
 

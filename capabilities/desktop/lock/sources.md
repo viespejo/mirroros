@@ -22,8 +22,8 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   `evidence/lock/lab-02-39/`.
 - Source: `https://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz`, SHA-256
   `01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88`.
-- Owned derivation: [hyprlock/PKGBUILD](hyprlock/PKGBUILD), `hyprlock-mirroros 0.9.7-2.2` (initial four-patch
-  candidate `0.9.7-2.1`), provides and
+- Owned derivation: [hyprlock/PKGBUILD](hyprlock/PKGBUILD), `hyprlock-mirroros 0.9.7-2.3` (initial four-patch
+  candidate `0.9.7-2.1`; fifth authentication patch in `0.9.7-2.2`), provides and
   conflicts with `hyprlock`, retains Arch dependencies and generated soname dependencies, names the PAM backup
   `etc/pam.d/hyprlock` explicitly and installs the upstream BSD-3-Clause license under
   `/usr/share/licenses/hyprlock-mirroros/LICENSE`. No MirrorOS license headers are added to the derivation or patches.
@@ -62,9 +62,24 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   Checking only query success incorrectly attempts to remove the absent official package during local upgrades.
   The failed 2.2 configure log is retained under ignored
   `evidence/lock/lab-02-39/patch-0005/vm/configure-failure.log`; the mechanism contract reproduces this resolution.
+- Maintenance registers `hyprlock-mirroros` as a local recipe under [ADR 0039](../../../docs/adr/0039-installed-system-maintenance-boundary.md).
+  On the Story 4.7 P7 lab overlay, the installed `hyprlock-mirroros 0.9.7-2.2` required `libhyprgraphics.so=6-64`;
+  pacman rejected a full upgrade proposing Arch `hyprgraphics 0.8.0-1` (from `0.7.0-1`) before installing any
+  packages. Maintenance must report an unresolved soname dependency before apply. A rebuild against the new
+  ABI and its delivery are separate verification steps; the normal post-upgrade configure rebuild cannot unblock
+  a transaction that pacman already rejects.
+- Release `0.9.7-2.3` takes the [upstream namespace correction](https://github.com/hyprwm/hyprlock/commit/1c8367b01bb416146f863a5841c8d35229968581)
+  from the [Arch `0.9.7-5` recipe](https://gitlab.archlinux.org/archlinux/packaging/packages/hyprlock/-/blob/0.9.7-5/PKGBUILD),
+  pins the original patch at SHA-256 `b022346a92833e914991fed659651ba8b4314bbbad0440de3ea27caa7a3fbefd`, and
+  excludes `flake.lock` as Arch does. The correction removes the namespace collision exposed by Hyprgraphics
+  `0.8.0` without altering the five authentication patches. In a verified Arch container, the prototype
+  compiled with `hyprgraphics 0.8.0-1` and required `libhyprgraphics.so=7-64` (`libhyprgraphics.so.7` in the ELF).
+  Installed lock/unlock qualification and coordinated maintenance delivery are not established by that build.
 - `desktop/lock` relies on [system/fingerprint](../../system/fingerprint/sources.md) for `fprintd` and `libfprint`;
-  that step precedes it in [configure-steps](../../configure-steps). Only `cmake` and `hyprwayland-scanner` build
-  dependencies are added here, alongside hypridle.
+  that step precedes it in [configure-steps](../../configure-steps). Configure provides `cmake`,
+  `hyprwayland-scanner`, and `patchutils` for the build and `pango` as a runtime dependency, alongside hypridle.
+  The Arch `0.9.7-5` recipe declares `patchutils` and `pango`; the verified Arch build used `patchutils 0.4.5-1`
+  and `pango 1:1.59.0-1`.
 - Arch updates do not automatically replace this package. Follow the
   [manual recipe update procedure](../../../docs/procedures/hardware.md#fingerprint): update version and source
   checksum, review each patch and rerun the package, configuration and hardware gates.

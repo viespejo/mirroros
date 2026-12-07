@@ -20,6 +20,8 @@ was rejected in favor of repackaging the verified upstream asset rather than com
 was not used; the delivery does not use a separate unchecked translation download. `hicolor` carries the upstream
 PNG as a fallback for the [original MirrorOS theme icon](../../visual/gtk4/sources.md#application-icons).
 
+Maintenance registers `heidisql-qt6-bin` under [ADR 0039](../../../docs/adr/0039-installed-system-maintenance-boundary.md). The candidate revision's configure capability builds it from the reviewed recipe; the registry records the identity inputs and functional check.
+
 ## Qt6 desktop integration (ADR 0038)
 
 Release `12.22-1.2` changes the owned desktop entry's `Exec` only. It retains `Icon=heidisql`, the verified upstream

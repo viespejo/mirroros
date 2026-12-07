@@ -343,7 +343,7 @@ MirrorOS exposes no remote product API and introduces no application-specific au
 **Package and artifact trust:**
 
 - Signed official Arch repositories are the default package source.
-- AUR packages may be installed through `yay` only after explicit `PKGBUILD` review and unprivileged build.
+- AUR packages may be installed through `yay` only after explicit `PKGBUILD` review and unprivileged build. Installed-system Limine updates instead use the reviewed package-set path in [ADR 0039](adr/0039-installed-system-maintenance-boundary.md).
 - Package provenance records source class, repository or recipe identity, version, and relevant verification evidence.
 - Chaotic-AUR remains disabled.
 - CachyOS packages and repositories remain experimental pending an ADR and validation.
@@ -442,6 +442,7 @@ build
 test
 install
 configure
+maintenance
 verify
 ```
 
@@ -1250,11 +1251,20 @@ It does not own the complete installed desktop or personal environment. Adding a
 - `test` invokes VM validation.
 - `install` coordinates discovery, planning, confirmation, and the selected engine.
 - `configure` applies capability modules.
+- `maintenance` coordinates installed-system updates under [ADR 0039](adr/0039-installed-system-maintenance-boundary.md). Its `inspect` and `plan` analyze and stage an explicit candidate as the maintainer using `nvm` Node.js. Interactive `apply` starts in root-owned active A and uses Bash and `jq` to validate the approved actions and verify the root-owned copy of B before executing it. `wait` monitors without sudo, and Bash recovery inspects or safely resumes recorded work without Node.js.
 - `verify` invokes the verification system.
 - `clean` removes generated local outputs without deleting accepted external recovery artifacts.
 - `boot-first`, installed as `mirroros-boot-first`, explicitly restores the running MirrorOS installation's UEFI entry to first in `BootOrder`. It requires root, verifies the `/boot` ESP binding to the running root, recreates a missing entry, and deletes nothing. No service enforces ordering automatically ([boot-first contract](../contracts/boot-first.md)).
 
 Shared lifecycle behavior enters `operations/lib/` only after multiple commands need the same stable contract.
+
+**Installed-system maintenance boundary:**
+
+`mirroros-configure` resolves through `/usr/local/lib/mirroros/current`. Immutable revisions are root-owned; activate B atomically only after configure succeeds. A one-time legacy migration preserves the installer payload as A and leaves boot-first in place. Retain active, previous successful, and unresolved failed-attempt revisions. Root owns atomic maintenance state and attempt evidence; the operator can read state and redacted summaries. Resume only safe recorded actions without automatic rollback, repeated completed upgrades, or reboot.
+
+Official packages follow a full Arch upgrade. A registry routes MirrorOS-managed external packages through their owning update paths; user-managed foreign packages are only reported. Limine uses reviewed immutable package sets shared with ISO builds. Daily deduplicated user notices recommend maintenance without applying changes; normal notices respect Do Not Disturb. See the [contract](../contracts/maintenance.md) for formats and statuses and the [procedure](procedures/maintenance.md) for approvals, restarts and recovery without an agent.
+
+[ADR 0040](adr/0040-hyprlock-abi-transition.md) narrowly permits a coordinated transaction for a proven `hyprlock-mirroros` ABI blocker. The full official upgrade and the reviewed local locker use one archive-only transaction with no newly installed packages or removals. Only an installed A that supports the closed action may authorize it; candidate B cannot extend A's authority. The ordinary package paths and the activation boundary remain unchanged.
 
 **Installation Boundary:**
 
@@ -1399,7 +1409,7 @@ Components communicate through arguments, explicit structured files, stdout, std
 - Native Arch installation commands as the selected installation engine ([ADR 0002](adr/0002-installation-engine-selection.md)), behind `install/engine/apply` once it is populated.
 - Archinstall JSON/CLI only as evidence inside its non-production prototype.
 - QEMU/KVM and OVMF through `vm/reference/`.
-- AUR through reviewed `PKGBUILD` workflows and `yay`.
+- AUR through reviewed `PKGBUILD` workflows and `yay`, except where a governing ADR selects a dedicated path, including the installed-system Limine package set under ADR 0039.
 - Git hosting for explicitly declared external configuration repositories.
 - CachyOS only through a future accepted ADR and isolated experiment.
 

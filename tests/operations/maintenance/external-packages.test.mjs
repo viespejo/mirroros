@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { classifyPackages, makeDecisions } from '../../../operations/lib/maintenance/changes.mjs';
+import { readChrome } from '../../../operations/lib/maintenance/main.mjs';
+
+const digest = 'a'.repeat(64);
+const decision = {
+  active: { exact: true }, candidate: 'B', range: { complete: true, changed: [] },
+  arch: { available: true, blockers: [], updates: [] }, news: { available: true, items: [] },
+  retirements: { complete: true },
+};
+
+function classify(previous, next, foreign) {
+  return classifyPackages({ installed: foreign, foreign }, previous, next);
+}
+
+test('only approved recipe changes and explicit drift repairs enter configure', () => {
+  const entry = name => ({ name, action: 'configure', identity: 'A', version: '1' });
+  const previous = ['changed', 'drifted', 'stable'].map(entry);
+  const next = [{ ...entry('changed'), identity: 'B' }, entry('drifted'), entry('stable')];
+  const packages = classify(previous, next, [
+    { name: 'changed', version: '1' }, { name: 'drifted', version: '2' },
+    { name: 'stable', version: '1' }, { name: 'user-only', version: '1' },
+  ]);
+  const plan = makeDecisions({ ...decision, packages });
+  assert.equal(plan.ready, false);
+  assert.deepEqual(plan.risks.map(risk => risk.id), ['recipe-drift-drifted']);
+  assert.deepEqual(plan.actions.find(action => action.kind === 'configure').packages, ['changed', 'drifted']);
+  assert.deepEqual(packages.user_managed.map(entry => entry.name), ['user-only']);
+  assert.equal(makeDecisions({ ...decision, packages, approvals: ['recipe-drift-drifted'] }).ready, true);
+});
+
+test('Chrome inspection uses only the signed channel and a version comparison', () => {
+  const calls = [];
+  const run = (command, args) => {
+    calls.push([command, args]);
+    return { status: 0, stdout: command === 'vercmp' ? '1\n' : `123.0.0.0-1\t${digest}\tignored\n` };
+  };
+  assert.equal(readChrome(null, run), null);
+  assert.deepEqual(readChrome('122.0.0.0-1.1', run), {
+    state: 'update', installed: '122.0.0.0-1.1', version: '123.0.0.0-1.1', sha256: digest,
+  });
+  assert.deepEqual(calls, [
+    ['/usr/share/mirroros/browser/chrome-channel', []], ['vercmp', ['123.0.0.0-1.1', '122.0.0.0-1.1']],
+  ]);
+  assert.deepEqual(readChrome('1', () => ({ status: 10 })), { state: 'unavailable' });
+  assert.deepEqual(readChrome('1', () => ({ status: 11 })), { state: 'invalid' });
+  assert.deepEqual(readChrome('1', () => ({ status: 0, stdout: 'malformed' })), { state: 'invalid' });
+});
+
+test('Chrome is pinned between Arch and configure, and failed checks authorize no update', () => {
+  const input = { ...decision, packages: classify([], [], []) };
+  const chrome = { state: 'update', installed: '122.0.0.0-1.1', version: '123.0.0.0-1.1', sha256: digest };
+  const plan = makeDecisions({ ...input, chrome });
+  assert.deepEqual(plan.actions.map(action => action.kind), ['arch-upgrade', 'chrome-update', 'configure', 'activate', 'verify']);
+  assert.deepEqual(plan.actions[1], { kind: 'chrome-update', installed: chrome.installed, version: chrome.version, sha256: digest });
+  for (const state of ['current', 'unavailable', 'invalid']) {
+    const result = makeDecisions({ ...input, chrome: { state } });
+    assert.equal(result.actions.some(action => action.kind === 'chrome-update'), false);
+    assert.equal(result.ready, state === 'current');
+  }
+});

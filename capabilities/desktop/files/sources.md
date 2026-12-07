@@ -47,6 +47,8 @@ To update, select a new stable tag, verify its asset and attestation, rerender t
 `tests/capabilities/desktop/files/strata-theme-contract.test.mjs` against the new upstream source, and bump
 `pkgver`/`pkgrel` with this record.
 
+Maintenance registers `strata-bin` under [ADR 0039](../../../docs/adr/0039-installed-system-maintenance-boundary.md). The candidate revision's reviewed recipe and builder remain the source of the package; the registry records the identity inputs and functional check.
+
 ## Updates and runtime integrations
 
 The release binary is built with Strata's updater and `STRATA_INTEGRATIONS=runtime`. The recipe installs the

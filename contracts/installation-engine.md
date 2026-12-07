@@ -414,12 +414,14 @@ Only after the base postconditions pass, while the target remains mounted and th
 engine sets `current` to `configure`. This is a fixed engine phase, not an installation-plan operation; it is
 bound to approval through the artifact's code identity and does not change the plan schema or format.
 
-Before invoking configure, the engine copies `operations/configure`, `operations/lib/lifecycle-discovery.sh`,
-`operations/lib/timing.sh`,
-`capabilities/`, and `identity.json` from its embedded code into the target's `/usr/local/lib/mirroros/`.
-The copy is root-owned: directories and executables are `0755`, other files `0644`. It creates the root-owned
-launcher `/usr/local/bin/mirroros-configure` pointing to `/usr/local/lib/mirroros/operations/configure`.
-The copy is available for recovery even if configure fails; it is never synchronized or updated automatically.
+Before invoking configure, the engine publishes `operations/configure`, `operations/lib/lifecycle-discovery.sh`,
+`operations/lib/timing.sh`, `capabilities/`, and `identity.json` from its embedded code into a root-owned
+revision under `/usr/local/lib/mirroros/revisions/`. A clean medium uses its recorded commit as the directory
+name; a dirty medium uses an inexact `installer-` identifier and retains its recorded identity. Directories
+and executables are `0755`, other files `0644`. The engine publishes `current` with an atomic link replacement
+and points `/usr/local/bin/mirroros-configure` to `/usr/local/lib/mirroros/current/operations/configure`.
+The initial copy is available for recovery even if the first configure fails. Subsequent revision changes
+are governed by the [maintenance contract](maintenance.md), not by an automatic synchronization.
 
 The engine invokes its live embedded entry point, not the target copy:
 

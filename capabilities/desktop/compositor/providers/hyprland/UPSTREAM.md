@@ -242,6 +242,10 @@ therefore runs the files again where `require` would not. A repeated id or chord
 delivery by `tests/capabilities/desktop/hyprland-bindings.test.mjs`. Reload behavior in a real session is verified
 only by the separately authorized session test, not by these sources.
 
+## Maintenance registration
+
+Maintenance registers `omasnap` under [ADR 0039](../../../../../docs/adr/0039-installed-system-maintenance-boundary.md). The candidate revision's Hyprland configure capability remains responsible for the reviewed recipe and any governed replacement of the official package.
+
 ## Reserved and unbound
 
 Approved but not bound, because no owner implements the action yet: SUPER+Shift+Space (bar toggle; the shell has no

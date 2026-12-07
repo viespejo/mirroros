@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import { lstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 const SECRET_SCAN_SCOPE = 'mirroros-created-content';
 const CONTROL_OUTCOMES = [
   'signature_verification',
@@ -97,6 +101,7 @@ export function validateLimineRecipe(recipe) {
   const errors = [];
   if (!isRecord(recipe)) return ['recipe must be an object'];
   if (recipe.schema_version !== 1) errors.push('schema_version must be 1');
+  if (recipe.package_set_version !== 1) errors.push('package_set_version must be 1');
   if (!Array.isArray(recipe.makedepends) || recipe.makedepends.length === 0
     || recipe.makedepends.some(name => typeof name !== 'string' || !PACKAGE_NAME_PATTERN.test(name))) {
     errors.push('makedepends must be a non-empty array of package names');
@@ -129,6 +134,37 @@ export function limineBuildArguments(recipe) {
     recipe.makedepends.join(','),
     ...recipe.packages.map(entry => `${entry.name}:${entry.aur_commit}:${entry.upstream_commit}`),
   ];
+}
+
+export const limineRecipePaths = [
+  'arch-image-signature.conf',
+  'aur/limine-tools.json',
+  'aur/limine-mkinitcpio-hook.verification-metadata.xml',
+  'aur/limine-snapper-sync.verification-metadata.xml',
+  'build-documents.mjs',
+  'lib/aur-build.sh',
+  'lib/build-documents-core.mjs',
+  'lib/container.sh',
+];
+
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+
+export function limineRecipeHash(read) {
+  const inputs = limineRecipePaths.map(path => `${sha256(read(path))}  ${path}\n`);
+  return sha256(`mirroros-limine-package-set-v1\n${inputs.join('')}`);
+}
+
+export function bindLiminePackageSet(manifest, builder, revision, imageDigest) {
+  if (!COMMIT_PATTERN.test(revision) || !/^sha256:[a-f0-9]{64}$/.test(imageDigest)) {
+    throw new ContractError('invalid Limine package set provenance');
+  }
+  const read = path => {
+    const file = join(builder, path);
+    if (!lstatSync(file).isFile()) throw new ContractError(`missing regular Limine input: ${path}`);
+    return readFileSync(file);
+  };
+  return { ...manifest, package_set: { schema_version: 1, revision, recipe_sha256: limineRecipeHash(read),
+    provenance: { builder: 'rootless-podman', image_digest: imageDigest } } };
 }
 
 // rows come from the build script's packages.tsv; hashes (file name -> SHA-256) are computed by the host.

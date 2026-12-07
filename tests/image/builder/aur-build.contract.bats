@@ -9,14 +9,17 @@ setup() {
   AUR_DOUBLES="${BUILDER_TEST_ROOT}/aur doubles"
   AUR_CALLS="${BUILDER_TEST_ROOT}/aur calls.log"
   AUR_ROOT="${BUILDER_TEST_ROOT}/aur build root"
-  mkdir -p "$AUR_DOUBLES" "$AUR_ROOT"
+  AUR_METADATA="${BUILDER_TEST_ROOT}/gradle metadata"
+  mkdir -p "$AUR_DOUBLES" "$AUR_ROOT" "$AUR_METADATA"
+  printf '<verification-metadata/>\n' > "$AUR_METADATA/limine-test.verification-metadata.xml"
   cat > "${AUR_DOUBLES}/git" <<'EOF'
 #!/usr/bin/bash
 printf 'git %s\n' "$*" >> "${AUR_CALLS:?}"
 case "$1" in
   clone)
     mkdir -p -- "${@: -1}"
-    printf '%s\n' 'source=("pkg::git+https://example.invalid/pkg.git#tag=1.0.0")' > "${@: -1}/PKGBUILD"
+    printf '%s\n' 'source=("pkg::git+https://example.invalid/pkg.git#tag=1.0.0")' \
+      'build() { /usr/bin/gradle clean nativeCompile -Dorg.gradle.java.home="$JAVA_HOME"; }' > "${@: -1}/PKGBUILD"
     ;;
   -C)
     if [[ "$3" == 'rev-parse' ]]; then
@@ -34,9 +37,13 @@ EOF
 #!/usr/bin/bash
 printf 'makepkg %s\n' "$*" >> "${AUR_CALLS:?}"
 cp -- PKGBUILD "${AUR_CALLS}.pkgbuild"
-mkdir -p -- src/pkg
-: > src/pkg/.git
-printf 'package\n' > "${PKGDEST:?}/limine-test-1.0-1-x86_64.pkg.tar.zst"
+if [[ "$*" == *'--nobuild'* ]]; then
+  mkdir -p -- src/pkg
+  : > src/pkg/.git
+else
+  [[ "$*" == *'--noextract'* && -s src/pkg/gradle/verification-metadata.xml ]] || exit 98
+  printf 'package\n' > "${PKGDEST:?}/limine-test-1.0-1-x86_64.pkg.tar.zst"
+fi
 exit "${AUR_DOUBLE_MAKEPKG_STATUS:-0}"
 EOF
   chmod +x "${AUR_DOUBLES}/git" "${AUR_DOUBLES}/makepkg"
@@ -49,7 +56,7 @@ teardown() {
 run_as_builder() {
   AUR_CALLS="$AUR_CALLS" \
     AUR_EXPECTED_AUR="$AUR_COMMIT_A" AUR_EXPECTED_UPSTREAM="$UPSTREAM_COMMIT_A" \
-    MIRROROS_AUR_BUILD_ROOT="$AUR_ROOT" PATH="${AUR_DOUBLES}:${PATH}" \
+    MIRROROS_AUR_BUILD_ROOT="$AUR_ROOT" MIRROROS_AUR_METADATA_DIR="$AUR_METADATA" PATH="${AUR_DOUBLES}:${PATH}" \
     run /usr/bin/bash "$AUR_SCRIPT" --build-as-user limine-test "$AUR_COMMIT_A" "$UPSTREAM_COMMIT_A"
 }
 
@@ -59,7 +66,17 @@ run_as_builder() {
   grep -Fq "git -C ${AUR_ROOT}/aur/limine-test checkout --quiet ${AUR_COMMIT_A}" "$AUR_CALLS"
   grep -Fq "#commit=${UPSTREAM_COMMIT_A}" "${AUR_CALLS}.pkgbuild"
   ! grep -Fq '#tag=' "${AUR_CALLS}.pkgbuild"
+  grep -Fq '/usr/bin/gradle --dependency-verification strict clean nativeCompile' "${AUR_CALLS}.pkgbuild"
+  cmp -- "$AUR_METADATA/limine-test.verification-metadata.xml" "$AUR_ROOT/aur/limine-test/src/pkg/gradle/verification-metadata.xml"
   [ -f "${AUR_ROOT}/out/limine-test/limine-test-1.0-1-x86_64.pkg.tar.zst" ]
+}
+
+@test "missing Gradle metadata fails before makepkg runs" {
+  rm -- "$AUR_METADATA/limine-test.verification-metadata.xml"
+  run_as_builder
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'missing Gradle verification metadata'* ]]
+  [ ! -e "$AUR_CALLS" ]
 }
 
 @test "makepkg runs without dependency synchronization" {
@@ -112,6 +129,7 @@ run_as_builder() {
 }
 
 @test "the Limine stage runs before mkarchiso and records the pinned packages" {
+  printf '/build/\n/dist/\n/evidence/\n' >> "$BUILDER_REPOSITORY_ROOT/.git/info/exclude"
   builder_invoke
   [ "$BUILDER_COMMAND_STATUS" -eq 0 ]
   local stage_line
@@ -123,7 +141,12 @@ run_as_builder() {
   grep -Fq 'base-devel,git,gradle' "$BUILDER_CALL_LOG"
   grep -Fq ":${AUR_COMMIT_A}:${UPSTREAM_COMMIT_A}" "$BUILDER_CALL_LOG"
   local bundle
-  bundle="$(find "${BUILDER_REPOSITORY_ROOT}/dist" -mindepth 1 -maxdepth 1 -type d -print | sort | tail -n 1)"
+  bundle="$(dirname -- "$(find "${BUILDER_REPOSITORY_ROOT}/dist" -maxdepth 2 -name artifact-metadata.json -print -quit)")"
+  local set
+  set="$(find "${BUILDER_REPOSITORY_ROOT}/dist/limine" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+  [ -f "$set/packages.json" ]
+  [ "$(stat -c %a -- "$set")" = 555 ]
+  [ "$(jq -r '.package_set.revision' -- "$set/packages.json")" = "$(git -C "$BUILDER_REPOSITORY_ROOT" rev-parse HEAD)" ]
   [ -f "${bundle}/artifact-metadata.json" ]
   run node --input-type=module -e "
     import { readFileSync } from 'node:fs';
@@ -133,6 +156,29 @@ run_as_builder() {
   " "${bundle}/artifact-metadata.json"
   [ "$status" -eq 0 ]
   [ "$output" = 'limine-mkinitcpio-hook,limine-snapper-sync /usr/local/lib/mirroros/packages/packages.json' ]
+  builder_invoke
+  [ "$BUILDER_COMMAND_STATUS" -eq 0 ]
+  ! grep -Fq 'mirroros-aur-build /var/tmp/mirroros-limine-packages' "$BUILDER_CALL_LOG"
+}
+
+@test "standalone Limine maintenance shares the verified builder without ISO privileges" {
+  bats_require_minimum_version 1.5.0
+  local commit
+  commit=$(git -C "$BUILDER_REPOSITORY_ROOT" rev-parse HEAD)
+  local -a command=(/usr/bin/bash -euo pipefail -c 'source "$1"; container_limine_only "$2" "$3"'
+    _ "$BUILDER_REPOSITORY_ROOT/image/builder/lib/container.sh" "$commit" "$BUILDER_REPOSITORY_ROOT/dist")
+  local -a environment=(env "BUILDER_CALL_LOG=$BUILDER_CALL_LOG" "PATH=$BUILDER_DOUBLE_DIR:$PATH")
+  run "${environment[@]}" BUILDER_COSIGN_STATUS=1 "${command[@]}"
+  [ "$status" -eq 2 ]
+  ! grep -Fq 'podman --remote=false --syslog=false create' "$BUILDER_CALL_LOG"
+  : > "$BUILDER_CALL_LOG"
+  run --separate-stderr "${environment[@]}" "${command[@]}"
+  [ "$status" -eq 0 ]
+  [ -f "$output/packages.json" ]
+  [[ "$output" == "$BUILDER_REPOSITORY_ROOT/dist/limine/$commit-"* ]]
+  grep -Fq 'cosign verify' "$BUILDER_CALL_LOG"
+  grep -Fq 'podman --remote=false --syslog=false rm -f' "$BUILDER_CALL_LOG"
+  ! grep -Eq -- '--privileged|mkarchiso -v' "$BUILDER_CALL_LOG"
 }
 
 @test "a Limine build failure fails the whole build without running mkarchiso" {

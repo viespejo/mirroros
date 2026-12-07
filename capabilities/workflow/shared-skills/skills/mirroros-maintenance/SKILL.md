@@ -1,0 +1,44 @@
+---
+name: mirroros-maintenance
+description: Inspect, plan, apply, verify, or safely resume installed MirrorOS maintenance when the operator asks to update the system or follow up on a maintenance notice.
+license: GPL-3.0-only
+disable-model-invocation: true
+---
+
+# Maintain MirrorOS
+
+Use the installed command `/usr/local/lib/mirroros/current/operations/maintenance` (called `maintenance` below). Never run a checkout copy with sudo. For a legacy installation without that path, follow the manual maintenance procedure and use only the trusted migration bootstrap. Keep analysis unprivileged; load the maintainer's nvm environment if needed.
+
+## Inspect and approve
+
+1. Run `maintenance inspect`. Explain installed identity, pending verification and unresolved attempts before planning a new update. Review Arch news and the reported official, managed external, and user-managed external packages. Do not manage user-owned foreign packages.
+2. Select an explicit full candidate commit from a clean maintainer checkout. Run `maintenance plan --checkout PATH --candidate COMMIT`. Present the A-to-B range, proposed actions, blockers, risk approvals, retirements, restart levels, and functional checks. Never infer approval for an inexact A, manual intervention, or the removal of a package.
+3. If missing `checkupdates` limits the plan to installing `pacman-contrib` without a database refresh, present that preparation as its own plan. After preparation, inspect and plan again. If Limine needs a package set, use the reviewed local set for B. To reuse a trusted local set with the same recipe, use `maintenance build-limine --checkout PATH --candidate COMMIT --reuse-set SOURCE`. Otherwise, explain the rootless build (the same command without `--reuse-set`) before running it with approval. Then plan again with `--limine-set PATH`. Do not bypass blockers.
+4. Obtain explicit approval of the ready plan, including `plan_path`, `plan_sha256`, and accepted risks. Keep the matching `run_id`. Do not edit the approved plan, silently replan, or treat a request to update as approval to apply.
+
+## Apply interactively and monitor once
+
+Use the absolute installed path in the privileged command. Pass plan paths and other values as literal arguments, not executable shell text. In these Bash examples, `runner`, `plan_path`, and `plan_sha256` hold the exact approved values:
+
+```bash
+tmux new-window -t "$(tmux display-message -p '#{session_id}')" -n maintenance \
+  sudo -- "$runner" apply --plan "$plan_path" --sha256 "$plan_sha256"
+```
+
+Use that command inside the current Tmux session. Otherwise, in a MirrorOS graphical session with Foot and UWSM, launch Foot as a user service so the launcher returns without waiting for the terminal to close:
+
+```bash
+uwsm app -t service -- foot -- sudo -- "$runner" apply --plan "$plan_path" --sha256 "$plan_sha256"
+```
+
+If neither path is available or the launch definitively fails before starting, show the exact safely quoted `sudo -- … apply --plan … --sha256 …` command for the operator to start interactively. Never pipe, collect, log, or supply credentials. A launcher timeout does not establish that apply failed to start. If the launch is uncertain, check the terminal and recovery state; do not launch apply a second time.
+
+Once launched, run one unprivileged `maintenance wait --run RUN-ID` from a separate shell. Allow the command's own no-progress timeout (four hours); do not replace it with a poll loop or stream logs. A timeout does not cancel apply. If the launcher stopped before it could record an outcome, consult its terminal and recovery state rather than retrying blindly.
+
+## Interpret the result
+
+- `0`: report the verified result. `4`: report changes as applied but verification as pending or failed. Check the recorded restart level and affected components; ask separately before rebooting or performing an action outside the approved plan. Never reboot automatically. After an approved reboot, check boot, graphical login, active revision and affected packages before reporting verification.
+- `2` or `3`: report the blocker or cancellation. Do not substitute another plan or transaction.
+- `5` or `6`: use `maintenance recover --run RUN-ID` or `maintenance recover` to diagnose; read detailed logs only as needed. Do not assume failure rolled back changes. Resume only if the journal identifies an approved safe retry, using `sudo maintenance recover --resume RUN-ID` with the absolute installed command in the same kind of interactive terminal, followed by one blocking wait. Never automatically repeat a completed Arch upgrade. A different plan or out-of-plan repair requires approval.
+
+Do not ask for per-step confirmation for actions already approved. If the operator prefers to work manually, give them the exact commands and refer to `docs/procedures/maintenance.md` in the MirrorOS checkout.

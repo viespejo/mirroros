@@ -57,9 +57,10 @@
   configuration and a private HOME and cache, never inside an existing `~/.pi`. The shipped `settings.json` keeps its
   resource filters and stays authoritative; transitive dependencies are not pinned. Applied versions are recorded in
   `sources.tsv` as `npm:<name>` with the ref `declared`. Updates are explicit MirrorOS changes.
-- Skills: a fresh Pi configuration links the six skills delivered by
+- Skills: a fresh Pi configuration links the seven skills delivered by
   [`workflow/shared-skills`](../shared-skills/sources.md) into `agent/skills`. Pi does not own the store or prepare
-  a second copy, and existing configurations are not migrated. `disable-model-invocation: true` keeps the four
+  a second copy, and existing configurations are not migrated. If the `mirroros-maintenance` link is missing,
+  configure prints the one-time link command; the operator may run it and reload Pi. `disable-model-invocation: true` keeps the four
   external skills out of automatic selection while retaining `/skill:<name>` in Pi. The Aikido and Atlassian skills
   use mcporter from [`workflow/agent-tools`](../agent-tools/sources.md).
 
@@ -124,6 +125,8 @@ Story 4.7 review checked the source identity, contents and dependencies:
 Arch Extra `python-installer` `1.1.0-1`, `python-pynvim` `0.6.0-2`, and `python-psutil` `7.2.2-1` were observed in
 the official package database, not pinned. The selected user builds; pacman installs. `nvr --version` detects
 breakage after an Arch Python minor upgrade; bump the recipe release to trigger a rebuild when required.
+
+Maintenance registers `neovim-remote` under [ADR 0039](../../../docs/adr/0039-installed-system-maintenance-boundary.md). The candidate revision's configure capability builds it from the reviewed recipe; the registry records the identity inputs and functional check.
 
 ## Official packages
 

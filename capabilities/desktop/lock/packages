@@ -1,3 +1,5 @@
 hypridle extra
 cmake extra
 hyprwayland-scanner extra
+patchutils extra
+pango extra

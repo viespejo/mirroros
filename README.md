@@ -14,6 +14,7 @@ The repository provides governance and lifecycle discovery, and the `build` and 
 | `test` | implemented | [Test procedure](docs/procedures/test.md) |
 | `install` | help only; domain behavior pending | [Install procedure](docs/procedures/install.md) |
 | `configure` | implemented for the running installed system and the installer target root | [Configure procedure](docs/procedures/configure.md) |
+| `maintenance` | governed; implementation pending | [Maintenance procedure](docs/procedures/maintenance.md) |
 | `verify` | help only; domain behavior pending | [Verify procedure](docs/procedures/verify.md) |
 | `clean` | help only; domain behavior pending | [Clean procedure](docs/procedures/clean.md) |
 

@@ -14,6 +14,7 @@ set -Eeuo pipefail
 
 BUILD_USER='mirrorosbuild'
 BUILD_ROOT="${MIRROROS_AUR_BUILD_ROOT:-/var/tmp/mirroros-limine-build}"
+METADATA_DIR="${MIRROROS_AUR_METADATA_DIR:-/usr/local/share/mirroros-limine}"
 
 fail() {
   printf 'aur-build: %s\n' "$1" >&2
@@ -27,7 +28,9 @@ build_as_user() {
   local upstream_commit="$3"
   local directory="${BUILD_ROOT}/aur/${name}"
   local source_directory
-  local pinned=0
+  local pinned='' metadata="${METADATA_DIR}/${name}.verification-metadata.xml"
+
+  [[ -s "$metadata" && ! -L "$metadata" ]] || fail "missing Gradle verification metadata for ${name}"
 
   git clone --quiet "https://aur.archlinux.org/${name}.git" "$directory"
   git -C "$directory" checkout --quiet "$aur_commit"
@@ -37,16 +40,22 @@ build_as_user() {
   if grep -q '#tag=' "${directory}/PKGBUILD"; then
     fail "${name} PKGBUILD still contains a movable tag source"
   fi
+  [[ "$(grep -cF '/usr/bin/gradle clean nativeCompile ' "${directory}/PKGBUILD")" == 1 ]] || \
+    fail "unexpected Gradle invocation for ${name}"
+  sed -i 's|/usr/bin/gradle clean nativeCompile |/usr/bin/gradle --dependency-verification strict clean nativeCompile |' "${directory}/PKGBUILD"
   printf 'aur-build: %s at AUR %s, upstream %s\n' "$name" "$aur_commit" "$upstream_commit"
   mkdir -p -- "${BUILD_ROOT}/out/${name}"
-  (cd -- "$directory" && PKGDEST="${BUILD_ROOT}/out/${name}" makepkg --noconfirm --noprogressbar)
+  (cd -- "$directory" && makepkg --noconfirm --noprogressbar --nobuild)
   for source_directory in "${directory}"/src/*/; do
     if [[ -e "${source_directory}.git" ]] && \
       [[ "$(git -C "$source_directory" rev-parse HEAD)" == "$upstream_commit" ]]; then
-      pinned=1
+      [[ -z "$pinned" ]] || fail "multiple pinned sources for ${name}"
+      pinned="$source_directory"
     fi
   done
-  [[ "$pinned" -eq 1 ]] || fail "${name} was not built from the pinned upstream commit"
+  [[ -n "$pinned" ]] || fail "${name} was not built from the pinned upstream commit"
+  install -Dm 0644 -- "$metadata" "${pinned}gradle/verification-metadata.xml"
+  (cd -- "$directory" && PKGDEST="${BUILD_ROOT}/out/${name}" makepkg --noconfirm --noprogressbar --noextract)
 }
 
 main() {

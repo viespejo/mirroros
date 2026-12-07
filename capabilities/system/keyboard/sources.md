@@ -51,6 +51,8 @@ feature changes, check `ferris.kbd` with `kanata --check`, and bump `pkgver`/`pk
 inline integration file or to the scriptlet in `build-kanata` must bump `pkgrel`, because only a version change
 triggers a rebuild.
 
+Maintenance registers `mirroros-kanata` under [ADR 0039](../../../docs/adr/0039-installed-system-maintenance-boundary.md). The candidate revision's configure capability builds it from the reviewed recipe; the registry records the identity inputs and functional check.
+
 ### Rejected alternatives
 
 Kanata is not in the official Arch repositories (archlinux.org search, 2026-11-22). The AUR offers `kanata` 1.12.0-1,

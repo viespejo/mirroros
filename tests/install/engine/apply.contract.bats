@@ -16,13 +16,16 @@ teardown() {
   [ "$(engine_json format_version)" = 4 ]
   [ "$(engine_json configure_outcome)" = 0 ]
   [ "$(engine_json format_version state.json)" = 3 ]
-  local target="$RUN_ROOT/target" code="$RUN_ROOT/target/usr/local/lib/mirroros"
+  local target="$RUN_ROOT/target" base="$RUN_ROOT/target/usr/local/lib/mirroros"
+  local code="$base/revisions/$ENGINE_COMMIT"
+  [ "$(readlink "$base/current")" = "revisions/$ENGINE_COMMIT" ]
+  [ ! -e "$base/operations/configure" ]
   cmp "$CODE_ROOT/identity.json" "$code/identity.json"
   cmp "$CODE_ROOT/operations/lib/lifecycle-discovery.sh" "$code/operations/lib/lifecycle-discovery.sh"
   cmp "$CODE_ROOT/operations/lib/timing.sh" "$code/operations/lib/timing.sh"
   cmp "$RUN_ROOT/target/var/log/mirroros/configure/new-run/configure-run.tsv" "$OUTPUT/configure/configure-run.tsv"
   cmp "$CODE_ROOT/capabilities/lib/common.sh" "$code/capabilities/lib/common.sh"
-  [ "$(readlink "$target/usr/local/bin/mirroros-configure")" = /usr/local/lib/mirroros/operations/configure ]
+  [ "$(readlink "$target/usr/local/bin/mirroros-configure")" = /usr/local/lib/mirroros/current/operations/configure ]
   [ "$(stat -c %a "$code/operations/configure")" = 755 ]
   [ "$(stat -c %a "$code/capabilities/lib/common.sh")" = 644 ]
   [ "$(stat -c %a "$code/capabilities")" = 755 ]

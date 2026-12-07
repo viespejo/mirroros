@@ -162,7 +162,7 @@ chmod -R u+rwX,go+rX,go-w -- "$staging/agent/npm"
 
 [[ -d "$skills_root" && ! -L "$skills_root" ]] ||
   fail 'shared skill store is missing or linked; rerun after workflow/shared-skills succeeds (nothing was published)'
-for name in aikido-mcp archify atlassian-mcp show-me teach wait-what; do
+for name in aikido-mcp archify atlassian-mcp mirroros-maintenance show-me teach wait-what; do
   [[ -d "$skills_root/$name" && ! -L "$skills_root/$name" && -f "$skills_root/$name/SKILL.md" && ! -L "$skills_root/$name/SKILL.md" ]] ||
     fail 'shared skills are missing; rerun after workflow/shared-skills succeeds (nothing was published)'
   ln -sT -- "$skills_root/$name" "$staging/agent/skills/$name"

@@ -114,10 +114,12 @@ Invalid target contexts create no lock or evidence.
 
 The guided engine invokes configure only after all base postconditions pass and before unmounting the target.
 Before invocation it copies `operations/configure`, `operations/lib/lifecycle-discovery.sh`,
-`operations/lib/timing.sh`, `capabilities/`, and `identity.json` into the target's `/usr/local/lib/mirroros/`, root-owned with directories and executables
-`0755` and other files `0644`. `/usr/local/bin/mirroros-configure` points to that copy's entry point. The entry
-point resolves symlinks, so `sudo mirroros-configure` works without a clone. This is a snapshot for reruns, not
-an automatically synchronized or updated installation of MirrorOS code; development still uses a checkout.
+`operations/lib/timing.sh`, `capabilities/`, and `identity.json` into a root-owned revision under
+`/usr/local/lib/mirroros/revisions/`, with directories and executables `0755` and other files `0644`.
+`/usr/local/bin/mirroros-configure` points to `/usr/local/lib/mirroros/current/operations/configure`. The entry
+point resolves symlinks, so `sudo mirroros-configure` works without a clone. Development still uses a checkout.
+The [maintenance procedure](maintenance.md) governs legacy migration and subsequent revision activation; an
+ordinary configure rerun does not migrate the installer copy or select a different revision.
 
 The engine appends combined output to `engine.log` and publishes the positioned step markers
 `== <k>/<total> <step> ==`. Only configure outcome `0` permits `installed`/`0`. Any failure or interruption becomes
@@ -256,15 +258,17 @@ Managed destinations are:
 - `~/.pi`: initialized only when the path is absent, with MirrorOS-owned settings, keybindings, instructions and prompt
   templates (voice and text-to-speech disabled; no credentials, sessions or models), the npm packages listed in
   `capabilities/workflow/pi/npm-packages` (installed with lifecycle scripts disabled and a private empty npm
-  configuration; this needs access to the npm registry), links to the six skills from `workflow/shared-skills`,
+  configuration; this needs access to the npm registry), links to the seven skills from `workflow/shared-skills`,
   and links to the extensions of pi-config. Any existing `~/.pi`, including a symlink or an empty directory, is
   preserved entirely and reported;
-  nothing is merged, reset or reconciled inside it. To adopt newer defaults, move the directory aside
+  nothing is merged, reset or reconciled inside it. To enable only `mirroros-maintenance` in an existing Pi
+  configuration, use the optional one-time link command printed by configure. To adopt newer defaults, move the directory aside
   (for example `mv ~/.pi ~/.pi.backup`) and rerun configure. Initialization is staged outside `~/.pi` and published
   only after validation, so a failed run leaves no partial directory.
-- `${XDG_DATA_HOME:-$HOME/.local/share}/mirroros/skills`: initialize-only store shared by agent configurations.
-  The first delivery needs GitHub and the public npm registry. It records upstream revisions, preserves licenses,
-  and marks the four external skills as manual-only. No migration of old skill directories or links is performed.
+- `${XDG_DATA_HOME:-$HOME/.local/share}/mirroros/skills`: MirrorOS-owned store shared by agent configurations.
+  Initial delivery and refreshes need GitHub and the public npm registry; unchanged inputs need neither. Configure
+  verifies the declared upstream commits, preserves licenses, and marks the four external skills as manual-only.
+  The recognized store is replaced atomically; consumer configuration and existing links are not rewritten.
   See [shared skill sources](../../capabilities/workflow/shared-skills/sources.md).
 - `~/.config/mirroros/bash/starship.bash`: default Starship initialization for interactive bash; sourced through
   one marked block appended to `~/.bashrc`. No `starship.toml` is supplied.

@@ -1,0 +1,496 @@
+#!/usr/bin/bash
+
+maintenance_run_id() {
+  [[ "$1" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]
+}
+
+maintenance_atomic_json() (
+  local target="$1" temporary
+  temporary=$(mktemp -- "${target%/*}/.json.XXXXXXXXXX") || return 1
+  trap 'rm -f -- "$temporary"' EXIT
+  head -c 4194305 > "$temporary" && jq -es 'length == 1 and (.[0] | type == "object")' -- "$temporary" >/dev/null &&
+    chmod 0644 -- "$temporary" && sync -d -- "$temporary" &&
+    mv -Tf -- "$temporary" "$target" && sync -f -- "${target%/*}"
+)
+
+maintenance_publish_summary() {
+  local phase="$1" code="$2" retry="$3" detail="$4"
+  jq -n --arg run "$run" --arg candidate "$candidate" --arg revision "$revision" --arg phase "$phase" \
+    --argjson status "$code" --arg step "$step" --argjson closed "$index" --argjson retry "$retry" \
+    --arg detail "$detail" --slurpfile plan "$plan" '
+      {schema_version:1, run_id:$run, candidate:$candidate, active_revision:($revision | select(length > 0) // null),
+       phase:$phase, status:$status, step:$step, completed:($plan[0].actions[:$closed] | map(.kind)),
+       pending:($plan[0].actions[$closed:] | map(.kind)), safe_retry:$retry, detail:$detail,
+       evidence:["private/plan.json","private/commands.log"]}' | maintenance_atomic_json "$summary"
+}
+
+maintenance_publish_state() {
+  local phase="$1" previous
+  previous=$(jq -r '.previous_success // empty' -- "$state" 2>/dev/null) || previous=''
+  if [[ "$activation_from" != "$revision" && -n "$activation_from" ]]; then previous="$activation_from"; fi
+  jq --argjson iso "$iso" --arg previous "$previous" --arg phase "$phase" '
+    . + {iso:$iso, previous_success:($previous | select(length > 0) // null),
+      verification:(if $phase == "success" then "verified" elif $phase == "pending" then "pending" else "not-complete" end)}
+  ' -- "$summary" | maintenance_atomic_json "$state"
+}
+
+maintenance_close() {
+  maintenance_publish_summary "$@" && maintenance_publish_state "$1"
+}
+
+maintenance_current() {
+  local link identity
+  revision='' commit='' exact=false legacy=false identity=null
+  if [[ -L "$base/current" ]]; then
+    link=$(readlink -- "$base/current") && [[ "$link" == revisions/* ]] || return 6
+    revision="${link#revisions/}"
+    maintenance_valid_revision "$revision" && [[ -d "$base/$link" && ! -L "$base/$link" ]] || return 6
+    identity="$base/$link/identity.json"
+    if [[ "$revision" =~ ^[0-9a-f]{40}$ ]]; then commit="$revision" exact=true; fi
+  elif [[ ! -e "$base/current" && -x "$base/operations/configure" ]]; then
+    legacy=true identity="$base/identity.json"
+    if commit=$(maintenance_revision_commit "$identity" 2>/dev/null); then exact=true; fi
+  else
+    return 6
+  fi
+  if [[ -z "$commit" && -f "$identity" && ! -L "$identity" ]]; then
+    commit=$(jq -r '.commit // empty' -- "$identity") || return 6
+  fi
+  iso=null
+  if [[ -f "$state" ]]; then iso=$(jq -c '.iso' -- "$state") || return 6; fi
+  if [[ "$iso" == null && -f "$identity" && ! -L "$identity" ]]; then iso=$(jq -c . -- "$identity") || return 6; fi
+}
+
+maintenance_baseline() {
+  local recorded=null
+  if [[ -f "$state" ]]; then recorded=$(jq -c . -- "$state") || return 6; fi
+  if [[ "$legacy" == true ]] && ! maintenance_trusted_path "$base/operations/configure"; then return 6; fi
+  jq -e --arg rev "$revision" --arg commit "$commit" --argjson exact "$exact" --argjson legacy "$legacy" \
+    --argjson iso "$iso" --argjson state "$recorded" '
+    (.active.revision // "") == $rev and (.active.commit // "") == $commit and
+    .active.exact == $exact and .active.legacy == $legacy and .iso == $iso and .state == $state
+  ' -- "$plan" >/dev/null
+}
+
+maintenance_arch() {
+  local expected="$private/arch.expected" found="$private/arch.found" name installed target
+  jq -r '.arch.updates[] | [.name,.installed,.candidate] | @tsv' -- "$plan" > "$private/arch.versions" || return 6
+  while IFS=$'\t' read -r name installed target; do
+    [[ "$(pacman -Q -- "$name")" == "$name $installed" ]] || return 2
+  done < "$private/arch.versions"
+  # Synchronize once, then compare the resolved full upgrade before allowing an installation.
+  pacman -Sy || return 5
+  cut -f 1,3 -- "$private/arch.versions" | tr '\t' ' ' | sort > "$expected" || return 6
+  pacman -Sup --print-format '%n %v' > "$found" || return 5
+  sort -o "$found" "$found" && cmp -s -- "$expected" "$found" || return 2
+  if [[ -s "$expected" ]]; then
+    pacman -Su || return 5
+    while IFS=$'\t' read -r name installed target; do
+      [[ "$(pacman -Q -- "$name")" == "$name $target" ]] || return 5
+    done < "$private/arch.versions"
+  fi
+}
+
+maintenance_hyprlock_context() (
+  local recipe='capabilities/desktop/lock/hyprlock/PKGBUILD' identity version
+  jq -e --arg recipe "$recipe" '
+    [.packages[] | select(.name == "hyprlock-mirroros")] | length == 1 and
+    (.[0] | .owner == "capabilities/desktop/lock" and .source == $recipe and .action == "configure" and
+      (.identity | sort) == ["capabilities/desktop/lock/apply","capabilities/desktop/lock/build-hyprlock","capabilities/desktop/lock/hyprlock"])
+  ' -- "$registry" >/dev/null || return 1
+  maintenance_verify_candidate "$configure_tree" "$private/hyprlock.recipe-tree" &&
+    [[ -s "$private/hyprlock.recipe-tree" && -f "$configure_tree/$recipe" && ! -L "$configure_tree/$recipe" ]] || return 1
+  identity=$(maintenance_digest "$private/hyprlock.recipe-tree") || return 1
+  version=$(jq -eRrs '
+    def literal($key): [split("\n")[] | match("^" + $key + "=[\u0027\u0022]?([a-zA-Z0-9_.+]+)[\u0027\u0022]?$") | .captures[0].string];
+    literal("pkgver") as $ver | literal("pkgrel") as $rel | literal("epoch") as $epoch |
+    select(($ver | length) == 1 and ($rel | length) == 1 and ($epoch | length) <= 1) |
+    (if $epoch == [] then "" else $epoch[0] + ":" end) + $ver[0] + "-" + $rel[0]
+  ' -- "$configure_tree/$recipe") || return 1
+  jq -e --arg candidate "$candidate" --arg identity "$identity" --arg version "$version" '
+    {candidate:$candidate,registry_identity:$identity,version:$version,updates:.arch.updates}
+  ' -- "$plan"
+)
+
+maintenance_hyprlock_guard() {
+  local workspace="$1" db="$2" baseline="$3" action="$4" hook
+  mkdir -- "$workspace/hooks" || return 1
+  jq -er '.packages[].name' -- "$action" > "$workspace/targets" &&
+    sort -o "$workspace/targets" -- "$workspace/targets" || return 1
+  # The command substitution is evaluated by the generated hook, not the runner.
+  # shellcheck disable=SC2016
+  {
+    printf '#!/usr/bin/bash\nset -euo pipefail\nexport PATH=/usr/bin LC_ALL=C\n' &&
+      declare -f maintenance_hyprlock_db_digest maintenance_hyprlock_db_lock &&
+      printf '[[ "$(maintenance_hyprlock_db_digest %q locked)" == %q ]]\n' "$db" "$baseline" &&
+      printf 'sort | cmp -s -- %q -\n' "$workspace/targets" &&
+      printf 'touch -- %q\n' "$workspace/guard-passed"
+  } > "$workspace/check-transaction" || return 1
+  hook="$workspace/hooks/00-mirroros-${workspace##*/}.hook"
+  printf '%s\n' '[Trigger]' 'Operation = Install' 'Operation = Upgrade' 'Operation = Remove' \
+    'Type = Package' 'Target = *' '[Action]' 'When = PreTransaction' 'AbortOnFail' 'NeedsTargets' \
+    "Exec = /usr/bin/bash $workspace/check-transaction" > "$hook"
+}
+
+maintenance_hyprlock_attended() {
+  [[ -t 0 && -t 1 ]]
+}
+
+maintenance_hyprlock_arch() (
+  local action="$private/hyprlock.action.json" context="$private/hyprlock.context.json"
+  local directory approved workspace db baseline file repo inventory rows status=0
+  local -a archives=()
+  set -o pipefail
+  maintenance_hyprlock_attended || return 2
+  directory=$(jq -er --argjson index "$index" '.actions[$index].directory' -- "$plan") &&
+    jq -e --argjson index "$index" '.actions[$index] | del(.directory) | .candidate = $candidate' \
+      --arg candidate "$candidate" -- "$plan" > "$action" && approved=$(maintenance_digest "$action") || return 6
+  maintenance_hyprlock_context > "$context" 2>> "$private/commands.log" || return 2
+  workspace=$(maintenance_hyprlock_prepare "$action" "$approved" "$directory" "$private" "$context" 2>> "$private/commands.log") &&
+    maintenance_hyprlock_verify "$action" "$approved" "$workspace/expected.json" "$workspace/archives" "$workspace" \
+      >> "$private/commands.log" 2>&1 || return 2
+  db=$(<"$workspace/live-db") baseline=$(<"$workspace/db.sha256")
+  [[ "$db" == /* && "$baseline" =~ ^[0-9a-f]{64}$ && -f "$db/sync/core.db" ]] || return 2
+  maintenance_hyprlock_guard "$workspace" "$db" "$baseline" "$action" || return 6
+  # Preserve configured options and hooks, but do not expose any repository as a source of targets.
+  pacman-conf | awk -v hooks="$workspace/hooks" '
+    /^\[/ { options = ($0 == "[options]"); if (options) seen++ }
+    options { print; if ($0 == "[options]") print "HookDir = " hooks }
+    END { if (seen != 1) exit 1; print "[core]\nUsage = Sync" }
+  ' > "$workspace/transaction.conf" || return 6
+  rows=$(jq -er '.packages[] | [.file, (.repo // "")] | @tsv' -- "$action") || return 6
+  while IFS=$'\t' read -r file repo; do
+    archives+=("$workspace/archives/$file")
+    if [[ -n "$repo" ]]; then
+      cp -- "$workspace/signatures/$file.sig" "$workspace/archives/$file.sig" || return 6
+    fi
+  done <<< "$rows"
+  [[ "$(maintenance_hyprlock_db_digest "$db")" == "$baseline" ]] || return 2
+  pacman --dbpath "$db" -Qqe | sort > "$workspace/explicit.before" || return 6
+  [[ "$(maintenance_hyprlock_db_digest "$db")" == "$baseline" ]] || return 2
+  pactrans --config="$workspace/transaction.conf" --dbpath="$db" --root=/ \
+    --resolve-conflicts=none --resolve-replacements=none --skip-unresolvable=no \
+    --import-pgp-keys=no --install-ignored-packages=no --delete-corrupt-files=no --use-first-provider=no \
+    --file "${archives[@]}" || status=$?
+  (( status == 0 )) || return 5
+  if [[ ! -f "$workspace/guard-passed" ]]; then
+    [[ "$(maintenance_hyprlock_db_digest "$db")" == "$baseline" ]] && return 3
+    return 5
+  fi
+  inventory=$(pacman --dbpath "$db" -Q | sort) || return 5
+  jq -er --slurpfile action "$action" '
+    . + ($action[0].packages | map({key:.name,value:.version}) | from_entries) |
+    to_entries[] | "\(.key) \(.value)"
+  ' -- "$workspace/installed.json" | sort | cmp -s - <(printf '%s\n' "$inventory") || return 5
+  pacman --dbpath "$db" -Qqe | sort | cmp -s -- "$workspace/explicit.before" - || return 5
+  jq -e '.packages[] | select(.name == "hyprlock-mirroros")' -- "$action" > "$private/hyprlock-installed.json" || return 6
+)
+
+maintenance_chrome() (
+  local installed version hash handoff browser="$configure_tree/capabilities/desktop/browser" file status=0
+  IFS=$'\t' read -r installed version hash < <(jq -r '.actions[] | select(.kind == "chrome-update") | [.installed,.version,.sha256] | @tsv' -- "$plan") || return 6
+  [[ "$(pacman -Q -- google-chrome)" == "google-chrome $installed" ]] || return 2
+  handoff=$(mktemp -d -- "$base/.chrome.XXXXXXXXXX") || return 6
+  trap 'rm -rf -- "$handoff"' EXIT
+  mkdir -m 0755 -- "$handoff/google-chrome" || return 6
+  for file in chrome-update chrome-channel build-chrome google-chrome/{PKGBUILD,eula_text.html,google-chrome-stable.sh}; do
+    [[ -f "$browser/$file" && ! -L "$browser/$file" ]] || return 6
+    cp --preserve=mode -- "$browser/$file" "$handoff/$file" || return 6
+  done
+  chmod 0755 -- "$handoff" || return 6
+  # Keep the ADR 0032 transaction attended; its own sudo handles only pacman -U.
+  runuser -u "$operator" -- "$handoff/chrome-update" --approved "$installed" "$version" "$hash" || status=$?
+  case "$status" in 0) ;; 2|3) return "$status" ;; *) return 5 ;; esac
+  [[ "$(pacman -Q -- google-chrome)" == "google-chrome $version" ]] || return 5
+)
+
+maintenance_verify_packages() {
+  local package source record version sum command_line chrome_version info artifact
+  local -a check
+  while IFS= read -r package; do
+    source=$(jq -er --arg name "$package" '.packages[] | select(.name == $name and .action == "configure") | .source' -- "$registry") || return 4
+    sum=$(maintenance_digest "$configure_tree/$source") || return 4
+    record=$(pacman -Q -- "$package") && [[ "$record" == "$package "* ]] || return 4
+    version="${record#* }"
+    grep -Fxq -- "$package"$'\t'"$version"$'\t'"$sum" "$output/local-rebuilds.tsv" || return 4
+    command_line=$(jq -er --arg name "$package" '.packages[] | select(.name == $name) | .check | @tsv' -- "$registry") || return 4
+    IFS=$'\t' read -r -a check <<< "$command_line"
+    runuser -u "$operator" -- timeout 30 "${check[@]}" >> "$private/commands.log" 2>&1 || return 4
+  done < <(jq -r '.actions[] | select(.kind == "configure") | .packages[]' -- "$plan")
+  if [[ -f "$private/hyprlock-installed.json" ]]; then
+    version=$(jq -er .version -- "$private/hyprlock-installed.json") || return 4
+    [[ "$(pacman -Q -- hyprlock-mirroros)" == "hyprlock-mirroros $version" ]] &&
+      runuser -u "$operator" -- timeout 30 pacman -Qk -- hyprlock-mirroros >> "$private/commands.log" 2>&1 || return 4
+  fi
+  chrome_version=$(jq -r '.actions[] | select(.kind == "chrome-update") | .version' -- "$plan") || return 4
+  if [[ -n "$chrome_version" ]]; then
+    [[ "$(pacman -Q -- google-chrome)" == "google-chrome $chrome_version" ]] || return 4
+    info=$(pacman -Qi -- google-chrome) && grep -Eq '^Packager[[:space:]]*:[[:space:]]*MirrorOS Browser$' <<< "$info" || return 4
+    runuser -u "$operator" -- timeout 30 google-chrome-stable --version >> "$private/commands.log" 2>&1 || return 4
+  fi
+  if [[ -f "$private/limine.tsv" ]]; then
+    while IFS=$'\t' read -r artifact package version sum; do
+      [[ -n "$artifact" && -n "$sum" && "$(pacman -Q -- "$package")" == "$package $version" ]] &&
+        runuser -u "$operator" -- timeout 30 pacman -Qk -- "$package" >> "$private/commands.log" 2>&1 || return 4
+    done < "$private/limine.tsv"
+  fi
+}
+
+maintenance_apply_step() {
+  local result recipes
+  case "$step" in
+    prepare-pacman-contrib)
+      ! command -v checkupdates >/dev/null || return 2
+      pacman -S --needed pacman-contrib || return 5
+      command -v checkupdates >/dev/null || return 5 ;;
+    migrate-legacy-configure) revision=$(maintenance_migrate_legacy_configure "$root") || return 5 ;;
+    arch-upgrade) maintenance_arch ;;
+    arch-upgrade-hyprlock) maintenance_hyprlock_arch ;;
+    chrome-update) maintenance_chrome ;;
+    limine-update) maintenance_limine_install "$private" ;;
+    configure)
+      recipes=$(jq -er --argjson index "$index" '.actions[$index].packages | join(" ")' -- "$plan") || return 6
+      output=$(mktemp -d -- "$private/configure.XXXXXXXXXX") || return 6
+      printf 'Configure evidence: %s\n' "${output##*/}" >> "$private/commands.log" || return 6
+      result=0
+      (umask 022; MIRROROS_MAINTENANCE_RECIPES="$recipes" "$configure_tree/operations/configure" --user "$operator" --output "$output") >> "$private/commands.log" 2>&1 || result=$?
+      if (( result != 0 )); then
+        # A normal configure failure permits a full rerun; an interrupted process does not.
+        if (( result == 6 )); then return 6; fi
+        if (( result < 128 )); then retry=true; fi
+        return 5
+      fi ;;
+    activate)
+      if [[ "$revision" == "$candidate" ]]; then return 0; fi
+      activation_from="$revision"
+      maintenance_activate_revision "$base" "$candidate" || return 6
+      revision="$candidate" ;;
+    verify)
+      [[ "$(readlink -- "$base/current")" == "revisions/$candidate" &&
+        "$(readlink -f -- "$root/usr/local/bin/mirroros-configure")" == "$base/revisions/$candidate/operations/configure" ]] || return 4
+      maintenance_verify_packages || return 4
+      [[ "$(jq -r .restart -- "$plan")" == none ]] || return 4 ;;
+    *) return 6 ;;
+  esac
+}
+
+maintenance_retain() {
+  local file protected=()
+  [[ -n "$activation_from" ]] || return 0
+  for file in "$logs/"*/summary.json; do
+    [[ -f "$file" && "$file" != "$summary" ]] || continue
+    if jq -e '.phase | IN("failed","running","pending")' -- "$file" >/dev/null; then
+      protected+=("$(jq -er .candidate -- "$file")") || return 1
+    fi
+  done
+  maintenance_prune_revisions "$base" "$revision" "$activation_from" "${protected[@]}" >> "$private/commands.log"
+}
+
+maintenance_execute() {
+  local count status retry
+  count=$(jq -er '.actions | length' -- "$plan") || return 6
+  while (( index < count )); do
+    step=$(jq -er --argjson index "$index" '.actions[$index].kind' -- "$plan") || return 6
+    maintenance_publish_summary running null false 'Step started.' || return 6
+    trap 'maintenance_close failed 5 false "Interrupted; reconcile the open step before further changes."; exit 5' INT TERM HUP
+    printf 'Step %s started.\n' "$step" >> "$private/commands.log" || return 6
+    status=0 retry=false
+    maintenance_apply_step || status=$?
+    printf 'Step %s returned %s.\n' "$step" "$status" >> "$private/commands.log" || return 6
+    if (( status != 0 )); then
+      if (( status == 4 )); then
+        maintenance_close pending 4 false 'Changes applied; verification remains pending or failed.' || return 6
+      elif (( status == 3 )); then
+        maintenance_close cancelled 3 false 'Cancelled at the recorded step; earlier completed changes were not rolled back.' || return 6
+      else
+        maintenance_close failed "$status" "$retry" 'Stopped at the recorded step; inspect the evidence before proceeding.' || return 6
+      fi
+      return "$status"
+    fi
+    index=$((index + 1))
+    if [[ "$step" == activate ]]; then maintenance_retain || return 6; fi
+    if (( index < count )); then maintenance_close running null false 'Step completed.' || return 6; fi
+  done
+  maintenance_close success 0 false 'Approved actions completed and verified.' || return 6
+}
+
+maintenance_candidate_entrypoints() {
+  local tree="$1" path
+  for path in operations/configure operations/maintenance operations/lib/maintenance-root.sh \
+    operations/lib/maintenance/{approved-input.sh,execution.sh,main.mjs} \
+    capabilities/system/maintenance/external-packages.json; do
+    [[ -f "$tree/$path" && ! -L "$tree/$path" ]] || return 1
+  done
+  [[ -x "$tree/operations/configure" && -x "$tree/operations/maintenance" ]]
+}
+
+maintenance_inputs() {
+  local staged manifest manifest_digest name source target="$private/candidate" installed="$base/revisions/$candidate"
+  [[ "$(jq -r .mode -- "$plan")" == maintenance ]] || return 0
+  manifest_digest=$(jq -er .staged.sha256 -- "$plan") || return 1
+  if [[ "$resume" == false ]]; then
+    staged=$(jq -er .staged.directory -- "$plan") && manifest=$(jq -er .staged.manifest -- "$plan") || return 1
+    maintenance_import "$manifest" "$private/manifest.json" 8388608 || return 1
+    for name in commit.object root.tree image.tree; do
+      source="${manifest%/*}/$name"
+      maintenance_import "$source" "$private/$name" 8388608 || return 1
+    done
+  fi
+  [[ "$(maintenance_digest "$private/manifest.json")" == "$manifest_digest" ]] &&
+    maintenance_manifest_list "$private/manifest.json" > "$private/manifest.tsv" || return 1
+  if [[ "$resume" == false ]]; then
+    maintenance_copy_candidate "$staged" "$target" && maintenance_verify_candidate "$target" &&
+      maintenance_candidate_entrypoints "$target" || return 1
+  fi
+  configure_tree="$installed"
+  if [[ "$revision" == "$candidate" || ( "$legacy" == true && "$exact" == true && "$commit" == "$candidate" ) ]]; then
+    # An installer revision may contain only the delivered subset of this exact commit.
+    configure_tree="$target"
+    if [[ "$resume" == true ]]; then maintenance_verify_candidate "$target" || return 1; fi
+  elif [[ -e "$installed" || -L "$installed" ]]; then
+    [[ -d "$installed" && ! -L "$installed" ]] && maintenance_verify_candidate "$installed" || return 1
+  elif [[ "$resume" == false ]]; then
+    # Rename within the revision filesystem even when /var and /usr are separate filesystems.
+    (
+      local temporary
+      temporary=$(mktemp -d -- "$base/revisions/.stage.XXXXXXXXXX") || return 1
+      trap 'rm -rf -- "$temporary"' EXIT
+      cp -R --preserve=mode -- "$target" "$temporary/payload" && mv -T -- "$temporary/payload" "$installed"
+    ) || return 1
+  else
+    return 1
+  fi
+  registry="$configure_tree/capabilities/system/maintenance/external-packages.json"
+  maintenance_candidate_entrypoints "$configure_tree" && jq -e --slurpfile approved "$plan" '
+    .packages as $entries | all($approved[0].actions[];
+      if .kind == "configure" then all(.packages[]; . as $name |
+        [$entries[] | select(.name == $name and .action == "configure" and
+          (.source | test("\\Acapabilities/([a-zA-Z0-9_+-]+/)+PKGBUILD\\z")) and
+          (.check | type == "array" and length > 0 and all(.[]; type == "string" and test("\\A[A-Za-z0-9@._+-]+\\z"))))] | length == 1)
+      elif .kind == "chrome-update" then any($entries[]; .name == "google-chrome" and .action == "chrome")
+      elif .kind == "limine-update" then all(.packages[]; .name as $name |
+        any($entries[]; .name == $name and .action == "limine" and .source == "image/builder/aur/limine-tools.json"))
+      else true end)
+  ' -- "$registry" >/dev/null && maintenance_limine_import "$plan" "$private" "$configure_tree/image/builder" "$candidate" "$resume"
+}
+
+maintenance_trusted_path() {
+  local path="$1" attributes
+  while [[ -n "$path" ]]; do
+    [[ ! -L "$path" ]] || return 1
+    attributes=$(stat -c '%u %a' -- "$path") && [[ "$attributes" =~ ^0\ ([0-7]{3,4})$ ]] &&
+      (( (8#${BASH_REMATCH[1]} & 0022) == 0 )) || return 1
+    path="${path%/*}"
+  done
+}
+
+maintenance_prepare_dir() {
+  local directory="$1" ancestor="$1"
+  while [[ ! -e "$ancestor" && ! -L "$ancestor" ]]; do ancestor="${ancestor%/*}"; done
+  [[ -d "$ancestor" ]] && maintenance_trusted_path "$ancestor" &&
+    install -d -m 0755 -- "$directory" && maintenance_trusted_path "$directory"
+}
+
+maintenance_apply() (
+  local root="$1" resume="$2" input="$3" approved="$4" runner="$5" operator run='' candidate='' index=0 step=inputs
+  local base="$root/usr/local/lib/mirroros" logs="$root/var/log/mirroros/maintenance" store="$root/var/lib/mirroros/maintenance"
+  local state="$store/state.json" private plan summary revision commit exact legacy iso activation_from='' temporary status configure_tree registry output
+  export LC_ALL=C
+  umask 077
+  operator="${SUDO_USER:-}"
+  [[ "$operator" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ && "${SUDO_UID:-}" =~ ^[1-9][0-9]*$ &&
+    "$(id -u -- "$operator")" == "$SUDO_UID" ]] || return 2
+  if [[ "$resume" == true ]]; then maintenance_run_id "$input" || return 2
+  else [[ "$input" == /* && "$approved" =~ ^[0-9a-f]{64}$ ]] || return 2; fi
+  maintenance_prepare_dir "$store" && maintenance_prepare_dir "$logs" || return 6
+  if [[ ! -e "$store/lock" && ! -L "$store/lock" ]]; then (umask 022; touch -- "$store/lock") || return 6; fi
+  [[ -f "$store/lock" ]] && maintenance_trusted_path "$store/lock" && exec 9<"$store/lock" || return 6
+  flock -n -x 9 || return 2
+  maintenance_current || return 6
+  if [[ "$legacy" == true ]]; then
+    [[ "$runner" == "$base/operations/maintenance" ]] || return 2
+  else
+    [[ "$runner" == "$base/revisions/$revision/operations/maintenance" ]] || return 2
+  fi
+  trap 'exit 3' INT
+  trap 'exit 5' TERM HUP
+  if [[ "$resume" == false ]]; then
+    temporary=$(mktemp -d -- "$logs/.inputs.XXXXXXXXXX") || return 6
+    trap 'rm -rf -- "$temporary"' EXIT
+    plan="$temporary/plan.json"
+    maintenance_import "$input" "$plan" 8388608 && [[ "$(maintenance_digest "$plan")" == "$approved" ]] &&
+      maintenance_plan_valid "$plan" && maintenance_baseline || return 2
+    run=$(jq -er .run_id -- "$plan") && candidate=$(jq -er .candidate -- "$plan") || return 6
+    if [[ -f "$state" ]] && ! jq -e '(.phase != "running") and (.phase != "failed" or .safe_retry or .status == 2)' -- "$state" >/dev/null; then
+      return 2
+    fi
+    # A run can have an open journal even when state.json has not yet been published.
+    local journal
+    for journal in "$logs/"*/summary.json; do
+      [[ -f "$journal" ]] || continue
+      jq -e '.phase != "running"' -- "$journal" >/dev/null || return 2
+    done
+    mkdir -m 0755 -- "$logs/$run" || return 2
+    private="$logs/$run/private"
+    mv -T -- "$temporary" "$private" || return 6
+    trap - EXIT
+    plan="$private/plan.json" summary="$logs/$run/summary.json"
+    printf '%s\n' "$approved" > "$private/plan.sha256" && printf '%s\n' "$operator" > "$private/operator" || return 6
+    maintenance_prepare_dir "$base/revisions" || return 6
+    trap 'maintenance_close cancelled 3 false "Cancelled before execution."; exit 3' INT
+    status=0
+    maintenance_inputs >> "$private/commands.log" 2>&1 || status=2
+    if (( status != 0 )); then maintenance_close failed 2 false 'Candidate verification failed.' || return 6; return 2; fi
+  else
+    run="$input" private="$logs/$input/private" summary="$logs/$input/summary.json"
+    plan="$private/plan.json"
+    [[ -f "$state" && -f "$summary" && -f "$plan" ]] || return 2
+    jq -e --arg run "$run" --arg revision "$revision" '
+      .run_id == $run and .active_revision == $revision and .phase == "failed" and .status == 5 and
+      .safe_retry == true and .step == "configure"
+    ' -- "$summary" >/dev/null && jq -e --arg run "$run" '.run_id == $run' -- "$state" >/dev/null || return 2
+    [[ "$(maintenance_digest "$plan")" == "$(< "$private/plan.sha256")" && "$operator" == "$(< "$private/operator")" ]] &&
+      maintenance_plan_valid "$plan" || return 6
+    candidate=$(jq -er .candidate -- "$plan") && index=$(jq -er '.completed | length' -- "$summary") &&
+      [[ "$(jq -er --argjson index "$index" '.actions[$index].kind' -- "$plan")" == configure ]] || return 6
+    maintenance_inputs >> "$private/commands.log" 2>&1 || return 6
+  fi
+  printf 'Maintenance run %s. Monitor with wait --run %s.\n' "$run" "$run"
+  maintenance_execute
+)
+
+maintenance_report() {
+  jq -c '{run_id,phase,status,step,completed,pending,safe_retry,detail}' -- "$1"
+}
+
+maintenance_wait() {
+  local root="$1" run="$2" timeout_seconds="$3" interval="$4" summary lock snapshot='' last='' since="$SECONDS" status
+  maintenance_run_id "$run" || return 2
+  summary="$root/var/log/mirroros/maintenance/$run/summary.json"
+  lock="$root/var/lib/mirroros/maintenance/lock"
+  while :; do
+    if [[ -f "$summary" ]]; then
+      snapshot=$(maintenance_report "$summary") || return 6
+      status=$(jq -r .status <<< "$snapshot") || return 6
+      case "$status" in
+        0|2|3|4|5|6) printf '%s\n' "$snapshot"; return "$status" ;;
+        null) ;;
+        *) return 6 ;;
+      esac
+      if [[ -f "$lock" ]] && (flock -n -s 9) 9< "$lock"; then
+        # The writer may have closed the attempt after we read the snapshot.
+        if [[ "$(maintenance_report "$summary")" == "$snapshot" ]]; then
+          printf '%s\n' '{"status":5,"detail":"Writer stopped with an open step. Reconcile state before retrying."}'
+          return 5
+        fi
+        continue
+      fi
+    fi
+    if [[ "$snapshot" != "$last" ]]; then since="$SECONDS"; last="$snapshot"; fi
+    if (( SECONDS - since >= timeout_seconds )); then
+      printf '%s\n' '{"status":5,"detail":"No progress observed; outcome unknown. The attempt was not cancelled."}'
+      return 5
+    fi
+    sleep "$interval"
+  done
+}

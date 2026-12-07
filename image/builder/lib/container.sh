@@ -575,10 +575,19 @@ container_build_limine_tools() {
   local container_output='/var/tmp/mirroros-limine-packages'
   local arguments_file="${BUILD_RUN_DIR}/.limine-recipe-arguments.$$"
   local staging_directory="${BUILD_RUN_DIR}/limine-packages"
-  local destination_directory="${SOURCE_CAPTURE_PROFILE_PATH}/airootfs${SOURCE_CAPTURE_EMBEDDED_ISO_PATH}/packages"
-  local status
-  local package_file
-  local -a build_arguments=()
+  local destination_directory="${1:-}" set_key='' set_path='' status
+  local -a build_arguments=() binding=()
+
+  if [[ "$SOURCE_CAPTURE_DIRTY" -eq 0 ]]; then
+    set_key=$(node "${BUILDER_DIR}/build-documents.mjs" limine-set-key --recipe "$recipe_path" --revision "$SOURCE_CAPTURE_COMMIT") || return 6
+    set_path="${LIMINE_DIST_ROOT:-${REPOSITORY_ROOT}/dist}/limine/${set_key}"
+    binding=(--revision "$SOURCE_CAPTURE_COMMIT" --image-digest "$CONTAINER_IMAGE_DIGEST")
+    if [[ -e "$set_path" || -L "$set_path" ]]; then
+      container_verify_limine_set "$recipe_path" "$set_path" || return 6
+      container_place_limine_set "$set_path" "$destination_directory"
+      return
+    fi
+  fi
 
   if node "${BUILDER_DIR}/build-documents.mjs" read-recipe --input "$recipe_path" > "$arguments_file" && \
     mapfile -d '' -t build_arguments < "$arguments_file"; then
@@ -598,7 +607,9 @@ container_build_limine_tools() {
   if container_run_stage limine-tools-copy "$CONTAINER_TIMEOUT_PODMAN" \
     "${CONTAINER_PODMAN[@]}" cp "$script_path" "${CONTAINER_ID}:${container_script}" && \
     container_run_stage limine-tools-mode "$CONTAINER_TIMEOUT_PODMAN" \
-    "${CONTAINER_PODMAN[@]}" exec --user=0:0 "$CONTAINER_ID" chmod 0755 "$container_script"; then
+    "${CONTAINER_PODMAN[@]}" exec --user=0:0 "$CONTAINER_ID" chmod 0755 "$container_script" && \
+    container_run_stage limine-tools-metadata "$CONTAINER_TIMEOUT_PODMAN" \
+    "${CONTAINER_PODMAN[@]}" cp "${BUILDER_DIR}/aur" "${CONTAINER_ID}:/usr/local/share/mirroros-limine"; then
     :
   else
     status=$?
@@ -622,13 +633,45 @@ container_build_limine_tools() {
     return 5
   fi
   if node "${BUILDER_DIR}/build-documents.mjs" write-package-manifest \
-    --recipe "$recipe_path" --directory "$staging_directory" --output "${staging_directory}/packages.json"; then
+    --recipe "$recipe_path" --directory "$staging_directory" --output "${staging_directory}/packages.json" "${binding[@]}"; then
     :
   else
     status=$?
     printf '%s\n' 'MirrorOS build: the built Limine packages do not match the pinned recipe.' >&2
     container_set_failure limine-tools-manifest 6 "$status"
     return 6
+  fi
+  if [[ -n "$set_path" ]]; then
+    rm -- "${staging_directory}/packages.tsv" &&
+      container_publish_limine_set "$recipe_path" "$staging_directory" "$set_path" || return 6
+    staging_directory="$set_path"
+  fi
+  container_place_limine_set "$staging_directory" "$destination_directory"
+}
+
+container_verify_limine_set() {
+  [[ -d "$2" && ! -L "$2" ]] && node "${BUILDER_DIR}/build-documents.mjs" verify-limine-set \
+    --recipe "$1" --directory "$2" --revision "$SOURCE_CAPTURE_COMMIT" >/dev/null
+}
+
+container_publish_limine_set() (
+  local recipe="$1" source="$2" target="$3" parent="${3%/*}" temporary
+  mkdir -p -- "$parent" && exec 8<"$parent" && flock -x 8 || return 1
+  if [[ ! -e "$target" && ! -L "$target" ]]; then
+    temporary=$(mktemp -d -- "${parent}/.publish.XXXXXXXXXX") || return 1
+    trap 'if [[ -d "$temporary" ]]; then chmod u+w -- "$temporary"; rm -rf -- "$temporary"; fi' EXIT
+    install -m 0444 -- "$source"/*.pkg.tar.zst "$source/packages.json" "$temporary" &&
+      container_verify_limine_set "$recipe" "$temporary" && chmod 0555 -- "$temporary" &&
+      mv -T -- "$temporary" "$target" || return 1
+  fi
+  container_verify_limine_set "$recipe" "$target"
+)
+
+container_place_limine_set() {
+  local staging_directory="$1" destination_directory="$2" package_file
+  if [[ -z "$destination_directory" ]]; then
+    CONTAINER_LIMINE_MANIFEST_PATH="${staging_directory}/packages.json"
+    return 0
   fi
   if ! (umask 022 && mkdir -p -- "$destination_directory"); then
     printf 'MirrorOS build: could not create the profile package directory: %s\n' "$destination_directory" >&2
@@ -645,6 +688,41 @@ container_build_limine_tools() {
   done
   # shellcheck disable=SC2034 # Consumed by publication.sh metadata collection.
   CONTAINER_LIMINE_MANIFEST_PATH="${staging_directory}/packages.json"
+}
+
+# Called only by the standalone maintenance build shell, which owns the EXIT trap.
+container_limine_only() {
+  local reference_status rootless
+  CONTAINER_ID=''
+  BUILDER_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+  SOURCE_CAPTURE_COMMIT="$1" LIMINE_DIST_ROOT="$2" SOURCE_CAPTURE_DIRTY=0
+  [[ "$SOURCE_CAPTURE_COMMIT" =~ ^[a-f0-9]{40}$ && "$LIMINE_DIST_ROOT" == /* && "$EUID" -ne 0 ]] || return 2
+  rootless=$("${CONTAINER_PODMAN[@]}" info --format '{{.Host.Security.Rootless}}') && [[ "$rootless" == true ]] || return 2
+  # shellcheck source=image/builder/lib/outcome.sh
+  source "${BUILDER_DIR}/lib/outcome.sh"
+  # shellcheck source=image/builder/arch-image-signature.conf
+  source "${BUILDER_DIR}/arch-image-signature.conf"
+  CONTAINER_CONFIG_IDENTITY="${ARCH_CI_IDENTITY_REGEXP:?}" CONTAINER_CONFIG_ISSUER="${ARCH_CI_ISSUER:?}"
+  BUILD_RUN_DIR=$(mktemp -d -- "${TMPDIR:-/tmp}/mirroros-limine.XXXXXXXXXX") || return 5
+  trap 'status=$?; if [[ -n "$CONTAINER_ID" ]] && ! timeout 120 "${CONTAINER_PODMAN[@]}" rm -f "$CONTAINER_ID" >&2; then
+    printf "MirrorOS build: could not clean up Limine container %s.\n" "$CONTAINER_ID" >&2
+    (( status != 0 )) || status=5
+  fi; rm -rf -- "$BUILD_RUN_DIR"; exit "$status"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
+  CONTAINER_LOGS_DIR="$BUILD_RUN_DIR/logs"
+  mkdir -m 0700 -- "$CONTAINER_LOGS_DIR" || return 5
+  container_verify_image >&2 || return "$CONTAINER_FAILURE_STATUS"
+  CONTAINER_ID=$(timeout 120 "${CONTAINER_PODMAN[@]}" create --pull=never --init --platform=linux/amd64 \
+    "$CONTAINER_IMAGE_REFERENCE" sleep infinity) || return 5
+  [[ "$CONTAINER_ID" =~ ^[a-f0-9]{64}$ ]] || return 5
+  container_run_stage limine-container-start "$CONTAINER_TIMEOUT_PODMAN" "${CONTAINER_PODMAN[@]}" start "$CONTAINER_ID" >&2 &&
+    container_run_stage limine-container-refresh "$CONTAINER_TIMEOUT_PREPARE" \
+      "${CONTAINER_PODMAN[@]}" exec --user=0:0 "$CONTAINER_ID" pacman -Syu --noconfirm >&2 || return 5
+  reference_status=0
+  container_build_limine_tools >&2 || reference_status=$?
+  (( reference_status == 0 )) || return "$reference_status"
+  printf '%s\n' "${CONTAINER_LIMINE_MANIFEST_PATH%/*}"
 }
 
 container_prepare_live_splash() {
@@ -784,9 +862,11 @@ container_construct() {
   else
     return "$CONTAINER_FAILURE_STATUS"
   fi
-  if container_build_limine_tools; then
+  if container_build_limine_tools "${SOURCE_CAPTURE_PROFILE_PATH}/airootfs${SOURCE_CAPTURE_EMBEDDED_ISO_PATH}/packages"; then
     :
   else
+    status=$?
+    (( CONTAINER_FAILURE_STATUS != 0 )) || container_set_failure limine-tools-set "$status" ''
     return "$CONTAINER_FAILURE_STATUS"
   fi
   if container_prepare_build_user; then

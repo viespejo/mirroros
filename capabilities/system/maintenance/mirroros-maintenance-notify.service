@@ -1,0 +1,11 @@
+# managed by MirrorOS configure
+[Unit]
+Description=Check for MirrorOS maintenance notices
+After=graphical-session.target mirroros-shell.service
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/mirroros/maintenance/notify.env
+ExecStart=/usr/bin/zsh -f -c 'source /usr/local/lib/mirroros/current/capabilities/workflow/node/environment.zsh || exit 2; exec /usr/local/lib/mirroros/current/operations/maintenance inspect --notify'
+TimeoutStartSec=10min

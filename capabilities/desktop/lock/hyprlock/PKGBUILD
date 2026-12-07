@@ -2,13 +2,14 @@
 # Contributor: Aaron Blasko <blaskoazzolaaaron [at] gmail.com>
 # Derived by MirrorOS from Arch hyprlock 0.9.7-2:
 # https://gitlab.archlinux.org/archlinux/packaging/packages/hyprlock/-/blob/0.9.7-2/PKGBUILD
-# Changes: local package name and pkgrel; five authentication-provider patches; provides/conflicts; explicit
-# upstream archive, PAM backup and local license paths. Built by the selected user and installed by configure;
+# Changes: local package name and pkgrel; five authentication-provider patches; the Arch 0.9.7-5
+# Hyprgraphics compatibility backport; provides/conflicts; explicit upstream archive, PAM backup and local
+# license paths. Built by the selected user and installed by configure;
 # see ../sources.md.
 
 pkgname=hyprlock-mirroros
 pkgver=0.9.7
-pkgrel=2.2
+pkgrel=2.3
 pkgdesc='hyprland’s GPU-accelerated screen locking utility'
 arch=(x86_64 aarch64)
 url="https://github.com/hyprwm/hyprlock"
@@ -25,11 +26,13 @@ depends=(cairo # libcairo.so
          libxkbcommon libxkbcommon.so
          mesa # libgbm.so
          pam libpam.so
+         pango
          sdbus-cpp libsdbus-c++.so
          wayland libwayland-client.so libwayland-egl.so
          wayland-protocols)
 makedepends=(cmake
-             hyprwayland-scanner)
+             hyprwayland-scanner
+             patchutils)
 provides=(hyprlock)
 conflicts=(hyprlock)
 backup=(etc/pam.d/hyprlock)
@@ -39,13 +42,15 @@ source=("$url/archive/v$pkgver/$_archive.tar.gz"
         '0002-fprint-release-on-match.patch'
         '0003-fprint-retry-claim-when-in-use.patch'
         '0004-fprint-clear-prompt-when-disabled.patch'
-        '0005-fprint-ignore-unowned-verification-signals.patch')
+        '0005-fprint-ignore-unowned-verification-signals.patch'
+        '1c8367b0.patch::https://github.com/hyprwm/hyprlock/commit/1c8367b01bb416146f863a5841c8d35229968581.patch')
 sha256sums=('01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88'
             'bb0e03f83411c70575f80cf5ac49051f5732e3d3c9b47cacb6682cff7e0e7a19'
             '096dfd42f9cad71033bfad93aaa403cb61e50f3219b82561839de60087e0c22d'
             '61dc3388524feaa47b15465d3c70f994f47b58209c1ccb1e3b083a371888f898'
             '3655a12874a0d4e880bfda12f65626435ff0307b7e7ccb8e01dc4850b4ab79f2'
-            '70ca439ab0999b7f19df7248f4362737dfb543ee20a50c82afa194bceb34d0ad')
+            '70ca439ab0999b7f19df7248f4362737dfb543ee20a50c82afa194bceb34d0ad'
+            'b022346a92833e914991fed659651ba8b4314bbbad0440de3ea27caa7a3fbefd')
 
 prepare() {
 	cd "$_archive"
@@ -54,6 +59,7 @@ prepare() {
 	patch -Np1 -i "$srcdir/0003-fprint-retry-claim-when-in-use.patch"
 	patch -Np1 -i "$srcdir/0004-fprint-clear-prompt-when-disabled.patch"
 	patch -Np1 -i "$srcdir/0005-fprint-ignore-unowned-verification-signals.patch"
+	filterdiff -x '*/flake.lock' "$srcdir/1c8367b0.patch" | patch --fuzz=0 -Np1
 }
 
 build() {

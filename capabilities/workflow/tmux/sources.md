@@ -83,6 +83,8 @@ The functional review of the prototype used a `dev` build of upstream commit
 check (Prefix+o, creation from Zoxide directories, selection, cancellation and restoration coexistence) on a
 configured system before the Sesh result is accepted for the product.
 
+Maintenance registers `sesh-bin` under [ADR 0039](../../../docs/adr/0039-installed-system-maintenance-boundary.md). The candidate revision's configure capability builds it from the reviewed recipe; the registry records the identity inputs and functional check.
+
 ## Resurrect and Continuum
 
 Session state is created by the user's own sessions under `~/.local/share/tmux/resurrect`; nothing from a

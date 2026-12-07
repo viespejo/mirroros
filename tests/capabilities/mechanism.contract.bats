@@ -2035,11 +2035,11 @@ shared_only_step() {
   [ ! -e "$CFG_TEST_HOME/.pi/.work" ]
   [ "$(grep -c '^npm install --prefix ' "$CFG_TEST_CALLS")" -eq 1 ]
   [ "$(grep -c '^npm-isolation .* true$' "$CFG_TEST_CALLS")" -eq 1 ]
-  for skill in aikido-mcp atlassian-mcp; do
+  for skill in aikido-mcp atlassian-mcp mirroros-maintenance; do
     [ "$(readlink "$agent/skills/$skill")" = "$CFG_TEST_HOME/.local/share/mirroros/skills/$skill" ]
     diff -r "$CFG_SOURCE_ROOT/capabilities/workflow/shared-skills/skills/$skill" "$agent/skills/$skill"
   done
-  [ "$(find "$agent/skills" -mindepth 1 -maxdepth 1 | wc -l)" -eq 6 ]
+  [ "$(find "$agent/skills" -mindepth 1 -maxdepth 1 | wc -l)" -eq 7 ]
   [ "$(stat -c %a "$agent/skills/aikido-mcp/SKILL.md")" = 644 ]
   for skill in teach wait-what show-me archify; do
     [ -d "$agent/skills/$skill" ]
@@ -2054,13 +2054,14 @@ shared_only_step() {
   [ "$(< "$agent/skills/teach/MISSION-FORMAT.md")" = format ]
   [ "$(stat -c %a "$agent/skills/archify/bin/archify-tool")" = 755 ]
   [ "$(sed -n '2,3p' "$agent/skills/wait-what/SKILL.md" | tr '\n' '|')" = 'name: wait-what|description: Fixture skill wait-what|' ]
-  [ "$(grep -c '^git .*ls-remote --symref ' "$CFG_TEST_CALLS")" -eq 3 ]
+  refute grep -q '^git .*ls-remote --symref ' "$CFG_TEST_CALLS"
+  [ "$(grep -c ' fetch --quiet --depth=1 https://github.com/.*\.git ' "$CFG_TEST_CALLS")" -eq 3 ]
   [ "$(grep -c '^npx --yes --package=skills@1.7.2 ' "$CFG_TEST_CALLS")" -eq 3 ]
   [ "$(grep -c '^npx-isolation true$' "$CFG_TEST_CALLS")" -eq 3 ]
   refute grep -q "^npx-cwd $CFG_TEST_HOME/.pi/" "$CFG_TEST_CALLS"
-  grep -qF $'skills:mattpocock/skills\thttps://github.com/mattpocock/skills.git\trefs/heads/main\t49dd158d1076134a641b33efb035946536778336' "$CFG_TEST_DIR/pi-init/sources.tsv"
-  grep -qF $'skills:humanlayer/skills\thttps://github.com/humanlayer/skills.git\trefs/heads/main\t653b6411c1f70c275a18e37673b042ff99f67ceb' "$CFG_TEST_DIR/pi-init/sources.tsv"
-  grep -qF $'skills:tt-a1i/archify\thttps://github.com/tt-a1i/archify.git\trefs/heads/main\tba701d20a55ed6f139484d9ead7ff45671fe40eb' "$CFG_TEST_DIR/pi-init/sources.tsv"
+  grep -qF $'skills:mattpocock/skills\thttps://github.com/mattpocock/skills.git\tdeclared\t49dd158d1076134a641b33efb035946536778336' "$CFG_TEST_DIR/pi-init/sources.tsv"
+  grep -qF $'skills:humanlayer/skills\thttps://github.com/humanlayer/skills.git\tdeclared\t653b6411c1f70c275a18e37673b042ff99f67ceb' "$CFG_TEST_DIR/pi-init/sources.tsv"
+  grep -qF $'skills:tt-a1i/archify\thttps://github.com/tt-a1i/archify.git\tdeclared\tba701d20a55ed6f139484d9ead7ff45671fe40eb' "$CFG_TEST_DIR/pi-init/sources.tsv"
   grep -qF $'skills-cli\thttps://registry.npmjs.org/skills\tdeclared\t\t1.7.2' "$CFG_TEST_DIR/pi-init/sources.tsv"
   refute compgen -G "$CFG_TEST_HOME/.local/share/mirroros/.shared-skills.*" > /dev/null
   [ "$(stat -c %a "$CFG_TEST_HOME/.pi" "$agent" "$agent/settings.json" | tr '\n' ' ')" = '755 755 644 ' ]
@@ -2188,11 +2189,11 @@ shared_only_step() {
   [ -L "$pi/agent/skills/atlassian-mcp" ]
 }
 
-@test "a failed external shared skill resolution, installation or validation publishes nothing, delivers no skills and the rerun succeeds without Pi" {
+@test "a failed external shared skill fetch, installation or validation publishes nothing, delivers no skills and the rerun succeeds without Pi" {
   local pi="$CFG_TEST_HOME/.pi" skills="$CFG_TEST_HOME/.local/share/mirroros/skills" case_name message
   shared_only_step
   pi_node_fixture
-  for case_name in 'CFG_TEST_SKILLS_RESOLVE_FAIL=1|could not be resolved' 'CFG_TEST_SKILLS_FETCH_FAIL=1|could not be fetched at' \
+  for case_name in 'CFG_TEST_SKILLS_BAD_COMMIT=1|did not check out' 'CFG_TEST_SKILLS_FETCH_FAIL=1|could not be fetched at' \
     'CFG_TEST_SKILLS_INSTALL_FAIL=1|upstream skills could not be installed' 'CFG_TEST_SKILLS_ALTER=1|differs from its upstream source' \
     'CFG_TEST_SKILLS_NO_LICENSE=1|has no license file' $'CFG_TEST_SKILL_EXTRA_HEADER=disable-model-invocation: maybe\n|unsupported frontmatter'; do
     export "${case_name%%|*}"
@@ -2223,16 +2224,16 @@ shared_only_step() {
   local pi="$CFG_TEST_HOME/.pi" file="$CFG_TEST_DIR/code/capabilities/workflow/shared-skills/external-skills"
   shared_only_step
   pi_node_fixture
-  printf 'https://github.com/tt-a1i/archify.git archify aikido-mcp\n' > "$file"
+  printf 'https://github.com/tt-a1i/archify.git ba701d20a55ed6f139484d9ead7ff45671fe40eb archify aikido-mcp\n' > "$file"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-skill-duplicate"
   [ "$status" -eq 5 ]
   grep -q 'aikido-mcp is declared twice' "$CFG_TEST_DIR/pi-skill-duplicate/configure.log"
   [ ! -e "$pi" ]
-  printf 'https://github.com/tt-a1i/archify.git ../archify archify\n' > "$file"
+  printf 'https://github.com/tt-a1i/archify.git ba701d20a55ed6f139484d9ead7ff45671fe40eb ../archify archify\n' > "$file"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-skill-traversal"
   [ "$status" -eq 5 ]
   [ ! -e "$pi" ]
-  printf 'https://example.org/x/y.git archify archify\n' > "$file"
+  printf 'https://example.org/x/y.git ba701d20a55ed6f139484d9ead7ff45671fe40eb archify archify\n' > "$file"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/pi-skill-host"
   [ "$status" -eq 5 ]
   [ ! -e "$pi" ]
@@ -2327,7 +2328,7 @@ shared_only_step() {
   grep -qE 'npm install --prefix .* --ignore-scripts --legacy-peer-deps --no-audit --no-fund' "$directory/init-pi"
   grep -q 'NPM_CONFIG_IGNORE_SCRIPTS=true' "$directory/init-pi"
   [ "$(wc -l < "$shared/external-skills")" -eq 3 ]
-  refute grep -vE '^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.git [A-Za-z0-9._/-]+( [a-z0-9]+(-[a-z0-9]+)*)+$' "$shared/external-skills"
+  refute grep -vE '^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.git [0-9a-f]{40} [A-Za-z0-9._/-]+( [a-z0-9]+(-[a-z0-9]+)*)+$' "$shared/external-skills"
   [ "$(grep -cE '^[^#]*npx ' "$shared/init-skills")" -eq 1 ]
   grep -qE 'skills_cli_version=[0-9]+\.[0-9]+\.[0-9]+$' "$shared/init-skills"
   grep -q 'NPM_CONFIG_IGNORE_SCRIPTS=true' "$shared/init-skills"
@@ -2339,7 +2340,7 @@ const selected = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).packages
   .map((e) => (typeof e === "string" ? e : e.source).slice(4)).sort();
 process.exit(JSON.stringify(declared) === JSON.stringify(selected) ? 0 : 1)' "$directory/defaults/settings.json" "$directory/npm-packages"
   [ "$status" -eq 0 ]
-  [ "$(cd "$shared/skills" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum)" = \
+  [ "$(cd "$shared/skills" && find ./aikido-mcp ./atlassian-mcp -type f | LC_ALL=C sort | xargs sha256sum | sha256sum)" = \
     "$(printf '%s\n' \
       'e91628ab05d758ae7f4eb9434dda2b6af2e9507f562ba81519a094998da427ba  ./aikido-mcp/README.md' \
       '6900d5436d1aa1e57b7b60b0f8b3f1813556eff1e77ddaabe4b6081847fc6f9b  ./aikido-mcp/SKILL.md' \

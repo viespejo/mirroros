@@ -55,7 +55,7 @@ done
 if [[ "$#" == 1 && "$1" == --help ]]; then
   lifecycle_discovery_main \
     'configure' \
-    'Configure minimal graphical login and user tools on the running installed system or an installer target root.' \
+    'Configure minimal graphical login and user tools on the running installed system or an installer target root. Use mirroros-configure to rerun the installed revision.' \
     'Root via sudo, a non-root target user, base tools, sync databases, and xkeyboard-config layout data.' \
     '--user <name> (default SUDO_USER on the running system), --target-root <mounted-dir> (requires --user), --refresh, --output <absent-or-empty-dir>, --help.' \
     'Install missing packages, converge NetworkManager/resolved DNS with private recovery, preserve user-owned files, configure user files through runuser, enable SDDM without starting it, and select graphical.target. Safe full rerun.' \

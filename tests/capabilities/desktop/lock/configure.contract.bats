@@ -35,7 +35,7 @@ lock_packaged_unit() {
   [ "$status" -eq 0 ]
   [[ "$output" == *'desktop/lock: changed'* ]]
   [ ! -e "$CFG_TEST_INSTALLED/hyprlock" ]
-  [ "$(< "$CFG_TEST_INSTALLED/hyprlock-mirroros")" = 0.9.7-2.2 ]
+  [ "$(< "$CFG_TEST_INSTALLED/hyprlock-mirroros")" = 0.9.7-2.3 ]
   [ -e "$CFG_TEST_INSTALLED/hypridle" ]
   cmp "$LOCK_CODE/hypridle.conf" "$CFG_TEST_HOME/.config/hypr/hypridle.conf"
   cmp "$LOCK_CODE/hyprlock.conf" "$CFG_TEST_HOME/.config/hypr/hyprlock.conf"
@@ -44,8 +44,8 @@ lock_packaged_unit() {
   [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/lock-screen")" = 755 ]
   cmp "$LOCK_CODE/fingerprint-prompt" "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/fingerprint-prompt"
   [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/fingerprint-prompt")" = 755 ]
-  grep -q $'^hyprlock-mirroros\t0.9.7-2.2\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
-  grep -q $'^hyprlock\thttps://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz\tv0.9.7\t01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88\t0.9.7-2.2$' "$CFG_TEST_DIR/first/sources.tsv"
+  grep -q $'^hyprlock-mirroros\t0.9.7-2.3\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
+  grep -q $'^hyprlock\thttps://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz\tv0.9.7\t01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88\t0.9.7-2.3$' "$CFG_TEST_DIR/first/sources.tsv"
   [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/graphical-session.target.wants/hypridle.service")" = \
     /usr/lib/systemd/user/hypridle.service ]
   run grep -qE '^(systemctl|sudo|qs|hyprctl|hyprlock|hypridle|loginctl) ' "$CFG_TEST_CALLS"
@@ -120,7 +120,7 @@ lock_packaged_unit() {
 @test "lock owns its local package and build dependencies after system fingerprint" {
   local root="$BATS_TEST_DIRNAME/../../../.." patch
   local recipe="$root/capabilities/desktop/lock/hyprlock/PKGBUILD"
-  [ "$(< "$LOCK_CODE/packages")" = $'hypridle extra\ncmake extra\nhyprwayland-scanner extra' ]
+  [ "$(< "$LOCK_CODE/packages")" = $'hypridle extra\ncmake extra\nhyprwayland-scanner extra\npatchutils extra\npango extra' ]
   grep -qxF 'cfg_local_package_replace hyprlock hyprlock-mirroros "$STEP_DIR/hyprlock/PKGBUILD" \' "$LOCK_CODE/apply"
   grep -qxF '  "$STEP_DIR/build-hyprlock" /etc/pam.d/hyprlock' "$LOCK_CODE/apply"
   grep -qxF 'cfg_require cfg_local_package_present hyprlock-mirroros "$STEP_DIR/hyprlock/PKGBUILD"' "$LOCK_CODE/apply"
@@ -137,6 +137,13 @@ lock_packaged_unit() {
   fingerprint_at="$(grep -n '^  system/fingerprint$' "$root/capabilities/configure-steps" | cut -d: -f1)"
   lock_at="$(grep -n '^  desktop/lock$' "$root/capabilities/configure-steps" | cut -d: -f1)"
   [ "$fingerprint_at" -lt "$lock_at" ]
+}
+
+@test "the Hyprgraphics compatibility backport is pinned and leaves the Nix lockfile untouched" {
+  local recipe="$LOCK_CODE/hyprlock/PKGBUILD"
+  grep -Fq 'https://github.com/hyprwm/hyprlock/commit/1c8367b01bb416146f863a5841c8d35229968581.patch' "$recipe"
+  grep -Fq 'b022346a92833e914991fed659651ba8b4314bbbad0440de3ea27caa7a3fbefd' "$recipe"
+  grep -Fq 'filterdiff -x '\''*/flake.lock'\'' "$srcdir/1c8367b0.patch" | patch --fuzz=0 -Np1' "$recipe"
 }
 
 @test "configure replaces the previously shipped lock and preserves personal or linked lock files" {

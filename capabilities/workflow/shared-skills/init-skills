@@ -5,34 +5,74 @@ set -Eeuo pipefail
 mode=${1:?}
 root="${XDG_DATA_HOME:-$HOME/.local/share}/mirroros/skills"
 [[ "$root" == /* ]] || exit 6
-required_names=(aikido-mcp archify atlassian-mcp show-me teach wait-what)
+legacy_names=(aikido-mcp archify atlassian-mcp show-me teach wait-what)
+required_names=(aikido-mcp archify atlassian-mcp mirroros-maintenance show-me teach wait-what)
+identity_file=.mirroros-inputs.sha256
 
 fail() { printf 'shared-skills: %s\n' "$*" >&2; exit 4; }
 exists() { [[ -e "$root" || -L "$root" ]]; }
 present() {
   local name
   [[ -d "$root" && ! -L "$root" ]] || return 1
-  for name in "${required_names[@]}"; do
+  for name in "$@"; do
     [[ -d "$root/$name" && ! -L "$root/$name" && -f "$root/$name/SKILL.md" && ! -L "$root/$name/SKILL.md" ]] || return 1
   done
+  [[ -z "$(find "$root" -mindepth 1 ! -type f ! -type d -print -quit)" ]] || return 1
+  local expected=("$@")
+  if [[ $# == "${#required_names[@]}" ]]; then
+    [[ -f "$root/$identity_file" ]] && grep -qxE '[0-9a-f]{64}' "$root/$identity_file" || return 1
+    expected+=("$identity_file")
+  fi
+  [[ "$(find "$root" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)" == \
+    "$(printf '%s\n' "${expected[@]}" | LC_ALL=C sort)" ]]
+}
+
+pi_link_hint() {
+  local agent_dir="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" target="$root/mirroros-maintenance" link
+  [[ -d "$HOME/.pi" || -d "$agent_dir" ]] || return 0
+  link="$agent_dir/skills/mirroros-maintenance"
+  [[ -f "$link/SKILL.md" ]] && return 0
+  if [[ -e "$link" || -L "$link" ]]; then
+    printf 'shared-skills: Pi skill path is occupied: %s; resolve it manually before linking.\n' "$link" >&2
+  fi
+  printf 'shared-skills: To enable the maintenance skill in existing Pi defaults, run: mkdir -p -- %q && ln -sT -- %q %q\n' \
+    "${link%/*}" "$target" "$link" >&2
 }
 
 case "$mode" in
-  check) present; exit ;;
+  check) present "${required_names[@]}"; exit ;;
   apply) ;;
   *) exit 6 ;;
 esac
-if exists; then
-  present || fail 'shared skill store exists but is incomplete; move it aside manually; nothing was published'
-  printf 'unchanged preserved\n'
-  exit 0
-fi
 
 node_version=${2:?}
 skills_payload=${3:?}
 external_payload=${4:?}
 manual_script=${5:?}
 [[ "$node_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 6
+skills_cli_version=1.7.2
+identity="$(printf '%s\0' shared-skills-v1 "$skills_cli_version" "$skills_payload" "$external_payload" "$manual_script" | sha256sum)"
+identity=${identity%% *}
+
+umask 022
+parent="${root%/*}"
+mkdir -p -- "$parent"
+exec 9< "$parent"
+flock --nonblock 9 || fail 'another shared skill update is running; nothing was published'
+replacing=false
+if exists; then
+  if present "${required_names[@]}"; then
+    if [[ "$(< "$root/$identity_file")" == "$identity" ]]; then
+      printf 'unchanged preserved\n'
+      pi_link_hint
+      exit 0
+    fi
+  elif ! present "${legacy_names[@]}"; then
+    fail 'shared skill store exists but is incomplete or unrecognized; move it aside manually; nothing was published'
+  fi
+  replacing=true
+fi
+
 node_bin="$HOME/.nvm/versions/node/$node_version/bin"
 [[ -x "$node_bin/node" && -x "$node_bin/npx" ]] || fail 'the declared Node.js runtime is missing'
 while IFS= read -r variable; do
@@ -40,18 +80,14 @@ while IFS= read -r variable; do
 done < <(compgen -e)
 unset BASH_ENV ENV NODE_OPTIONS NODE_PATH NODE_VERSION
 export PATH="$node_bin:$PATH"
-skills_cli_version=1.7.2
 
 external_text="$(printf '%s' "$external_payload" | base64 -d)" || exit 6
 mapfile -t external_lines <<< "$external_text"
 for line in "${external_lines[@]}"; do
-  [[ "$line" =~ ^(https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.git)\ ([A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)\ ([a-z0-9]+(-[a-z0-9]+)*(\ [a-z0-9]+(-[a-z0-9]+)*)*)$ ]] || exit 6
+  [[ "$line" =~ ^(https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.git)\ [0-9a-f]{40}\ ([A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)\ ([a-z0-9]+(-[a-z0-9]+)*(\ [a-z0-9]+(-[a-z0-9]+)*)*)$ ]] || exit 6
   [[ "/${BASH_REMATCH[2]}/" != *"/./"* && "/${BASH_REMATCH[2]}/" != *"/../"* ]] || exit 6
 done
 
-umask 022
-parent="${root%/*}"
-mkdir -p -- "$parent"
 staging="$(mktemp -d "$parent/.shared-skills.XXXXXXXX")"
 trap 'rm -rf -- "$staging"' EXIT
 trap 'exit 3' INT
@@ -77,9 +113,8 @@ for skill in "$work/skills"/*/; do
 done
 (( ${#skill_names[@]} > 0 )) || fail "the Pi skills payload is empty"
 
-# External manual skills come from the current upstream default branch of each declared repository, resolved once
-# per run, fetched by that exact commit into local checkouts and installed from there with the skills CLI, so a
-# second floating resolution cannot change the consumed source. The installer runs with the same isolation as the
+# External manual skills are fetched by the declared commit and installed from local checkouts with the skills CLI.
+# The installer runs with the same isolation as the
 # packages and with lifecycle scripts disabled; the installed payload must equal its upstream directory. Only the
 # frontmatter flag is amended, and the upstream license is preserved with each skill.
 isolated=(
@@ -98,23 +133,16 @@ for name in "${skill_names[@]}"; do taken[$name]=1; done
 source_notes=()
 expected_names=()
 for line in "${external_lines[@]}"; do
-  read -r url subdir names_text <<< "$line"
+  read -r url commit subdir names_text <<< "$line"
+  key="$url $commit"
   read -ra names <<< "$names_text"
   for name in "${names[@]}"; do
     [[ -z "${taken[$name]:-}" ]] || fail "the Pi skill name $name is declared twice; nothing was published"
     taken[$name]=1
     expected_names+=("$name")
   done
-  if [[ -z "${checkout[$url]:-}" ]]; then
-    key="${url#https://github.com/}"
-    key="${key%.git}"
-    directory="$work/sources/${key//\//-}"
-    resolution="$(env "${isolated[@]}" git ls-remote --symref "$url" HEAD < /dev/null)" ||
-      fail "$url could not be resolved; nothing was published"
-    branch="$(awk '$1 == "ref:" { print $2 }' <<< "$resolution")"
-    commit="$(awk '$2 == "HEAD" && $1 != "ref:" { print $1 }' <<< "$resolution")"
-    [[ "$branch" == refs/heads/* && "$commit" =~ ^[0-9a-f]{40}$ ]] ||
-      fail "$url did not report a default branch and commit; nothing was published"
+  if [[ -z "${checkout[$key]:-}" ]]; then
+    directory="$work/sources/${#checkout[@]}"
     if ! { env "${isolated[@]}" git init --quiet "$directory" < /dev/null >&2 &&
       env "${isolated[@]}" git -c core.hooksPath=/dev/null -C "$directory" fetch --quiet --depth=1 "$url" "$commit" < /dev/null >&2 &&
       env "${isolated[@]}" git -c core.hooksPath=/dev/null -C "$directory" checkout --quiet --detach "$commit" < /dev/null >&2; }; then
@@ -122,12 +150,13 @@ for line in "${external_lines[@]}"; do
     fi
     [[ "$(env "${isolated[@]}" git -c core.hooksPath=/dev/null -C "$directory" rev-parse HEAD < /dev/null)" == "$commit" ]] ||
       fail "$url did not check out $commit; nothing was published"
-    checkout[$url]=$directory
-    source_notes+=("skill-source $url $branch $commit")
+    checkout[$key]=$directory
+    source_notes+=("skill-source $url declared $commit")
   fi
-  directory=${checkout[$url]}
+  directory=${checkout[$key]}
   source="$directory/$subdir"
-  [[ -d "$source" && ! -L "$source" ]] || fail "$url lacks $subdir; nothing was published"
+  [[ -d "$source" && "$(realpath -- "$source")" == "$(realpath -- "$directory")/$subdir" ]] ||
+    fail "$url lacks a regular directory at $subdir; nothing was published"
   (cd -- "$work/project" && env "${isolated[@]}" npx --yes --package="skills@$skills_cli_version" skills add "$source" \
     --skill "${names[@]}" --agent pi --copy --yes < /dev/null >&2) ||
     fail "the upstream skills could not be installed; nothing was published"
@@ -161,7 +190,15 @@ for name in "${skill_names[@]}"; do
 done
 [[ "$(find "$payload" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)" == "$(printf '%s\n' "${required_names[@]}")" ]] ||
   fail 'the staged shared skill set is incomplete; nothing was published'
-mv -T --no-clobber -- "$payload" "$root" || fail 'the shared skill store could not be published'
-[[ ! -e "$payload" ]] || fail 'the shared skill store appeared concurrently; nothing was published'
-printf 'changed initialized\nskills-cli %s\n' "$skills_cli_version"
+printf '%s\n' "$identity" > "$payload/$identity_file"
+if [[ "$replacing" == true ]]; then
+  mv -T --exchange --no-copy -- "$payload" "$root" || fail 'the shared skill store could not be exchanged atomically'
+  printf 'changed refreshed\n'
+else
+  mv -T --no-clobber -- "$payload" "$root" || fail 'the shared skill store could not be published'
+  [[ ! -e "$payload" ]] || fail 'the shared skill store appeared concurrently; nothing was published'
+  printf 'changed initialized\n'
+fi
+printf 'skills-cli %s\n' "$skills_cli_version"
 printf '%s\n' "${source_notes[@]}"
+pi_link_hint

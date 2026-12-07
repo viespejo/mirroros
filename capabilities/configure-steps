@@ -31,6 +31,7 @@ CFG_STEPS=(
   system/vpn
   system/tailscale
   system/keyboard
+  system/maintenance
   desktop/compositor/providers/hyprland
   desktop/screenshot
   desktop/clipboard

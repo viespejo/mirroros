@@ -152,7 +152,7 @@ if [[ "${1:-}" == 'cp' ]]; then
     printf '%s\n' 'base 1-1' 'archiso 92-1' > "$destination_path"
   elif [[ "$source_path" == *'/mirrorlist' ]]; then
     printf '%s\n' 'Server = https://mirror.example.invalid/$repo/os/$arch' > "$destination_path"
-  elif [[ "$source_path" == *'aur-build.sh' ]]; then
+  elif [[ "$source_path" == *'aur-build.sh' || "$destination_path" == *':/usr/local/share/mirroros-limine' ]]; then
     exit 0
   elif [[ "$source_path" == *':/var/tmp/mirroros-limine-packages' ]]; then
     mkdir -p -- "$destination_path"

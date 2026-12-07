@@ -202,6 +202,8 @@ teardown() {
   [[ "$output" != *'embedded_dirty_path='* ]]
   [ -x "${embedded}/operations/install" ]
   [ -x "${embedded}/operations/configure" ]
+  [ -x "${embedded}/operations/maintenance" ]
+  cmp "${BUILDER_REPOSITORY_ROOT}/operations/lib/maintenance/main.mjs" "${embedded}/operations/lib/maintenance/main.mjs"
   for path in operations/boot-first operations/lib/uefi-boot-entry.sh; do
     cmp "${BUILDER_REPOSITORY_ROOT}/${path}" "${embedded}/${path}"
     [[ "$output" == *"subtree=${path} identity=$(git -C "$BUILDER_REPOSITORY_ROOT" rev-parse "HEAD:${path}")"* ]]

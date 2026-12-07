@@ -1,0 +1,3 @@
+# Read-only Arch update preflight (ADR 0039).
+pacman-contrib extra
+pacutils extra

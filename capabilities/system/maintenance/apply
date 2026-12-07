@@ -1,0 +1,30 @@
+#!/usr/bin/bash
+# The installer and revision activation deliver the command and registry together.
+set -Eeuo pipefail
+
+cfg_packages_ensure "$STEP_DIR/packages"
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+
+unit_dir=/etc/systemd/user
+timer=mirroros-maintenance-notify.timer
+for unit in mirroros-maintenance-notify.service "$timer"; do
+  cfg_tracked_file "$STEP_DIR/$unit" "$unit_dir/$unit" 0644
+  cfg_require cfg_tracked_file_present "$unit_dir/$unit"
+done
+
+# Enable only for the selected user, without starting or reloading the user manager.
+# shellcheck disable=SC2016 # HOME is resolved by the selected user's Bash.
+result=$(cfg_exec runuser -u "$TARGET_USER" -- bash -c '
+  set -eu
+  dir="$HOME/.config/systemd/user"
+  link="$dir/graphical-session.target.wants/$1"
+  if [[ ! -e "$dir/$1" && ! -L "$dir/$1" && -L "$link" && "$(readlink -- "$link")" == "$2" ]]; then exit 0; fi
+  if [[ -e "$dir/$1" || -L "$dir/$1" || -e "$link" || -L "$link" ]]; then
+    printf "user-owned: maintenance timer unit or link; left untouched\n"
+    exit 0
+  fi
+  mkdir -p -- "${link%/*}"
+  ln -s -- "$2" "$link"
+  printf "changed\n"
+' bash "$timer" "$unit_dir/$timer")
+if [[ "$result" == changed ]]; then cfg_changed; elif [[ -n "$result" ]]; then cfg_log "$result"; fi

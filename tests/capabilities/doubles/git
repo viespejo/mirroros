@@ -23,14 +23,6 @@ skill_commit() {
 skill_file() {
   printf -- '---\nname: %s\ndescription: Fixture skill %s\n%s---\n\nBody of %s\n' "$2" "$2" "${CFG_TEST_SKILL_EXTRA_HEADER:-}" "$2" > "$1/SKILL.md"
 }
-if [[ "$1" == ls-remote && "$2" == --symref ]]; then
-  [[ "$#" -eq 4 && "$4" == HEAD && "$3" == https://github.com/*.git ]] || exit 97
-  key=${3#https://github.com/}; key=${key%.git}; key=${key//\//-}
-  commit="$(skill_commit "$key")" || exit 97
-  if [[ ${CFG_TEST_SKILLS_RESOLVE_FAIL:-0} == 1 ]]; then printf 'fixture resolve failure\n' >&2; exit 17; fi
-  printf 'ref: refs/heads/main\tHEAD\n%s\tHEAD\n' "$commit"
-  exit 0
-fi
 if [[ "$1" == ls-remote ]]; then
   [[ "$2" == --exit-code && "$3" == --heads && "$5" == refs/heads/master ]] || exit 97
   if [[ ${CFG_TEST_GIT_REMOTE_FAIL:-0} == 1 ]]; then printf 'fixture remote failure\n' >&2; exit 17; fi
@@ -65,6 +57,8 @@ case "$1" in
   fetch)
     if [[ "$2" == --quiet && "$3" == --depth=1 && "$4" == https://github.com/*.git ]]; then
       if [[ ${CFG_TEST_SKILLS_FETCH_FAIL:-0} == 1 ]]; then printf 'fixture skills fetch failure\n' >&2; exit 17; fi
+      key=${4#https://github.com/}; key=${key%.git}; key=${key//\//-}
+      printf '%s\n' "$key" > "$dest/.git/fixture-repo"
       printf '%s\n' "$5" > "$dest/.git/fixture-fetched"
       exit 0
     fi
@@ -82,9 +76,13 @@ case "$1" in
     if [[ ${CFG_TEST_GIT_POSTCONDITION_FAIL:-0} != 1 ]]; then printf '%s\n' "$selected" > "$dest/.git/fixture-head"; fi ;;
   checkout)
     if [[ "$2" == --quiet && "$3" == --detach && "$4" =~ ^[0-9a-f]{40}$ ]]; then
-      key=${dest##*/}
+      key=$(< "$dest/.git/fixture-repo")
       [[ "$4" == "$(skill_commit "$key")" && "$4" == "$(< "$dest/.git/fixture-fetched")" ]] || exit 97
-      printf '%s\n' "$4" > "$dest/.git/fixture-head"
+      if [[ ${CFG_TEST_SKILLS_BAD_COMMIT:-0} == 1 ]]; then
+        printf '%040d\n' 0 > "$dest/.git/fixture-head"
+      else
+        printf '%s\n' "$4" > "$dest/.git/fixture-head"
+      fi
       printf 'upstream license\n' > "$dest/LICENSE"
       if [[ ${CFG_TEST_SKILLS_NO_LICENSE:-0} == 1 ]]; then rm -f "$dest/LICENSE"; fi
       case "$key" in
