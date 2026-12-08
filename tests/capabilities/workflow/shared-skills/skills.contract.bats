@@ -96,6 +96,9 @@ apply_skills() {
   ! grep -Fq 'uwsm app -- foot' "$skill"
   grep -Fq 'A launcher timeout does not establish that apply failed to start.' "$skill"
   grep -Fq 'check the terminal and recovery state; do not launch apply a second time.' "$skill"
+  grep -Fq 'After launch, check `maintenance recover --run RUN-ID`' "$skill"
+  grep -Fq 'do not enter a blocking wait' "$skill"
+  grep -Fq 'Only with a recorded open step, run one unprivileged `maintenance wait --run RUN-ID`' "$skill"
 }
 
 @test 'maintenance delegates documented blockers without treating review as apply' {

@@ -80,7 +80,7 @@ export async function analyze(input, {
   fallback = readJson(installedRegistry), checkChrome = readChrome, cache = defaultCache(),
 } = {}) {
   const planning = input.mode === 'plan';
-  const { active } = installation;
+  const { active, state } = installation;
   const candidate = input.candidate ?? null;
   const repo = input.checkout ? repository(input.checkout) : null;
   if (candidate) validateCandidate(repo, candidate, planning);
@@ -103,6 +103,13 @@ export async function analyze(input, {
   const chrome = !input.notify && arch.available && browser?.installed ? checkChrome(browser.installed) : null;
   const decisions = makeDecisions({ active, candidate, range, arch, news, packages, retirements, chrome,
     approvals: input['accept-risk'] ?? [] });
+  // Match the privileged writer's gate on the published state. It rechecks under lock.
+  if (state?.phase === 'running' || (state?.phase === 'failed' && state.safe_retry !== true && state.status !== 2)) {
+    decisions.blockers.unshift({ id: 'maintenance-attempt-unresolved',
+      detail: 'The recorded maintenance attempt blocks a new apply. Use maintenance recover and follow the maintenance recovery procedure before starting another run.' });
+    decisions.actions = [];
+    decisions.ready = false;
+  }
   const limineAction = decisions.actions.find(action => action.kind === 'limine-update');
   if (limineAction) {
     const set = await inspectLimineSet(repo, candidate, input['limine-set']);

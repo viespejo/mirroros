@@ -71,7 +71,7 @@ case "${1:-}" in
       *) exit 2 ;;
     esac
     if [[ "$privileged" == true && "$status" != 0 ]]; then
-      printf 'Maintenance stopped (status %s). Use recover or wait to read recorded outcomes.\n' "$status" >&2
+      printf 'Maintenance stopped (status %s). Use recover to read recorded outcomes.\n' "$status" >&2
     fi
     exit "$status"
     ;;

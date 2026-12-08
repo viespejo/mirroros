@@ -108,6 +108,17 @@ apply() {
   [ ! -e "$CALLS" ]
 }
 
+@test "a recorded non-retryable failure rejects a new apply before opening an attempt" {
+  mkdir -p "${STATE%/*}"
+  printf '%s\n' '{"phase":"failed","status":5,"step":"chrome-update","safe_retry":false}' > "$STATE"
+  jq --slurpfile state "$STATE" '.state = $state[0]' "$PLAN" > "$PLAN.new" && mv "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'The recorded maintenance attempt blocks a new apply.'* ]]
+  [ ! -e "${SUMMARY%/*}" ]
+  [ ! -e "$CALLS" ]
+}
+
 @test "a rewritten manifest and matching staged bytes cannot substitute for the Git commit tree" {
   printf 'forged\n' > "$INPUTS/candidate/capabilities/data"
   jq --arg hash "$(maintenance_digest "$INPUTS/candidate/capabilities/data")" \

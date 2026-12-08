@@ -39,7 +39,9 @@ uwsm app -t service -- foot -- sudo -- "$runner" apply --plan "$plan_path" --sha
 
 If neither path is available or the launch definitively fails before starting, show the exact safely quoted `sudo -- … apply --plan … --sha256 …` command for the operator to start interactively. Never pipe, collect, log, or supply credentials. A launcher timeout does not establish that apply failed to start. If the launch is uncertain, check the terminal and recovery state; do not launch apply a second time.
 
-Once launched, run one unprivileged `maintenance wait --run RUN-ID` from a separate shell. Allow the command's own no-progress timeout (four hours); do not replace it with a poll loop or stream logs. A timeout does not cancel apply. If the launcher stopped before it could record an outcome, consult its terminal and recovery state rather than retrying blindly.
+After launch, check `maintenance recover --run RUN-ID` from a separate unprivileged shell. A successful terminal launch alone does not mean apply started. If no summary is available, check whether the apply terminal is still open without reading any credential prompt. Allow a brief, bounded startup check for authentication and preflight; if no summary appears, report that startup is unconfirmed and do not enter a blocking wait. If apply exited without a summary, report the terminal error or exit status if available and consult `maintenance recover` for the latest recorded state. Do not retry automatically.
+
+If the summary already has a terminal result, interpret it directly. Only with a recorded open step, run one unprivileged `maintenance wait --run RUN-ID`. Allow the command's own no-progress timeout (four hours); do not replace it with a poll loop or stream logs. A timeout does not cancel apply.
 
 ## Interpret the result
 

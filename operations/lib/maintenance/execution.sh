@@ -422,6 +422,7 @@ maintenance_apply() (
       maintenance_plan_valid "$plan" && maintenance_baseline || return 2
     run=$(jq -er .run_id -- "$plan") && candidate=$(jq -er .candidate -- "$plan") || return 6
     if [[ -f "$state" ]] && ! jq -e '(.phase != "running") and (.phase != "failed" or .safe_retry or .status == 2)' -- "$state" >/dev/null; then
+      printf '%s\n' 'The recorded maintenance attempt blocks a new apply. Use maintenance recover before starting another run.' >&2
       return 2
     fi
     # A run can have an open journal even when state.json has not yet been published.

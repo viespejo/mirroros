@@ -192,6 +192,29 @@ test('preparation is the only action without checkupdates, and blockers prevent 
   assert.equal(prep.output.staged, null);
 });
 
+test('an unresolved recorded attempt blocks both maintenance and preparation before staging', async t => {
+  const { input, deps } = fixture(t);
+  deps.installation.state = { phase: 'failed', status: 5, step: 'chrome-update', safe_retry: false };
+  for (const arch of [deps.arch, { ...deps.arch, available: false }]) {
+    const result = await analyze(input, { ...deps, arch });
+    assert.equal(result.status, 2);
+    assert.equal(result.output.ready, false);
+    assert.equal(result.output.blockers[0].id, 'maintenance-attempt-unresolved');
+    assert.deepEqual(result.output.actions, []);
+    assert.equal(result.output.plan_path, undefined);
+    assert.equal(existsSync(deps.cache), false);
+  }
+  deps.installation.state = { phase: 'running', status: null, safe_retry: false };
+  assert.equal((await analyze(input, deps)).output.blockers[0].id, 'maintenance-attempt-unresolved');
+  for (const state of [
+    { phase: 'failed', status: 5, safe_retry: true },
+    { phase: 'failed', status: 2, safe_retry: false },
+  ]) {
+    deps.installation.state = state;
+    assert.equal((await analyze(input, deps)).status, 0);
+  }
+});
+
 test('inexact legacy revision and its migration require explicit risk approvals', async t => {
   const { input, deps } = fixture(t);
   deps.installation.active.exact = false;
