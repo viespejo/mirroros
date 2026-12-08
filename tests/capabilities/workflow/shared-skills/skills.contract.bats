@@ -98,6 +98,15 @@ apply_skills() {
   grep -Fq 'check the terminal and recovery state; do not launch apply a second time.' "$skill"
 }
 
+@test 'maintenance delegates documented blockers without treating review as apply' {
+  apply_skills
+  local skill="$store/mirroros-maintenance/SKILL.md"
+  grep -Fq 'read `docs/procedures/maintenance.md` and its linked contracts' "$skill"
+  grep -Fq 'inventory the required inputs and tools yourself' "$skill"
+  grep -Fq 'A review-only result is not an executable plan.' "$skill"
+  grep -Fq 'requires separate approval of its exact scope and command' "$skill"
+}
+
 @test 'changed owned content or external pins refresh the store without replacing its consumers' {
   apply_skills
   mkdir -p "$HOME/.pi/agent/skills"

@@ -16,6 +16,12 @@ Use the installed command `/usr/local/lib/mirroros/current/operations/maintenanc
 3. If missing `checkupdates` limits the plan to installing `pacman-contrib` without a database refresh, present that preparation as its own plan. After preparation, inspect and plan again. If Limine needs a package set, use the reviewed local set for B. To reuse a trusted local set with the same recipe, use `maintenance build-limine --checkout PATH --candidate COMMIT --reuse-set SOURCE`. Otherwise, explain the rootless build (the same command without `--reuse-set`) before running it with approval. Then plan again with `--limine-set PATH`. Do not bypass blockers.
 4. Obtain explicit approval of the ready plan, including `plan_path`, `plan_sha256`, and accepted risks. Keep the matching `run_id`. Do not edit the approved plan, silently replan, or treat a request to update as approval to apply.
 
+## Handle a documented blocker
+
+When the installed runner reports a blocker, read `docs/procedures/maintenance.md` and its linked contracts in the reviewed maintainer checkout. Match the precise diagnostic to a documented procedure; do not extend an exception to other failures. If no procedure applies, report the blocker and stop.
+
+When asked to continue, inventory the required inputs and tools yourself. Follow the documented preparation and checks, and propose obtaining missing inputs as one group rather than asking the operator to assemble them. Report any prerequisite you cannot establish. Ask before downloads, builds, or privileged changes. A review-only result is not an executable plan. A documented repair outside the plan requires separate approval of its exact scope and command; do not hand-author a plan or bypass the installed runner. After a verified repair, inspect and plan again for the remaining work.
+
 ## Apply interactively and monitor once
 
 Use the absolute installed path in the privileged command. Pass plan paths and other values as literal arguments, not executable shell text. In these Bash examples, `runner`, `plan_path`, and `plan_sha256` hold the exact approved values:
