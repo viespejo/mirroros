@@ -197,7 +197,7 @@ maintenance_chrome() (
     [[ -f "$browser/$file" && ! -L "$browser/$file" ]] || return 6
     cp --preserve=mode -- "$browser/$file" "$handoff/$file" || return 6
   done
-  chmod 0755 -- "$handoff" || return 6
+  chmod 0755 -- "$handoff" "$handoff/"{chrome-update,chrome-channel,build-chrome} || return 6
   # Keep the ADR 0032 transaction attended; its own sudo handles only pacman -U.
   runuser -u "$operator" -- "$handoff/chrome-update" --approved "$installed" "$version" "$hash" || status=$?
   case "$status" in 0) ;; 2|3) return "$status" ;; *) return 5 ;; esac

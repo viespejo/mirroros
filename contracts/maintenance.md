@@ -34,6 +34,8 @@ A Limine set manifest binds B and the complete reviewed recipe hash to the exact
 
 Inspect and stage before privileged changes. The apply order is: verify the approved inputs and preconditions (including any legacy migration to establish A); full Arch upgrade; explicit Chrome and Limine actions when planned; configure from B, including its local recipes; activate B; verify and record any required follow-up. Local recipes follow changes to approved identity, with same-recipe rebuilds only when planned for a preflight risk. Chrome retains its own update flow and timer; notices must not duplicate it. Limine changes require a reviewed B recipe; known missing or drifted installs can be corrected from the approved recipe, and a compatibility risk can justify proposing a same-recipe build or stopping.
 
+For the attended Chrome action, make the three helpers executable in the temporary handoff only. The verified candidate tree and the copied recipe data retain their original modes.
+
 For the full Arch upgrade, compare installed versions and the resolved transaction against the reviewed targets before package installation. If refreshing the official sync databases reveals changed targets or versions, stop and replan; the databases may already have been refreshed, so do not install individual packages as a fallback. Do not run another package manager concurrently. Decline any package-manager prompt that would extend the approved scope.
 
 ### Coordinated Hyprlock upgrade (review only)

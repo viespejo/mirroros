@@ -181,6 +181,32 @@ apply() {
   ! maintenance_plan_valid "$PLAN"
 }
 
+@test "Chrome handoff makes only the copied helpers executable" {
+  local base="$BASE" configure_tree="$CHECKOUT" plan="$PLAN" operator=test-maintainer
+  local browser="$CHECKOUT/capabilities/desktop/browser" file hash
+  hash=$(printf '%064d' 0)
+  export CHROME_HASH="$hash" CHROME_INSTALLED="$BATS_TEST_TMPDIR/chrome-installed"
+  mkdir -p "$browser/google-chrome"
+  printf '%s\n' '#!/usr/bin/bash' 'set -e' 'cd -- "${0%/*}"' \
+    '[[ $# -eq 4 && "$1" == --approved && "$2" == 122.0.0.0-1.1 && "$3" == 123.0.0.0-1.1 && "$4" == "$CHROME_HASH" ]]' \
+    'for file in google-chrome/{PKGBUILD,eula_text.html,google-chrome-stable.sh}; do [[ -f "$file" && ! -x "$file" ]] || exit 1; done' \
+    './chrome-channel' './build-chrome' 'touch "$CHROME_INSTALLED"' > "$browser/chrome-update"
+  printf '#!/usr/bin/bash\nexit 0\n' > "$browser/chrome-channel"
+  cp "$browser/chrome-channel" "$browser/build-chrome"
+  touch "$browser/google-chrome/"{PKGBUILD,eula_text.html,google-chrome-stable.sh}
+  chmod 0644 "$browser/"{chrome-update,chrome-channel,build-chrome} "$browser/google-chrome/"*
+  jq -n --arg hash "$hash" '{actions:[{kind:"chrome-update",installed:"122.0.0.0-1.1",version:"123.0.0.0-1.1",sha256:$hash}]}' > "$PLAN"
+  pacman() {
+    [[ "$*" == '-Q -- google-chrome' ]] || return 1
+    if [[ -e "$CHROME_INSTALLED" ]]; then printf 'google-chrome 123.0.0.0-1.1\n'
+    else printf 'google-chrome 122.0.0.0-1.1\n'; fi
+  }
+  run maintenance_chrome
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  [ -f "$CHROME_INSTALLED" ]
+  for file in chrome-update chrome-channel build-chrome; do [ ! -x "$browser/$file" ]; done
+}
+
 @test "an unexpected resolved Arch transaction stops before package installation or configure" {
   TRANSACTION='unexpected 2'
   run apply
