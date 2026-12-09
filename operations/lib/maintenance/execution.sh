@@ -273,7 +273,7 @@ maintenance_hyprlock_additions_commit() (
     "$(pacman-conf RootDir)" == / ]] || return 2
   maintenance_hyprlock_additions_verify_archives "$action" "$approved" "$expected" "$bundle" "$workspace" || return 2
   sync=$(jq -er '.sync[] | [.repo,.sha256] | @tsv' -- "$action") || return 6
-  mkdir -- "$workspace/archives" "$workspace/cache" "$workspace/served" || return 6
+  mkdir -- "$workspace/transaction-archives" "$workspace/cache" "$workspace/served" || return 6
   while IFS=$'\t' read -r repo sum; do
     [[ "$(maintenance_digest "$snapshot/sync/$repo.db")" == "$sum" ]] || return 2
     mkdir -- "$workspace/served/$repo" || return 6
@@ -283,7 +283,7 @@ maintenance_hyprlock_additions_commit() (
   pacman-conf | maintenance_hyprlock_additions_config "$workspace" "$action" > "$workspace/transaction.conf" || return 6
   rows=$(jq -er '.packages[] | [.file,.name,.version,(.repo // "-"),.sha256,(.installed // "-")] | @tsv' -- "$action") || return 6
   while IFS=$'\t' read -r file name version repo sum installed; do
-    path="$workspace/archives/$file"
+    path="$workspace/transaction-archives/$file"
     if [[ "$installed" == - ]]; then path="$workspace/cache/$file"; fi
     cp --reflink=auto -- "$bundle/$file" "$path" && [[ "$(maintenance_digest "$path")" == "$sum" ]] || return 6
     if [[ "$repo" != - ]]; then

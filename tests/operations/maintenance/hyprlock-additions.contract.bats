@@ -104,7 +104,7 @@ CONF
 }
 
 @test "preparation caches signed additions without passing them as explicit archives" {
-  bundle="$BATS_TEST_TMPDIR/bundle"
+  bundle="$WORK/archives"
   expected="$BATS_TEST_TMPDIR/expected.json"
   mkdir -- "$bundle"
   touch "$expected"
@@ -132,14 +132,15 @@ CONF
     esac
   }
   unshare() {
-    [[ "$*" == "--mount --propagation private -- /usr/bin/bash -c maintenance_hyprlock_additions_namespace \"\$@\" bash $ACTION $DB $WORK $SNAPSHOT $WORK/archives/official $WORK/archives/locker" ]]
+    [[ "$*" == "--mount --propagation private -- /usr/bin/bash -c maintenance_hyprlock_additions_namespace \"\$@\" bash $ACTION $DB $WORK $SNAPSHOT $WORK/transaction-archives/official $WORK/transaction-archives/locker" ]]
   }
   run maintenance_hyprlock_additions_commit "$ACTION" approved "$expected" "$bundle" "$WORK" "$SNAPSHOT" "$DB"
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
   cmp "$bundle/dependency" "$WORK/cache/dependency"
   cmp "$WORK/cache/dependency.sig" "$WORK/served/extra/dependency.sig"
   grep -Fx 'reviewed dependency signature' "$WORK/cache/dependency.sig"
-  [ ! -e "$WORK/archives/dependency" ]
+  [ ! -e "$WORK/transaction-archives/dependency" ]
+  [ ! -e "$bundle/dependency.sig" ]
 }
 
 @test "the transaction checks the original database under lock and verifies inventory and reasons" {

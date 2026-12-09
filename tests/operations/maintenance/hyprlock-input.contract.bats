@@ -135,7 +135,10 @@ check_additions() {
   bsdtar() {
     [[ "$1" == -xOf && "$2" == "$parent/"*/db/sync/extra.db && "$3" == -- ]] || return 1
     case "$4" in
-      hyprgraphics-0.8.0-1/desc) printf '%%DEPENDS%%\n%s\n\n' "${REQUIRED_DEPENDENCY:-cjson>=1}" ;;
+      hyprgraphics-0.8.0-1/desc)
+        printf '%s\n' '%DEPENDS%' "${REQUIRED_DEPENDENCY:-cjson>=1}" 'libEGL.so=1-64' 'libGLESv2.so=2-64'
+        if [[ ${INVALID_DEPENDENCY:-} == yes ]]; then printf '%s\n' 'invalid/name'; fi
+        printf '\n' ;;
       */desc) printf '%%NAME%%\nfixture\n' ;;
       *) return 1 ;;
     esac
@@ -143,7 +146,8 @@ check_additions() {
   workspace=$(maintenance_hyprlock_additions_prepare "$ACTION" "$APPROVED" "$SET" "$parent" "$EXPECTED.context")
   jq -e 'any(.resolved[]; .name == "cjson" and .installed == null)' "$workspace/expected.json"
   cmp "$workspace/db/sync/extra.db" "$SET/sync/extra.db"
-  for scenario in 'REQUIRED_DEPENDENCY=other' 'SECOND_BLOCKER=yes' 'ADDITION_TARGET=unrelated'; do
+  for scenario in 'REQUIRED_DEPENDENCY=other' 'REQUIRED_DEPENDENCY=CJSON' 'INVALID_DEPENDENCY=yes' \
+    'SECOND_BLOCKER=yes' 'ADDITION_TARGET=unrelated'; do
     local "${scenario?}"
     run maintenance_hyprlock_additions_prepare "$ACTION" "$APPROVED" "$SET" "$parent" "$EXPECTED.context"
     [ "$status" -ne 0 ]
@@ -483,14 +487,24 @@ reject_action() {
   [ -z "$(find "$WORK" -maxdepth 1 -name '.hyprlock.*' -print)" ]
 }
 
+@test "an isolated KEYEXPIRED status does not invalidate a trusted official signature" {
+  setup_verify
+  for trust in FULLY ULTIMATE; do
+    TRUST="$trust" BAD_SIGNATURE=KEYEXPIRED run verify_archives
+    [ "$status" -eq 0 ]
+  done
+}
+
 @test "missing invalid expired and untrusted official signatures stop before resolution" {
   setup_verify
   TRUST=MARGINAL run verify_archives
   [ "$status" -eq 1 ]
   SIGNATURE_STATUS=1 run verify_archives
   [ "$status" -eq 1 ]
-  BAD_SIGNATURE=EXPKEYSIG run verify_archives
-  [ "$status" -eq 1 ]
+  for signature_status in EXPKEYSIG EXPSIG REVKEYSIG BADSIG ERRSIG VALIDSIG TRUST_FULLY; do
+    BAD_SIGNATURE="$signature_status" run verify_archives
+    [ "$status" -eq 1 ]
+  done
   rm -- "$WORK/signatures/$OFFICIAL.sig"
   run verify_archives
   [ "$status" -eq 1 ]

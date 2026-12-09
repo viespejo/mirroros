@@ -314,7 +314,7 @@ maintenance_hyprlock_official_signature() {
     $1 != "[GNUPG:]" { bad = 1 }
     $2 == "VALIDSIG" { valid++ }
     $2 ~ /^TRUST_/ { trust++; if ($2 !~ /^TRUST_(FULLY|ULTIMATE)$/) bad = 1 }
-    $2 ~ /^(BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|NO_PUBKEY|KEYEXPIRED|KEYREVOKED|SIGEXPIRED|NODATA|FAILURE)$/ { bad = 1 }
+    $2 ~ /^(BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|NO_PUBKEY|KEYREVOKED|SIGEXPIRED|NODATA|FAILURE)$/ { bad = 1 }
     END { exit !(valid == 1 && trust == 1 && !bad) }
   ' <<< "$status"
 }
@@ -357,7 +357,7 @@ maintenance_hyprlock_additions_required() (
     awk -v owner="$name" '
       /^%DEPENDS%$/ { if (++section > 1) exit 1; reading = 1; next }
       /^$/ || /^%[^%]+%$/ { reading = 0 }
-      reading { split($0, dependency, /[<>=]/); if (dependency[1] !~ /^[a-z0-9@._+-]+$/) exit 1; print owner "\t" dependency[1] }
+      reading { split($0, dependency, /[<>=]/); if (dependency[1] !~ /^[A-Za-z0-9@._+-]+$/) exit 1; print owner "\t" dependency[1] }
     ' <<< "$metadata" || return 1
   done <<< "$rows" > "$graph"
   jq -en --slurpfile resolved "$resolved" --rawfile graph "$graph" '
