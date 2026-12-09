@@ -620,7 +620,7 @@ maintenance_verify_run() (
   local state="$store/state.json" attempt="$root/var/log/mirroros/maintenance/$run"
   local summary="$attempt/summary.json" private="$attempt/private" plan="$attempt/private/plan.json"
   local revision commit exact legacy iso configure_tree registry output evidence completed restart rows name version
-  local pending recorded attestation closed path journal
+  local pending recorded attestation closed path journal activation_from=''
   export LC_ALL=C
   umask 077
   maintenance_run_id "$run" && [[ "$operator" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ &&

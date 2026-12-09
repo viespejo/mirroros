@@ -441,9 +441,10 @@ pending_apply() {
   apply
 }
 
-verify_run() {
+verify_run() (
+  set -euo pipefail
   maintenance_verify_run "$ROOT" "$RUN" "$BASE/revisions/$CANDIDATE/operations/maintenance"
-}
+)
 
 @test "verify closes a pending legacy journal without running system changes" {
   run pending_apply
@@ -454,8 +455,11 @@ verify_run() {
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
   cmp "$CALLS.before" "$CALLS"
   jq -e '.phase == "success" and .status == 0 and .pending == [] and .completed[-1] == "verify"' "$SUMMARY"
-  jq -e --arg a "$A" '.status == 0 and .verification == "verified" and .previous_success == $a and
-    .verification_attestation.operator == "test-maintainer" and .verification_attestation.restart == "reboot-required"' "$STATE"
+  jq -e --arg a "$A" --slurpfile summary "$SUMMARY" '
+    .status == 0 and .verification == "verified" and .previous_success == $a and
+    .verification_attestation == $summary[0].verification_attestation and
+    .verification_attestation.operator == "test-maintainer" and .verification_attestation.restart == "reboot-required" and
+    (.verification_attestation.confirmed_at | test("^[0-9TZ:-]+$"))' "$STATE"
   run maintenance_wait "$ROOT" "$RUN" 1 1
   [ "$status" -eq 0 ]
 }
@@ -487,16 +491,20 @@ env_invalid_operator() {
 @test "verify reconciles an interrupted state publication without changing the attestation" {
   run pending_apply
   [ "$status" -eq 4 ]
-  cp "$STATE" "$STATE.before"
+  local attestation='{"operator":"test-maintainer","restart":"reboot-required","confirmed_at":"2025-01-02T03:04:05Z"}'
+  jq -S --argjson attestation "$attestation" '
+    .phase = "success" | .status = 0 | .completed += ["verify"] | .pending = [] |
+    .detail = "Automatic checks passed and the operator confirmed required follow-up checks." |
+    .verification_attestation = $attestation' "$SUMMARY" > "$SUMMARY.closed"
+  cp "$SUMMARY.closed" "$SUMMARY"
+  jq -e --arg a "$A" '.status == 4 and .verification == "pending" and .previous_success == $a' "$STATE"
   run verify_run
-  [ "$status" -eq 0 ]
-  cp "$STATE" "$STATE.closed"
-  cp "$SUMMARY" "$SUMMARY.closed"
-  cp "$STATE.before" "$STATE"
-  run verify_run
-  [ "$status" -eq 0 ]
-  cmp "$STATE.closed" "$STATE"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
   cmp "$SUMMARY.closed" "$SUMMARY"
+  jq -e --argjson attestation "$attestation" '.status == 0 and .verification_attestation == $attestation' "$SUMMARY"
+  jq -e --arg a "$A" --argjson attestation "$attestation" '
+    .status == 0 and .verification == "verified" and .previous_success == $a and
+    .verification_attestation == $attestation' "$STATE"
 }
 
 @test "pacutils preparation rejects drift and only installs the exact reviewed package" {
