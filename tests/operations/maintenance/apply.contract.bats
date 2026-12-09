@@ -499,6 +499,35 @@ env_invalid_operator() {
   cmp "$SUMMARY.closed" "$SUMMARY"
 }
 
+@test "pacutils preparation rejects drift and only installs the exact reviewed package" {
+  jq '.mode = "preparation" | .staged = null | .actions = [{kind:"prepare-pacutils",version:"0.15.0-2"}]' \
+    "$PLAN" > "$PLAN.new"
+  mv "$PLAN.new" "$PLAN"
+  local installed_file="$BATS_TEST_TMPDIR/pacutils-installed"
+  command() {
+    if [[ "$*" == '-v pactrans' ]]; then [[ -f "$installed_file" ]]; else builtin command "$@"; fi
+  }
+  pacman() {
+    case "$*" in
+      '-Sp --needed --print-format %r/%n %v -- extra/pacutils') printf '%s\n' "${PREVIEW:-extra/pacutils 0.15.0-2}" ;;
+      '-S --needed -- extra/pacutils') touch "$installed_file" ;;
+      '-Q -- pacutils') printf 'pacutils 0.15.0-2\n' ;;
+      *) return 1 ;;
+    esac
+  }
+  PREVIEW=$'extra/pacutils 0.15.0-2\nextra/unexpected 1' run apply
+  [ "$status" -eq 2 ]
+  [ ! -e "$installed_file" ]
+  local plan="$PLAN" index=0 step=prepare-pacutils
+  PREVIEW='extra/pacutils 0.15.0-3' run maintenance_apply_step
+  [ "$status" -eq 2 ]
+  [ ! -e "$installed_file" ]
+  run maintenance_apply_step
+  [ "$status" -eq 0 ]
+  [ -f "$installed_file" ]
+  [ ! -e "$CALLS" ]
+}
+
 @test "preparation uses current sync databases and does not configure B" {
   export BIN="$BATS_TEST_TMPDIR/bin"
   mkdir "$BIN"

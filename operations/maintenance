@@ -19,10 +19,11 @@ case "${1:-}" in
   capabilities)
     [[ $# == 1 ]] || exit 2
     export PATH=/usr/bin
+    missing=''
     for tool in pactrans pacman pacman-conf mount findmnt unshare gpg bsdtar jq; do
-      command -v "$tool" >/dev/null || exit 2
+      command -v "$tool" >/dev/null || missing+="${missing:+,}\"$tool\""
     done
-    printf '%s\n' '{"schema_version":1,"actions":["arch-upgrade-hyprlock-additions"]}'
+    printf '{"schema_version":1,"actions":["arch-upgrade-hyprlock-additions","prepare-pacutils"],"missing_tools":[%s]}\n' "$missing"
     ;;
   inspect|plan|build-limine|prepare-hyprlock)
     if (( EUID == 0 )); then

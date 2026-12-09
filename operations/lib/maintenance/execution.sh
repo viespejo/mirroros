@@ -387,6 +387,14 @@ maintenance_apply_step() {
       ! command -v checkupdates >/dev/null || return 2
       pacman -S --needed pacman-contrib || return 5
       command -v checkupdates >/dev/null || return 5 ;;
+    prepare-pacutils)
+      ! command -v pactrans >/dev/null && ! pacman -Qq -- pacutils >/dev/null 2>&1 || return 2
+      local version preview
+      version=$(jq -er --argjson index "$index" '.actions[$index].version' -- "$plan") || return 6
+      preview=$(pacman -Sp --needed --print-format '%r/%n %v' -- extra/pacutils) || return 2
+      [[ "$preview" == "extra/pacutils $version" ]] || return 2
+      pacman -S --needed -- extra/pacutils || return 5
+      [[ "$(pacman -Q -- pacutils)" == "pacutils $version" ]] && command -v pactrans >/dev/null || return 5 ;;
     migrate-legacy-configure) revision=$(maintenance_migrate_legacy_configure "$root") || return 5 ;;
     arch-upgrade) maintenance_arch ;;
     arch-upgrade-hyprlock) maintenance_hyprlock_arch ;;

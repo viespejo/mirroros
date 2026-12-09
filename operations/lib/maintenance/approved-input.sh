@@ -29,8 +29,11 @@ maintenance_plan_valid() {
       (.run_id | type == "string" and test("\\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\z")) and
       (.candidate | oid) and (.active.exact | type == "boolean") and (.active.legacy | type == "boolean") and
       (if .mode == "preparation" then
-        .staged == null and .arch.available == false and .restart == "none" and
-        .actions == [{kind:"prepare-pacman-contrib"}]
+        .staged == null and .restart == "none" and
+        (if .arch.available == false then .actions == [{kind:"prepare-pacman-contrib"}]
+         elif .arch.available == true then
+           (.actions | length == 1 and (.[0] | keys == ["kind","version"] and .kind == "prepare-pacutils" and (.version | token)))
+         else false end)
       elif .mode == "maintenance" then
         . as $p | (.staged | keys == ["directory","manifest","sha256"] and
           (.directory | absolute) and (.manifest | absolute) and

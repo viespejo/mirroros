@@ -110,6 +110,23 @@ test('plan emits the additions action only from automatic preparation and an adv
   assert.equal(plan.output.plan_sha256, digest(readFileSync(plan.output.plan_path)));
 });
 
+test('a compatible runner missing pactrans offers only exact pacutils preparation', async t => {
+  const { input, deps } = fixture(t);
+  deps.arch = { available: true, updates: [], blockers: [{ id: 'arch-transaction-resolution',
+    detail: "installing hyprgraphics breaks dependency 'libhyprgraphics.so=6-64' required by hyprlock-mirroros" }] };
+  const supports = () => ({ missing: ['pactrans'], preparePacutils: true });
+  const reviewHyprlock = () => assert.fail('must not prepare archives');
+  const plan = await analyze(input, { ...deps, supports, reviewHyprlock, readPacutils: () => '0.15.0-2' });
+  assert.equal(plan.status, 0);
+  assert.equal(plan.output.mode, 'preparation');
+  assert.equal(plan.output.staged, null);
+  assert.deepEqual(plan.output.actions, [{ kind: 'prepare-pacutils', version: '0.15.0-2' }]);
+  const blocked = await analyze(input, { ...deps, supports, reviewHyprlock, readPacutils: () => null });
+  assert.equal(blocked.status, 2);
+  assert.equal(blocked.output.plan_path, undefined);
+  assert.ok(blocked.output.blockers.some(row => row.id === 'hyprlock-runner-tools-missing'));
+});
+
 test('a Gradle metadata change requires a complete B-bound Limine set before approval', async t => {
   const { input, deps, put, commit, root } = fixture(t);
   const fromProject = path => readFileSync(new URL(`../../../${path}`, import.meta.url));

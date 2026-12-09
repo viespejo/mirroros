@@ -49,10 +49,21 @@ export function installedRunnerSupports(active, action, root = '/', run = execut
     const result = run(runner, ['capabilities']);
     if (result.status !== 0 || result.stderr?.trim()) return false;
     const advertised = JSON.parse(result.stdout);
-    return advertised.schema_version === 1 && Array.isArray(advertised.actions) && advertised.actions.includes(action) &&
-      readlinkSync(join(installation, 'current')) === `revisions/${active.revision}`;
+    const missing = advertised.missing_tools ?? [];
+    if (advertised.schema_version !== 1 || !Array.isArray(advertised.actions) || !advertised.actions.includes(action) ||
+        !Array.isArray(missing) || !missing.every(tool => typeof tool === 'string') ||
+        readlinkSync(join(installation, 'current')) !== `revisions/${active.revision}`) return false;
+    return { missing, preparePacutils: advertised.actions.includes('prepare-pacutils') };
   } catch { return false; }
 }
+
+function previewPacutils(run = execute) {
+  const result = run('pacman', ['-Sp', '--needed', '--print-format', '%r/%n %v', '--', 'extra/pacutils']);
+  if (result.status !== 0 || result.stderr?.trim()) return null;
+  return /^extra\/pacutils ([A-Za-z0-9@._+:-]+)$/.exec(result.stdout.trim())?.[1] ?? null;
+}
+
+const hyprlockDiagnostic = text => /libhyprgraphics\.so=\d+-64/.test(text) && /\bhyprlock-mirroros\b/.test(text);
 
 function options(args) {
   const [mode, ...rest] = args;
@@ -102,7 +113,7 @@ export function readChrome(installed, run = execute) {
 export async function analyze(input, {
   installation = installedIdentity(), inventory = readPackages(), arch, readArch = archPreflight, readNews = archNews,
   fallback = readJson(installedRegistry), checkChrome = readChrome, cache = defaultCache(),
-  supports = installedRunnerSupports, reviewHyprlock = inspectHyprlockSet,
+  supports = installedRunnerSupports, reviewHyprlock = inspectHyprlockSet, readPacutils = previewPacutils,
 } = {}) {
   const planning = input.mode === 'plan';
   const { active, state } = installation;
@@ -121,14 +132,16 @@ export async function analyze(input, {
   const hyprlockSet = input['hyprlock-set'];
   const unresolved = state?.phase === 'running' || (state?.phase === 'failed' && state.safe_retry !== true && state.status !== 2);
   const additionsKind = 'arch-upgrade-hyprlock-additions';
-  const automatic = Boolean(planning && !unresolved && hyprlockSet === undefined && candidate && supports(active, additionsKind));
+  const support = planning && !unresolved && hyprlockSet === undefined && candidate && supports(active, additionsKind);
+  const missing = support?.missing ?? [];
+  const automatic = Boolean(support && missing.length === 0);
   const recipe = next.find(entry => entry.name === 'hyprlock-mirroros');
   let review;
   if (hyprlockSet !== undefined) {
     review = context => reviewHyprlock({ ...context, directory: hyprlockSet, candidate, recipe });
   } else if (automatic) {
     review = context => {
-      if (!/libhyprgraphics\.so=\d+-64/.test(context.diagnostic) || !/\bhyprlock-mirroros\b/.test(context.diagnostic)) return undefined;
+      if (!hyprlockDiagnostic(context.diagnostic)) return undefined;
       const directory = resolve(cache, 'hyprlock-lockers', candidate);
       if (!lstatSync(join(directory, 'hyprlock-set.json'), { throwIfNoEntry: false })?.isFile()) {
         return { state: 'locker-artifact-required', detail: 'No reviewed Hyprlock replacement for this candidate is available. Maintainer artifact preparation is required.' };
@@ -137,6 +150,10 @@ export async function analyze(input, {
     };
   }
   arch ??= readArch(undefined, review);
+  const needsTools = support && missing.length > 0 && arch.available && arch.blockers?.length === 1 &&
+    arch.blockers[0].id === 'arch-transaction-resolution' && hyprlockDiagnostic(arch.blockers[0].detail);
+  const pacutils = needsTools && missing.length === 1 && missing[0] === 'pactrans' && support.preparePacutils &&
+    !inventory.installed.some(({ name }) => name === 'pacutils') ? readPacutils() : null;
   const prepared = automatic && arch.blockers?.length === 1 && arch.blockers[0].id === 'arch-transaction-resolution' &&
     arch.hyprlock_review?.state === 'prepared-additions' && arch.hyprlock_review.candidate === candidate &&
     arch.hyprlock_review.action?.kind === additionsKind &&
@@ -148,7 +165,15 @@ export async function analyze(input, {
   const chrome = !input.notify && arch.available && browser?.installed ? checkChrome(browser.installed) : null;
   const decisions = makeDecisions({ active, candidate, range, arch, news, packages, retirements, chrome,
     approvals: input['accept-risk'] ?? [] });
-  if (coordinated) {
+  if (pacutils) {
+    Object.assign(decisions, { mode: 'preparation', actions: [{ kind: 'prepare-pacutils', version: pacutils }],
+      blockers: [], risks: [], migrations: [], restart: 'none', ready: true });
+  } else if (needsTools) {
+    decisions.blockers.push({ id: 'hyprlock-runner-tools-missing',
+      detail: `The installed runner implements coordinated Hyprlock additions but is missing: ${missing.join(', ')}. No exact pacutils-only preparation was available from the existing sync databases.` });
+    decisions.actions = [];
+    decisions.ready = false;
+  } else if (coordinated) {
     decisions.actions = decisions.actions.map(action => action.kind === 'arch-upgrade' ? coordinated : action.kind === 'configure'
       ? { ...action, packages: action.packages.filter(name => name !== 'hyprlock-mirroros') } : action);
     decisions.risks = decisions.risks.filter(risk => risk.id !== 'recipe-drift-hyprlock-mirroros');
@@ -184,7 +209,7 @@ export async function analyze(input, {
   if (hyprlockSet !== undefined) {
     const review = arch.hyprlock_review;
     decisions.blockers.push(review?.state === 'resolved' ? { id: 'hyprlock-runner-unsupported',
-      detail: 'The transaction was resolved for review only. The installed runner does not support coordinated Hyprlock apply.' }
+      detail: 'The transaction was resolved for review only. An explicit --hyprlock-set review cannot authorize a coordinated apply.' }
       : { id: review?.state === 'additions-blocked' ? 'hyprlock-dependency-additions' : 'hyprlock-review-blocked',
         detail: review?.detail ?? 'The prerequisite official transaction blocker was not demonstrated.' });
     decisions.actions = [];
