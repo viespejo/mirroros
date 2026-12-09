@@ -244,8 +244,13 @@ function lockerManifest(directory, candidate, recipe) {
   return { bytes, local };
 }
 
-export function reuseHyprlockLocker({ source, root, candidate, recipe, run = execute }) {
-  const { bytes, local } = lockerManifest(source, candidate, recipe);
+export function reuseHyprlockLocker({ source, root, candidate, recipe, from = candidate, sourceRecipe = recipe, run = execute }) {
+  if (!commitPattern.test(candidate) || !recipe?.version || recipe.name !== locker || recipe.action !== 'configure' ||
+      !hashPattern.test(recipe.identity ?? '') || sourceRecipe?.identity !== recipe.identity || sourceRecipe.version !== recipe.version) {
+    throw resolutionError('The source and target commits do not have the same reviewed Hyprlock recipe.');
+  }
+  const { bytes: sourceBytes, local } = lockerManifest(source, from, sourceRecipe);
+  const bytes = from === candidate ? sourceBytes : Buffer.from(`${JSON.stringify({ schema_version: 1, candidate, hyprlock: local }, null, 2)}\n`);
   const archive = join(source, local.file);
   if (!exactDigest(archive, local.sha256)) throw resolutionError('The reviewed Hyprlock archive does not match its digest.');
   const info = output(run, 'bsdtar', ['-xOf', archive, '--', '.PKGINFO']);

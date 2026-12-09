@@ -9,7 +9,7 @@ case "${1:-}" in
       '       maintenance plan --checkout PATH --candidate COMMIT [--limine-set PATH] [--hyprlock-set PATH] [--accept-risk ID]...' \
       '       maintenance build-limine --checkout PATH --candidate COMMIT [--reuse-set PATH]' \
       '       maintenance capabilities' \
-      '       maintenance prepare-hyprlock --checkout PATH --candidate COMMIT --reuse-set PATH' \
+      '       maintenance prepare-hyprlock --checkout PATH --candidate COMMIT --reuse-set PATH [--reuse-from COMMIT]' \
       '       sudo maintenance apply --plan PATH --sha256 DIGEST' \
       '       sudo maintenance verify --run RUN-ID --confirm-checks' \
       '       maintenance wait --run RUN-ID' \

@@ -22,7 +22,7 @@ With a compatible installed runner, use ordinary `plan` first. If it proposes `p
 maintenance prepare-hyprlock --checkout PATH --candidate COMMIT --reuse-set TRUSTED_SET
 ```
 
-The set must already bind the exact candidate and reviewed recipe to a compatible Hyprlock archive with verified provenance. This command does not build one. An old runner, missing locker, unresolved dependency chain or unavailable reviewed official archive is a blocker, not approval for a repair. Compatibility on an existing installation must be established through trusted runner delivery and disposable-system qualification.
+The set must bind its reviewed recipe to a compatible Hyprlock archive with verified provenance. For a trusted set bound to a different commit, add `--reuse-from SOURCE_COMMIT` with the full source commit ID. Both commits must declare the same complete Hyprlock recipe identity and version. The command publishes a separate manifest for the target without changing the source or rebuilding the archive. Ordinary planning must still prove compatibility against the current reviewed Arch view. An old runner, missing locker, unresolved dependency chain or unavailable reviewed official archive is a blocker, not approval for a repair. Compatibility on an existing installation must be established through trusted runner delivery and disposable-system qualification.
 
 #### Prepare and review a coordinated archive set
 

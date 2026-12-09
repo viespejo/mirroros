@@ -74,7 +74,8 @@ function options(args) {
   try {
     ({ values } = parseArgs({ args: rest, options: {
       checkout: { type: 'string' }, candidate: { type: 'string' }, 'accept-risk': { type: 'string', multiple: true },
-      'limine-set': { type: 'string' }, 'hyprlock-set': { type: 'string' }, 'reuse-set': { type: 'string' }, notify: { type: 'boolean' },
+      'limine-set': { type: 'string' }, 'hyprlock-set': { type: 'string' }, 'reuse-set': { type: 'string' },
+      'reuse-from': { type: 'string' }, notify: { type: 'boolean' },
     } }));
   } catch (error) { throw new MaintenanceError(error.message); }
   if ((mode !== 'inspect' && (!values.checkout || !values.candidate)) || (values.candidate && !values.checkout)) {
@@ -85,6 +86,9 @@ function options(args) {
   }
   if (values['reuse-set'] !== undefined && !['build-limine', 'prepare-hyprlock'].includes(mode)) {
     throw new MaintenanceError('Use --reuse-set only with build-limine or prepare-hyprlock.');
+  }
+  if (values['reuse-from'] !== undefined && (mode !== 'prepare-hyprlock' || !commitPattern.test(values['reuse-from']))) {
+    throw new MaintenanceError('Use --reuse-from with prepare-hyprlock and an explicit full source commit ID.');
   }
   if (mode === 'prepare-hyprlock' && !values['reuse-set']) {
     throw new MaintenanceError('Specify --reuse-set PATH for a trusted candidate-bound Hyprlock replacement.');
@@ -243,10 +247,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } else if (input.mode === 'prepare-hyprlock') {
       const repo = repository(input.checkout);
       validateCandidate(repo, input.candidate, true);
-      const recipe = resolveRegistry(repo, input.candidate, readJson(installedRegistry), { required: true })
+      const from = input['reuse-from'] ?? input.candidate;
+      validateCandidate(repo, from, false);
+      const registry = readJson(installedRegistry);
+      const recipeFor = commit => resolveRegistry(repo, commit, registry, { required: true })
         .find(entry => entry.name === 'hyprlock-mirroros');
-      const path = reuseHyprlockLocker({ source: resolve(input['reuse-set']), candidate: input.candidate, recipe,
-        root: resolve(defaultCache(), 'hyprlock-lockers') });
+      const path = reuseHyprlockLocker({ source: resolve(input['reuse-set']), candidate: input.candidate, recipe: recipeFor(input.candidate),
+        from, sourceRecipe: recipeFor(from), root: resolve(defaultCache(), 'hyprlock-lockers') });
       process.stdout.write(`${path}\n`);
     } else {
       const { output, status } = input.notify ? await inspectAndNotify(input, {

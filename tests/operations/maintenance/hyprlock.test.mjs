@@ -180,6 +180,22 @@ test('reviewed locker reuse publishes only the B-bound local archive and refuses
   assert.equal(readFileSync(join(directory, localFile), 'utf8'), 'local');
 });
 
+test('reviewed locker reuse rebinds unchanged recipes without changing the source or archive bytes', t => {
+  const { input, localFile, manifest } = fixture(t);
+  const candidate = 'd'.repeat(40);
+  const root = join(input.directory, 'locker-cache');
+  const run = () => success(`pkgname = ${locker}\npkgver = ${input.recipe.version}\n`);
+  const request = { source: input.directory, root, candidate, recipe: input.recipe, from: input.candidate,
+    sourceRecipe: input.recipe, run };
+  assert.throws(() => reuseHyprlockLocker({ ...request, sourceRecipe: { ...input.recipe, identity: 'e'.repeat(64) } }), /same reviewed Hyprlock recipe/);
+  assert.throws(() => reuseHyprlockLocker({ ...request, sourceRecipe: { ...input.recipe, version: '0.9.7-2.4' } }), /same reviewed Hyprlock recipe/);
+  assert.throws(() => reuseHyprlockLocker({ ...request, from: 'f'.repeat(40) }), /does not bind/);
+  const directory = reuseHyprlockLocker(request);
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'hyprlock-set.json'))), { ...manifest, candidate });
+  assert.deepEqual(JSON.parse(readFileSync(join(input.directory, 'hyprlock-set.json'))), manifest);
+  assert.deepEqual(readFileSync(join(directory, localFile)), readFileSync(join(input.directory, localFile)));
+});
+
 test('official acquisition uses only configured HTTPS mirrors and rejects a different archive hash', t => {
   const { input } = fixture(t);
   const target = join(input.directory, 'downloaded');
