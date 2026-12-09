@@ -323,6 +323,64 @@ maintenance_hyprlock_additions_arch() (
   jq -e '.packages[] | select(.name == "hyprlock-mirroros")' -- "$action" > "$private/hyprlock-installed.json" || return 6
 )
 
+maintenance_configure_namespace() {
+  local sync_dir="$1" db="$2"
+  shift 2
+  if ! [[ "$(findmnt -n -o PROPAGATION /)" == private ]] ||
+    ! mount --bind "$sync_dir" "$db/sync" || ! mount -o remount,bind,ro "$db/sync" ||
+    [[ ",$(findmnt -n -o VFS-OPTIONS --mountpoint "$db/sync")," != *,ro,* ]]; then
+    printf '%s\n' 'MirrorOS maintenance: could not mount the reviewed configure catalog read-only.' >&2
+    return 6
+  fi
+  "$@"
+}
+
+maintenance_configure_catalog_copy() {
+  local source="$1" target="$2" rows repo sum file
+  local -a files=("$source"/*)
+  rows=$(jq -er '.actions[] | select(.kind == "arch-upgrade-hyprlock-additions") | .sync[] | [.repo,.sha256] | @tsv' -- "$plan") || return 1
+  [[ ${#files[@]} -eq $(printf '%s\n' "$rows" | wc -l) ]] || return 1
+  install -d -m 0755 -- "$target" || return 1
+  while IFS=$'\t' read -r repo sum; do
+    [[ "$repo" =~ ^(core|extra|multilib)$ && "$sum" =~ ^[a-f0-9]{64}$ ]] || return 1
+    file="$source/$repo.db"
+    [[ -f "$file" && ! -e "$target/$repo.db" ]] && maintenance_trusted_path "$file" &&
+      [[ "$(maintenance_digest "$file")" == "$sum" ]] && install -m 0644 -- "$file" "$target/$repo.db" &&
+      [[ "$(maintenance_digest "$target/$repo.db")" == "$sum" ]] || return 1
+  done <<< "$rows"
+}
+
+maintenance_configure_catalog_inputs() {
+  local workspace source
+  local -a workspaces=("$private"/hyprlock-additions.??????????)
+  jq -e --arg run "$run" --arg candidate "$candidate" '
+    .run_id == $run and .candidate == $candidate and .step == "configure" and
+    (.completed | index("arch-upgrade-hyprlock-additions") != null)
+  ' -- "$summary" >/dev/null && [[ ${#workspaces[@]} -eq 1 ]] || return 1
+  workspace="${workspaces[0]}"
+  source="$workspace/db/sync"
+  [[ -d "$source" && -f "$workspace/live-db" ]] && maintenance_trusted_path "$source" &&
+    maintenance_trusted_path "$workspace/live-db" || return 1
+  db=$(pacman-conf DBPath) || return 1
+  db="${db%/}"
+  [[ "$db" == /* && "$db" == "$(<"$workspace/live-db")" && "$(pacman-conf RootDir)" == / && -d "$db/sync" ]] &&
+    maintenance_trusted_path "$db/sync" && maintenance_configure_catalog_copy "$source" "$view/sync"
+}
+
+maintenance_configure_catalog() (
+  local db view
+  shopt -s nullglob dotglob
+  view=$(mktemp -d -- "$private/configure-catalog.XXXXXXXXXX") || return 6
+  trap 'rm -rf -- "$view"' EXIT
+  if ! maintenance_configure_catalog_inputs; then
+    printf '%s\n' 'MirrorOS maintenance: the reviewed configure catalog is missing, untrusted, or does not match the approved plan.' >&2
+    return 6
+  fi
+  export -f maintenance_configure_namespace
+  unshare --mount --propagation private -- /usr/bin/bash -c 'maintenance_configure_namespace "$@"' \
+    bash "$view/sync" "$db" "$@"
+)
+
 maintenance_chrome() (
   local installed version hash handoff browser="$configure_tree/capabilities/desktop/browser" file status=0
   IFS=$'\t' read -r installed version hash < <(jq -r '.actions[] | select(.kind == "chrome-update") | [.installed,.version,.sha256] | @tsv' -- "$plan") || return 6
@@ -406,7 +464,12 @@ maintenance_apply_step() {
       output=$(mktemp -d -- "$private/configure.XXXXXXXXXX") || return 6
       printf 'Configure evidence: %s\n' "${output##*/}" >> "$private/commands.log" || return 6
       result=0
-      (umask 022; MIRROROS_MAINTENANCE_RECIPES="$recipes" "$configure_tree/operations/configure" --user "$operator" --output "$output") >> "$private/commands.log" 2>&1 || result=$?
+      if jq -e 'any(.actions[]; .kind == "arch-upgrade-hyprlock-additions")' -- "$plan" >/dev/null; then
+        (umask 022; export MIRROROS_MAINTENANCE_RECIPES="$recipes";
+          maintenance_configure_catalog "$configure_tree/operations/configure" --user "$operator" --output "$output") >> "$private/commands.log" 2>&1 || result=$?
+      else
+        (umask 022; MIRROROS_MAINTENANCE_RECIPES="$recipes" "$configure_tree/operations/configure" --user "$operator" --output "$output") >> "$private/commands.log" 2>&1 || result=$?
+      fi
       if (( result != 0 )); then
         # A normal configure failure permits a full rerun; an interrupted process does not.
         if (( result == 6 )); then return 6; fi
@@ -545,6 +608,24 @@ maintenance_prepare_dir() {
     install -d -m 0755 -- "$directory" && maintenance_trusted_path "$directory"
 }
 
+maintenance_recovery_authorized() {
+  local manifest="$1" loaded="$2" prefix="$root/run/mirroros-recovery."
+  [[ "$manifest" == "$prefix"??????????/manifest.json && -f "$manifest" ]] &&
+    maintenance_trusted_path "$manifest" && [[ "$legacy" == false && "$exact" == true ]] &&
+    jq -e --arg run "$run" --arg revision "$revision" --arg operator "$operator" \
+      --arg plan "$(maintenance_digest "$plan")" --arg payload "$(maintenance_digest "$loaded")" '
+      .run_id == $run and .active_revision == $revision and .operator == $operator and
+      .plan_sha256 == $plan and .replacement_sha256 == $payload
+    ' -- "$manifest" >/dev/null &&
+    jq -e --slurpfile summary "$summary" --slurpfile state "$state" --argjson index "$index" '
+      def attempt: {run_id, candidate, active_revision, phase, status, step, completed, pending, safe_retry};
+      .candidate == $summary[0].candidate and .active.revision == $summary[0].active_revision and
+      ($state[0] | attempt) == ($summary[0] | attempt) and
+      (.actions[:$index] | map(.kind)) == $summary[0].completed and
+      (.actions[:$index] | any(.kind == "arch-upgrade-hyprlock-additions"))
+    ' -- "$plan" >/dev/null
+}
+
 maintenance_apply() (
   local root="$1" resume="$2" input="$3" approved="$4" runner="$5" operator run='' candidate='' index=0 step=inputs
   local base="$root/usr/local/lib/mirroros" logs="$root/var/log/mirroros/maintenance" store="$root/var/lib/mirroros/maintenance"
@@ -608,6 +689,13 @@ maintenance_apply() (
       maintenance_plan_valid "$plan" || return 6
     candidate=$(jq -er .candidate -- "$plan") && index=$(jq -er '.completed | length' -- "$summary") &&
       [[ "$(jq -er --argjson index "$index" '.actions[$index].kind' -- "$plan")" == configure ]] || return 6
+    if [[ -v MIRROROS_RECOVERY_MANIFEST ]]; then
+      if ! maintenance_recovery_authorized "$MIRROROS_RECOVERY_MANIFEST" "${BASH_SOURCE[0]}"; then
+        printf '%s\n' 'MirrorOS recovery: the release does not match the recorded attempt.' >&2
+        return 2
+      fi
+      unset MIRROROS_RECOVERY_MANIFEST
+    fi
     maintenance_inputs >> "$private/commands.log" 2>&1 || return 6
   fi
   printf 'Maintenance run %s. Monitor with wait --run %s.\n' "$run" "$run"

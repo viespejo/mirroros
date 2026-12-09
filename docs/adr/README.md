@@ -147,6 +147,21 @@ is Accepted. It narrowly extends ADR 0040 for verified official dependencies sel
 using the V2 transaction mechanism demonstrated on a disposable VM. Operator availability still requires a
 compatible installed runner, trusted delivery where needed, and end-to-end qualification.
 
+[ADR 0042: Preserve the reviewed Arch catalog through coordinated maintenance](0042-coordinated-maintenance-configure-catalog.md)
+is Accepted. It extends the catalog lifetime for ADR 0041 to configure and safe resume, without persisting the
+catalog to the host. Trusted delivery and recovery for already-blocked installations remain separately gated.
+
+[ADR 0043: Attested single-attempt maintenance recovery](0043-attested-single-attempt-maintenance-recovery.md)
+is Accepted. It defines independent delivery of a temporary runner correction for one recorded configure attempt.
+Production trust establishment and installed-system qualification remain separate gates.
+
+[ADR 0044: Attended recovery exception for one installed attempt](0044-attended-recovery-exception.md)
+is Accepted. It changes the qualification order only for the bound attempt. Artifact authentication, an actionable
+recovery point and separate approval of the attended command are still required.
+
+[ADR 0045: Exact-hash local recovery for one attempt](0045-exact-hash-local-recovery.md) is Accepted for
+one bound attempt and one attended command. It does not replace signed recovery delivery for other attempts.
+
 ## Numbering and filenames
 
 Use four digits and a short descriptive title: `NNNN-short-title.md`. Allocate the next unused number when creating an ADR. Do not reuse a number, even if an ADR is later rejected or superseded.

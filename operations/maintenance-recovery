@@ -1,0 +1,104 @@
+#!/usr/bin/bash -p
+
+# This entry point is provisioned independently of the release it verifies.
+recovery_trusted_path() {
+  local path="$1" attributes
+  while [[ -n "$path" ]]; do
+    [[ ! -L "$path" ]] || return 1
+    attributes=$(stat -c '%u %a' -- "$path") && [[ "$attributes" =~ ^0\ ([0-7]{3,4})$ ]] &&
+      (( (8#${BASH_REMATCH[1]} & 0022) == 0 )) || return 1
+    path="${path%/*}"
+  done
+}
+
+recovery_digest() {
+  local sum
+  sum=$(sha256sum < "$1") || return 1
+  printf '%s\n' "${sum%% *}"
+}
+
+recovery_verify_release() {
+  local stage="$1" keyring="$2" approved="$3" run="$4" operator="$5"
+  local manifest="$stage/manifest.json" signature
+  [[ -f "$keyring" ]] && recovery_trusted_path "$keyring" &&
+    [[ "$(recovery_digest "$manifest")" == "$approved" ]] &&
+    signature=$(gpgv --status-fd 1 --homedir "$stage" --keyring "$keyring" "$stage/manifest.sig" "$manifest") &&
+    awk '$1 == "[GNUPG:]" && $2 == "GOODSIG" { good++ }
+         $1 == "[GNUPG:]" && $2 == "VALIDSIG" { valid++ }
+         $1 == "[GNUPG:]" && $2 ~ /^(BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|KEYEXPIRED|SIGEXPIRED|NO_PUBKEY)$/ { bad++ }
+         END { exit !(good == 1 && valid == 1 && !bad) }' <<< "$signature" &&
+    jq -es --arg run "$run" --arg operator "$operator" '
+      def digest: type == "string" and test("\\A[0-9a-f]{64}\\z");
+      length == 1 and (.[0] | type == "object" and
+        keys == ["active_revision","operator","original_sha256","plan_sha256","replacement_sha256",
+                 "run_id","runner_sha256","schema_version"] and .schema_version == 1 and
+        .run_id == $run and .operator == $operator and
+        (.active_revision | type == "string" and test("\\A[0-9a-f]{40}\\z")) and
+        all(.original_sha256, .plan_sha256, .replacement_sha256, .runner_sha256; digest))
+    ' -- "$manifest" >/dev/null &&
+    [[ "$(recovery_digest "$stage/execution.sh")" == "$(jq -er .replacement_sha256 -- "$manifest")" ]]
+}
+
+recovery_verify_baseline() {
+  local base="$1" manifest="$2" runner="$3" target="$4" revision="$5"
+  [[ "$(readlink -- "$base/current")" == "revisions/$revision" && -f "$runner" && -f "$target" ]] &&
+    recovery_trusted_path "$runner" && recovery_trusted_path "$target" &&
+    [[ "$(recovery_digest "$runner")" == "$(jq -er .runner_sha256 -- "$manifest")" &&
+    "$(recovery_digest "$target")" == "$(jq -er .original_sha256 -- "$manifest")" ]]
+}
+
+recovery_main() (
+  export PATH=/usr/bin LC_ALL=C
+  umask 077
+  local installed=/usr/local/lib/mirroros/recovery/maintenance-recovery base=/usr/local/lib/mirroros
+  local keyring=/etc/mirroros/recovery/maintainers.gpg stage source approved run operator uid file limit revision runner target
+  if [[ $# != 6 || "$1" != --release || "$3" != --sha256 || "$5" != --run ]]; then
+    printf '%s\n' 'Usage: sudo maintenance-recovery --release DIRECTORY --sha256 MANIFEST_DIGEST --run RUN-ID' >&2
+    return 2
+  fi
+  source="$2" approved="$4" run="$6" operator="${SUDO_USER:-}" uid="${SUDO_UID:-}"
+  if (( EUID != 0 )) || [[ ! -t 0 || ! -t 1 || "$(realpath -e -- "$0")" != "$installed" ]] ||
+    ! recovery_trusted_path "$installed"; then
+    printf '%s\n' 'Use sudo in an interactive terminal with the independently installed recovery launcher.' >&2
+    return 2
+  fi
+  [[ "$source" == /* && "$approved" =~ ^[0-9a-f]{64}$ &&
+    "$run" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ &&
+    "$operator" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*\$?$ && "$uid" =~ ^[1-9][0-9]*$ &&
+    "$(id -u -- "$operator")" == "$uid" ]] || return 2
+  recovery_trusted_path /run || return 6
+  stage=$(mktemp -d -- /run/mirroros-recovery.XXXXXXXXXX) || return 6
+  trap 'rm -rf -- "$stage"' EXIT
+  trap 'exit 3' INT
+  trap 'exit 5' TERM HUP
+  for file in manifest.json manifest.sig execution.sh; do
+    case "$file" in
+      execution.sh) limit=262144 ;;
+      *) limit=16384 ;;
+    esac
+    timeout 60 runuser -u "$operator" -- head -c "$((limit + 1))" -- "$source/$file" > "$stage/$file" &&
+      (( $(stat -c %s -- "$stage/$file") <= limit )) || return 2
+  done
+  if ! recovery_verify_release "$stage" "$keyring" "$approved" "$run" "$operator"; then
+    printf '%s\n' 'MirrorOS recovery: release signature, approval, or payload verification failed.' >&2
+    return 2
+  fi
+  revision=$(jq -er .active_revision -- "$stage/manifest.json") || return 2
+  runner="$base/revisions/$revision/operations/maintenance"
+  target="${runner%/*}/lib/maintenance/execution.sh"
+  if ! recovery_verify_baseline "$base" "$stage/manifest.json" "$runner" "$target" "$revision"; then
+    printf '%s\n' 'MirrorOS recovery: the installed baseline does not match the release.' >&2
+    return 2
+  fi
+  env -i PATH=/usr/bin LC_ALL=C TERM="${TERM:-dumb}" SUDO_USER="$operator" SUDO_UID="$uid" \
+    unshare --mount --propagation private --fork --kill-child -- /usr/bin/bash -pc '
+      stage=$1 target=$2 runner=$3 run=$4
+      [[ "$(findmnt -n -o PROPAGATION /)" == private ]] &&
+        mount --bind "$stage/execution.sh" "$target" && mount -o remount,bind,ro "$target" &&
+        [[ ",$(findmnt -n -o VFS-OPTIONS --mountpoint "$target")," == *,ro,* ]] || exit 6
+      export MIRROROS_RECOVERY_MANIFEST="$stage/manifest.json"
+      exec "$runner" recover --resume "$run"
+    ' bash "$stage" "$target" "$runner" "$run"
+)
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then recovery_main "$@"; fi

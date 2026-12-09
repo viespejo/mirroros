@@ -313,14 +313,51 @@ pactrans() {
 
 prepare_hyprlock_additions_apply() {
   prepare_hyprlock_apply
-  jq '.actions[0] |= (.kind = "arch-upgrade-hyprlock-additions" | .inventory_sha256 = ("1" * 64) |
-    .explicit_sha256 = ("2" * 64) | .sync = [{repo:"extra",sha256:("3" * 64)}] |
+  local catalog_sha
+  catalog_sha=$(printf '%s\n' 'reviewed catalog' | sha256sum)
+  jq --arg digest "${catalog_sha%% *}" '.actions[0] |= (.kind = "arch-upgrade-hyprlock-additions" | .inventory_sha256 = ("1" * 64) |
+    .explicit_sha256 = ("2" * 64) | .sync = [{repo:"extra",sha256:$digest}] |
     .packages[0].installed = "1" | .packages[1].installed = "1-1" |
     .packages += [{name:"libnew",repo:"extra",version:"2",installed:null}])' "$PLAN" > "$PLAN.new"
   mv "$PLAN.new" "$PLAN"
+  printf '%s\n' 'stale catalog' > "$LIVE_DB/sync/extra.db"
+  maintenance_trusted_path() { [[ -e "$1" && ! -L "$1" ]]; }
   runuser() { [[ "$1 $2 $3" == '-u test-maintainer --' ]] && shift 3 && "$@"; }
+  pacman-conf() {
+    case "$1" in
+      DBPath) printf '%s\n' "$LIVE_DB/" ;;
+      RootDir) printf '/\n' ;;
+      *) return 1 ;;
+    esac
+  }
+  unshare() {
+    [[ "$1 $2 $3 $4 $5 $6" == '--mount --propagation private -- /usr/bin/bash -c' &&
+      "$7" == 'maintenance_configure_namespace "$@"' ]] || return 1
+    shift 8
+    maintenance_configure_namespace "$@"
+  }
+  findmnt() {
+    case "$3" in
+      PROPAGATION) printf 'private\n' ;;
+      VFS-OPTIONS) printf 'ro\n' ;;
+      *) return 1 ;;
+    esac
+  }
+  mount() {
+    case "$1" in
+      --bind)
+        [[ "$3" == "$LIVE_DB/sync" && "$(<"$2/extra.db")" == 'reviewed catalog' &&
+          "$(stat -c '%a' "$2")" == 755 && "$(stat -c '%a' "$2/extra.db")" == 644 ]] || return 1
+        printf '%s\n' 'reviewed-catalog-bind' >> "$CALLS" ;;
+      -o) [[ "$2" == remount,bind,ro && "$3" == "$LIVE_DB/sync" ]] ;;
+      *) return 1 ;;
+    esac
+  }
   maintenance_hyprlock_additions_prepare() {
-    [[ ${HYPRLOCK_RESULT:-} != invalid ]] && test_hyprlock_prepare "$@"
+    [[ ${HYPRLOCK_RESULT:-} != invalid ]] || return 1
+    local fixture workspace="$4/hyprlock-additions.fixture001"
+    fixture=$(test_hyprlock_prepare "$@") && mv -- "$fixture" "$workspace" && mkdir -p "$workspace/db/sync" &&
+      printf '%s\n' 'reviewed catalog' > "$workspace/db/sync/extra.db" && printf '%s\n' "$workspace"
   }
   maintenance_hyprlock_additions_commit() {
     jq -e '.kind == "arch-upgrade-hyprlock-additions" and any(.packages[]; .name == "libnew")' "$1" >/dev/null &&
@@ -342,9 +379,115 @@ prepare_hyprlock_additions_apply() {
   [ "$status" -eq 4 ]
   [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
   [ "$(grep -cx hyprlock-additions-commit "$CALLS")" -eq 1 ]
+  [ "$(grep -cx reviewed-catalog-bind "$CALLS")" -eq 2 ]
   [ "$(grep -cx configure "$CALLS")" -eq 2 ]
+  [ "$(<"$LIVE_DB/sync/extra.db")" = 'stale catalog' ]
   run maintenance_verify_run "$ROOT" "$RUN" "$BASE/revisions/$CANDIDATE/operations/maintenance"
   [ "$status" -eq 0 ]
+}
+
+@test "the corrected hyprlock runner resumes a configure failure recorded before the catalog handoff existed" {
+  prepare_hyprlock_additions_apply
+  local corrected_runner
+  corrected_runner=$(declare -f maintenance_configure_catalog)
+  maintenance_configure_catalog() { "$@"; }
+  touch "$CONFIGURE_FAIL"
+  run apply
+  [ "$status" -eq 5 ]
+  ! grep -qx reviewed-catalog-bind "$CALLS"
+  jq -e '.safe_retry and .completed == ["arch-upgrade-hyprlock-additions"]' "$STATE"
+  eval "$corrected_runner"
+  rm "$CONFIGURE_FAIL"
+  local manifest="$ROOT/run/mirroros-recovery.fixture001/manifest.json" plan_sha held_lock
+  mkdir -p "${manifest%/*}"
+  plan_sha=$(maintenance_digest "${SUMMARY%/*}/private/plan.json")
+  jq -n --arg run "$RUN" --arg revision "$A" --arg payload "$(maintenance_digest "$REPO_ROOT/operations/lib/maintenance/execution.sh")" '
+    {run_id:$run,active_revision:$revision,operator:"test-maintainer",replacement_sha256:$payload,plan_sha256:("0" * 64)}' > "$manifest"
+  MIRROROS_RECOVERY_MANIFEST="$manifest" run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 2 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 1 ]
+  jq --arg plan "$plan_sha" '.plan_sha256 = $plan' "$manifest" > "$manifest.new"
+  mv "$manifest.new" "$manifest"
+  exec {held_lock}<"${STATE%/*}/lock"
+  flock -n -x "$held_lock"
+  MIRROROS_RECOVERY_MANIFEST="$manifest" run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 2 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 1 ]
+  exec {held_lock}<&-
+  MIRROROS_RECOVERY_MANIFEST="$manifest" run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 4 ]
+  [ "$(grep -cx hyprlock-additions-commit "$CALLS")" -eq 1 ]
+  [ "$(grep -cx reviewed-catalog-bind "$CALLS")" -eq 1 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 2 ]
+  [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
+}
+
+@test "hyprlock additions use the reviewed catalog on the first successful configure" {
+  prepare_hyprlock_additions_apply
+  run apply
+  [ "$status" -eq 4 ]
+  [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
+  [ "$(grep -cx reviewed-catalog-bind "$CALLS")" -eq 1 ]
+  [ "$(<"$LIVE_DB/sync/extra.db")" = 'stale catalog' ]
+}
+
+@test "hyprlock additions refuse to resume configure with an altered catalog" {
+  prepare_hyprlock_additions_apply
+  touch "$CONFIGURE_FAIL"
+  run apply
+  [ "$status" -eq 5 ]
+  local private="${SUMMARY%/*}/private"
+  printf '%s\n' 'altered catalog' > "$private/hyprlock-additions.fixture001/db/sync/extra.db"
+  rm "$CONFIGURE_FAIL"
+  run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 6 ]
+  grep -Fq 'the reviewed configure catalog is missing, untrusted, or does not match the approved plan' "$private/commands.log"
+  [ "$(readlink "$BASE/current")" = "revisions/$A" ]
+  [ "$(grep -cx hyprlock-additions-commit "$CALLS")" -eq 1 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 1 ]
+}
+
+@test "hyprlock additions refuse to resume configure with ambiguous retained catalogs" {
+  prepare_hyprlock_additions_apply
+  touch "$CONFIGURE_FAIL"
+  run apply
+  [ "$status" -eq 5 ]
+  local private="${SUMMARY%/*}/private"
+  cp -a -- "$private/hyprlock-additions.fixture001" "$private/hyprlock-additions.fixture002"
+  rm "$CONFIGURE_FAIL"
+  run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 6 ]
+  [ "$(grep -cx reviewed-catalog-bind "$CALLS")" -eq 1 ]
+  [ "$(grep -cx hyprlock-additions-commit "$CALLS")" -eq 1 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 1 ]
+}
+
+@test "hyprlock additions refuse to resume configure with a missing catalog" {
+  prepare_hyprlock_additions_apply
+  touch "$CONFIGURE_FAIL"
+  run apply
+  [ "$status" -eq 5 ]
+  rm "${SUMMARY%/*}/private/hyprlock-additions.fixture001/db/sync/extra.db" "$CONFIGURE_FAIL"
+  run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 6 ]
+  [ "$(grep -cx reviewed-catalog-bind "$CALLS")" -eq 1 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 1 ]
+}
+
+@test "hyprlock additions refuse to resume configure with a symlinked catalog" {
+  prepare_hyprlock_additions_apply
+  touch "$CONFIGURE_FAIL"
+  run apply
+  [ "$status" -eq 5 ]
+  local private="${SUMMARY%/*}/private" catalog
+  catalog="$private/hyprlock-additions.fixture001/db/sync/extra.db"
+  mv "$catalog" "$private/catalog-target.db"
+  ln -s "$private/catalog-target.db" "$catalog"
+  rm "$CONFIGURE_FAIL"
+  run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 6 ]
+  [ "$(grep -cx reviewed-catalog-bind "$CALLS")" -eq 1 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 1 ]
 }
 
 @test "hyprlock additions rejected during preparation never reach the executor" {
