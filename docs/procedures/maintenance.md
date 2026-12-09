@@ -14,18 +14,26 @@ The `mirroros-maintenance` skill normally guides this procedure. No agent is req
 
 ### Hyprlock ABI blockers
 
-[ADR 0040](../adr/0040-hyprlock-abi-transition.md) defines a narrow exception for an official Arch upgrade blocked by the installed `hyprlock-mirroros`. The complete official upgrade and one approved locker replacement must resolve together, without new packages or removals. The ABI 6-to-7 transition was demonstrated on a disposable Btrfs/Snapper/Limine guest: `hyprgraphics 0.7.0-1` to `0.8.0-1` and `hyprlock-mirroros 0.9.7-2.2` to `0.9.7-2.3`, followed by boot, graphical login, and password lock and unlock checks. That evidence does not approve the same archives for another machine or prove fingerprint behavior. Use the current preflight and candidate recipe every time.
+[ADR 0040](../adr/0040-hyprlock-abi-transition.md) defines a narrow exception for an official Arch upgrade blocked by the installed `hyprlock-mirroros`. The complete official upgrade and one approved locker replacement must resolve together, without removals. [ADR 0041](../adr/0041-hyprlock-transition-dependency-additions.md) permits a distinct coordinated action for verified official dependency additions when the active runner advertises support; older runners still block. The ABI 6-to-7 transition was demonstrated on a disposable Btrfs/Snapper/Limine guest: `hyprgraphics 0.7.0-1` to `0.8.0-1` and `hyprlock-mirroros 0.9.7-2.2` to `0.9.7-2.3`, followed by boot, graphical login, and password lock and unlock checks. That evidence does not approve the same archives for another machine or prove fingerprint behavior. Use the current preflight and candidate recipe every time.
+
+With a compatible installed runner, use ordinary `plan` first. It can reuse or retrieve official archives without asking you to assemble them. If `hyprlock-local-artifact-required` is reported, a maintainer may publish a separately reviewed local replacement as follows, then rerun ordinary `plan` without passing an artifact path:
+
+```bash
+maintenance prepare-hyprlock --checkout PATH --candidate COMMIT --reuse-set TRUSTED_SET
+```
+
+The set must already bind the exact candidate and reviewed recipe to a compatible Hyprlock archive with verified provenance. This command does not build one. An old runner, missing locker, unresolved dependency chain or unavailable reviewed official archive is a blocker, not approval for a repair. Compatibility on an existing installation must be established through trusted runner delivery and disposable-system qualification.
 
 #### Prepare and review a coordinated archive set
 
 1. Match the `arch-transaction-resolution` blocker to a diagnostic that the official-only transaction would break the installed `hyprlock-mirroros` dependency on `libhyprgraphics.so`. Record the full candidate commit, installed locker and library versions, full official target list, and pacman configuration. If there are other resolver errors, stop and diagnose them separately. An old cached locker with the installed ABI cannot unblock this transaction.
 2. Locate the candidate's pinned [Hyprlock recipe](../../capabilities/desktop/lock/sources.md), and check whether it can produce a replacement for the offered ABI. Reuse an existing archive only if its version, recipe identity, target ABI, checksum, and build provenance match. Otherwise, after approval for downloads and the build, build as the maintainer in a clean, disposable Arch environment with the reviewed Arch inputs. Keep the candidate's authentication patches. Verify the archive metadata and linked ABI; if the recipe cannot produce a compatible package, stop for a reviewed recipe change rather than patching during maintenance.
 3. Gather the exact official archives from the **same temporary repository view** as the full preflight. Use the filenames, versions, hashes, and signatures from that view, not a package cache or a later `latest` lookup as authority. Stage the official archives and one replacement in a private directory. Produce `hyprlock-set.json` using the [archive review contract](../../contracts/maintenance.md#coordinated-hyprlock-upgrade-review-only); bind it to the full B commit, the candidate registry identity, the local archive digest, and its build-image provenance. A set from another machine is only a source of inputs; review it again against this machine's state.
-4. As the maintainer, run `maintenance plan --checkout PATH --candidate COMMIT --hyprlock-set DIRECTORY`. This needs `pactrans` from `pacutils` and readable verification data. If a tool is missing, propose its acquisition separately; do not install it or refresh the guest's sync databases as part of the preview. Read `arch.hyprlock_review` and require the exact full target set, valid Arch signatures for official archives, one verified local locker, and no new packages or removals. Changed inputs require fresh review. A resolved preview still exits `2` and produces no executable plan.
+4. As the maintainer, run `maintenance plan --checkout PATH --candidate COMMIT --hyprlock-set DIRECTORY`. This needs `pactrans` from `pacutils` and readable verification data. If a tool is missing, propose its acquisition separately; do not install it or refresh the guest's sync databases as part of the preview. Read `arch.hyprlock_review` and require the exact full target set, valid Arch signatures for official archives, one verified local locker, and no new packages or removals. Changed inputs require fresh review. A resolved preview still exits `2` and produces no executable plan. If `hyprlock-dependency-additions` is reported, `arch.hyprlock_review.additions` lists the new official dependencies and their immediate required-by packages. Treat those rows as a diagnosis from the copied databases, not as verified archives or approval to install them.
 
 #### Decide whether to proceed with a separate repair
 
-The installed runner integration is not qualified for operator use. Do not hand-author an apply plan, run candidate code as root, relax signature policy, remove the locker, or perform a partial upgrade. A resolved preview is a checkpoint, not permission to install.
+The new additions path still requires installed-runner qualification and trusted delivery before operator use. Do not hand-author an apply plan, run candidate code as root, relax signature policy, remove the locker, or perform a partial upgrade. A resolved preview is a checkpoint, not permission to install. If the coordinated path stops, including because it would add a dependency, the skill should offer to review whether a separate repair is viable for this installation. Agreeing to that review does not authorize an installation or relax ADR 0040.
 
 If the maintainer elects to repair manually, first review the exact archive identities and digests, expected installed versions and reasons, recovery point, and the proposed attended command under ADR 0040. The demonstrated manual path used one archive-only transaction in a disposable guest. Independently reverify official Arch signatures and the separately approved local archive in protected storage, recheck the complete transaction against live state, and stop on stale inputs, unexpected targets, removals, or a prompt that exceeds the approval. If any of these checks cannot be established, do not proceed. The maintainer must separately approve the repair and any reboot. Verify installed versions and reasons, locker linkage, and after reboot graphical login and lock/unlock; check fingerprint separately where available. This repair neither counts as `maintenance apply` nor activates B. After verifying it, run a fresh `inspect` and `plan` for the remaining MirrorOS work, including any required Limine package set.
 
@@ -51,6 +59,16 @@ The daily randomized user timer checks Arch and recorded maintenance state in th
 | No restart | Verify affected components in place. |
 
 Do not reboot automatically. Beyond the approved plan, ask separately before rebooting or taking another consequential action not already approved. Maintenance verifies changed components, not general Epic 5 readiness.
+
+### Close pending verification
+
+If `apply` returned `4`, inspect the original run with `maintenance recover --run RUN-ID`. After completing the checks appropriate to its restart level and affected components, approve and run this command in an interactive terminal as the original operator:
+
+```bash
+sudo /usr/local/lib/mirroros/current/operations/maintenance verify --run RUN-ID --confirm-checks
+```
+
+This records your confirmation for that run, rechecks the active revision, launcher and affected packages, and closes verification with status `0` only if those checks pass. Use `recover --run RUN-ID` to confirm the recorded outcome. If an automatic check still fails, verification remains pending. If the installed runner does not list `verify` in its help, report that it cannot record the confirmation. Do not edit the journal, run a checkout copy with sudo, or reapply an update just to clear status `4`.
 
 ## Stop and recover without an agent
 

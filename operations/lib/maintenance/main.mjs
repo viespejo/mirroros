@@ -1,12 +1,12 @@
-import { readFileSync, readlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { archNews, archPreflight, readPackages } from './preflight.mjs';
 import { classifyPackages, makeDecisions, reviewRetirements } from './changes.mjs';
 import { buildLimineSet, inspectLimineSet } from './limine.mjs';
-import { inspectHyprlockSet } from './hyprlock.mjs';
+import { inspectHyprlockSet, reuseHyprlockLocker } from './hyprlock.mjs';
 import { inspectAndNotify } from './notify.mjs';
 import { registryPath, resolveRegistry } from './registry.mjs';
 import { commitPattern, createRun, digest, execute, MaintenanceError, repository, revisionRange, stageCandidate, validateCandidate } from './revision.mjs';
@@ -35,9 +35,30 @@ export function installedIdentity(root = '/') {
   return { iso: state?.iso ?? inferredIso, active: { revision: match?.[1] ?? null, commit, exact, legacy: !current }, state };
 }
 
+export function installedRunnerSupports(active, action, root = '/', run = execute) {
+  if (active.legacy || !/^(?:[0-9a-f]{40}|(?:installer|legacy)-[a-zA-Z0-9]{10})$/.test(active.revision ?? '')) return false;
+  const installation = join(root, base);
+  const runner = join(installation, 'revisions', active.revision, 'operations', 'maintenance');
+  try {
+    if (readlinkSync(join(installation, 'current')) !== `revisions/${active.revision}` || realpathSync(runner) !== runner) return false;
+    for (let path = runner; ; path = dirname(path)) {
+      const info = lstatSync(path);
+      if (info.uid !== 0 || (info.mode & 0o022) !== 0 || (path === runner ? !info.isFile() : !info.isDirectory())) return false;
+      if (path === '/') break;
+    }
+    const result = run(runner, ['capabilities']);
+    if (result.status !== 0 || result.stderr?.trim()) return false;
+    const advertised = JSON.parse(result.stdout);
+    return advertised.schema_version === 1 && Array.isArray(advertised.actions) && advertised.actions.includes(action) &&
+      readlinkSync(join(installation, 'current')) === `revisions/${active.revision}`;
+  } catch { return false; }
+}
+
 function options(args) {
   const [mode, ...rest] = args;
-  if (!['inspect', 'plan', 'build-limine'].includes(mode)) throw new MaintenanceError('Expected inspect, plan, or build-limine.');
+  if (!['inspect', 'plan', 'build-limine', 'prepare-hyprlock'].includes(mode)) {
+    throw new MaintenanceError('Expected inspect, plan, build-limine, or prepare-hyprlock.');
+  }
   let values;
   try {
     ({ values } = parseArgs({ args: rest, options: {
@@ -51,8 +72,11 @@ function options(args) {
   if (mode !== 'plan' && (values['accept-risk'] || values['limine-set'] !== undefined || values['hyprlock-set'] !== undefined)) {
     throw new MaintenanceError('Risk approvals and explicit package sets are only valid for plan.');
   }
-  if (values['reuse-set'] !== undefined && mode !== 'build-limine') {
-    throw new MaintenanceError('Use --reuse-set only with build-limine.');
+  if (values['reuse-set'] !== undefined && !['build-limine', 'prepare-hyprlock'].includes(mode)) {
+    throw new MaintenanceError('Use --reuse-set only with build-limine or prepare-hyprlock.');
+  }
+  if (mode === 'prepare-hyprlock' && !values['reuse-set']) {
+    throw new MaintenanceError('Specify --reuse-set PATH for a trusted candidate-bound Hyprlock replacement.');
   }
   if (values.notify && (mode !== 'inspect' || values.candidate !== undefined)) {
     throw new MaintenanceError('--notify is only valid for inspect without an explicit candidate.');
@@ -78,6 +102,7 @@ export function readChrome(installed, run = execute) {
 export async function analyze(input, {
   installation = installedIdentity(), inventory = readPackages(), arch, readArch = archPreflight, readNews = archNews,
   fallback = readJson(installedRegistry), checkChrome = readChrome, cache = defaultCache(),
+  supports = installedRunnerSupports, reviewHyprlock = inspectHyprlockSet,
 } = {}) {
   const planning = input.mode === 'plan';
   const { active, state } = installation;
@@ -94,17 +119,50 @@ export async function analyze(input, {
   const next = candidate ? resolveRegistry(repo, candidate, fallback, { required: planning }) : previous;
   const packages = classifyPackages(inventory, previous, next);
   const hyprlockSet = input['hyprlock-set'];
-  const review = hyprlockSet === undefined ? undefined : context => inspectHyprlockSet({
-    ...context, directory: hyprlockSet, candidate, recipe: next.find(entry => entry.name === 'hyprlock-mirroros'),
-  });
+  const unresolved = state?.phase === 'running' || (state?.phase === 'failed' && state.safe_retry !== true && state.status !== 2);
+  const additionsKind = 'arch-upgrade-hyprlock-additions';
+  const automatic = Boolean(planning && !unresolved && hyprlockSet === undefined && candidate && supports(active, additionsKind));
+  const recipe = next.find(entry => entry.name === 'hyprlock-mirroros');
+  let review;
+  if (hyprlockSet !== undefined) {
+    review = context => reviewHyprlock({ ...context, directory: hyprlockSet, candidate, recipe });
+  } else if (automatic) {
+    review = context => {
+      if (!/libhyprgraphics\.so=\d+-64/.test(context.diagnostic) || !/\bhyprlock-mirroros\b/.test(context.diagnostic)) return undefined;
+      const directory = resolve(cache, 'hyprlock-lockers', candidate);
+      if (!lstatSync(join(directory, 'hyprlock-set.json'), { throwIfNoEntry: false })?.isFile()) {
+        return { state: 'locker-artifact-required', detail: 'No reviewed Hyprlock replacement for this candidate is available. Maintainer artifact preparation is required.' };
+      }
+      return reviewHyprlock({ ...context, directory, candidate, recipe, prepare: { root: resolve(cache, 'hyprlock-sets', candidate) } });
+    };
+  }
   arch ??= readArch(undefined, review);
+  const prepared = automatic && arch.blockers?.length === 1 && arch.blockers[0].id === 'arch-transaction-resolution' &&
+    arch.hyprlock_review?.state === 'prepared-additions' && arch.hyprlock_review.candidate === candidate &&
+    arch.hyprlock_review.action?.kind === additionsKind &&
+    !arch.hyprlock_review.action.packages.some(({ name }) => packages.user_managed.some(entry => entry.name === name));
+  const coordinated = prepared ? arch.hyprlock_review.action : null;
+  if (coordinated) arch = { ...arch, resolved_blocker: arch.blockers[0], blockers: [] };
   const retirements = range.complete ? reviewRetirements(repo, active.commit, candidate) : { files: [], packages: [], complete: false };
   const browser = packages.mirroros_managed.find(entry => entry.name === 'google-chrome' && entry.action === 'chrome');
   const chrome = !input.notify && arch.available && browser?.installed ? checkChrome(browser.installed) : null;
   const decisions = makeDecisions({ active, candidate, range, arch, news, packages, retirements, chrome,
     approvals: input['accept-risk'] ?? [] });
+  if (coordinated) {
+    decisions.actions = decisions.actions.map(action => action.kind === 'arch-upgrade' ? coordinated : action.kind === 'configure'
+      ? { ...action, packages: action.packages.filter(name => name !== 'hyprlock-mirroros') } : action);
+    decisions.risks = decisions.risks.filter(risk => risk.id !== 'recipe-drift-hyprlock-mirroros');
+    decisions.restart = 'reboot-required';
+    decisions.ready = !decisions.blockers.length && decisions.risks.every(risk => risk.accepted);
+  } else if (automatic && arch.hyprlock_review) {
+    const review = arch.hyprlock_review;
+    decisions.blockers.push({ id: review.state === 'locker-artifact-required' ? 'hyprlock-local-artifact-required' : 'hyprlock-preparation-blocked',
+      detail: review.detail ?? 'Could not produce a supported coordinated Hyprlock additions action.' });
+    decisions.actions = [];
+    decisions.ready = false;
+  }
   // Match the privileged writer's gate on the published state. It rechecks under lock.
-  if (state?.phase === 'running' || (state?.phase === 'failed' && state.safe_retry !== true && state.status !== 2)) {
+  if (unresolved) {
     decisions.blockers.unshift({ id: 'maintenance-attempt-unresolved',
       detail: 'The recorded maintenance attempt blocks a new apply. Use maintenance recover and follow the maintenance recovery procedure before starting another run.' });
     decisions.actions = [];
@@ -127,7 +185,8 @@ export async function analyze(input, {
     const review = arch.hyprlock_review;
     decisions.blockers.push(review?.state === 'resolved' ? { id: 'hyprlock-runner-unsupported',
       detail: 'The transaction was resolved for review only. The installed runner does not support coordinated Hyprlock apply.' }
-      : { id: 'hyprlock-review-blocked', detail: review?.detail ?? 'The prerequisite official transaction blocker was not demonstrated.' });
+      : { id: review?.state === 'additions-blocked' ? 'hyprlock-dependency-additions' : 'hyprlock-review-blocked',
+        detail: review?.detail ?? 'The prerequisite official transaction blocker was not demonstrated.' });
     decisions.actions = [];
     decisions.ready = false;
   }
@@ -156,6 +215,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const input = options(process.argv.slice(2));
     if (input.mode === 'build-limine') {
       await buildLimineSet(input, defaultCache());
+    } else if (input.mode === 'prepare-hyprlock') {
+      const repo = repository(input.checkout);
+      validateCandidate(repo, input.candidate, true);
+      const recipe = resolveRegistry(repo, input.candidate, readJson(installedRegistry), { required: true })
+        .find(entry => entry.name === 'hyprlock-mirroros');
+      const path = reuseHyprlockLocker({ source: resolve(input['reuse-set']), candidate: input.candidate, recipe,
+        root: resolve(defaultCache(), 'hyprlock-lockers') });
+      process.stdout.write(`${path}\n`);
     } else {
       const { output, status } = input.notify ? await inspectAndNotify(input, {
         analyze, archPreflight, readPackages, installedIdentity, cache: defaultCache(),

@@ -73,6 +73,7 @@ pacman() {
         *) return 1 ;;
       esac ;;
     -Qk) return 0 ;;
+    -Qqd) [[ -e "$INSTALLED" && "$3" == libnew ]] && printf '%s\n' libnew ;;
     -Sy) return 0 ;;
     -Sup) if [[ -n "${TRANSACTION:-}" ]]; then printf '%s\n' "$TRANSACTION"; fi ;;
     -Su) touch "$INSTALLED" ;;
@@ -265,7 +266,7 @@ pacman-conf() {
 }
 
 pactrans() {
-  local workspace="${1#--config=}" config="${1#--config=}" targets=$'hyprlock-mirroros\nhyprgraphics'
+  local workspace="${1#--config=}" config="${1#--config=}" targets=$'hyprlock-mirroros\nhyprgraphics' removal_hook
   workspace="${workspace%/*}"
   printf 'pactrans\n' >> "$CALLS"
   grep -Fxq 'SigLevel = Required DatabaseOptional' "$config" && grep -Fxq 'LocalFileSigLevel = Optional' "$config" &&
@@ -279,6 +280,15 @@ pactrans() {
     extra) targets+=$'\nunapproved' ;;
   esac
   touch "$LIVE_DB/db.lck"
+  if [[ ${HYPRLOCK_RESULT:-} == remove ]]; then
+    removal_hook="$workspace/hooks/00-mirroros-no-removals-${workspace##*/}.hook"
+    grep -Fxq 'Operation = Remove' "$removal_hook" && grep -Fxq 'When = PreTransaction' "$removal_hook" &&
+      grep -Fxq 'AbortOnFail' "$removal_hook" && grep -Fxq 'Exec = /usr/bin/false' "$removal_hook" || return 1
+    rm "$LIVE_DB/db.lck"
+    printf 'removal hook rejected transaction\n' >> "$CALLS"
+    /usr/bin/false
+    return
+  fi
   printf '%s\n' "$targets" | bash "$workspace/check-transaction" || { rm "$LIVE_DB/db.lck"; return 1; }
   rm "$LIVE_DB/db.lck"
   touch "$INSTALLED"
@@ -299,6 +309,50 @@ pactrans() {
   [ "$(grep -cx pactrans "$CALLS")" -eq 1 ]
   [ "$(grep -cx configure "$CALLS")" -eq 2 ]
   ! grep -Eq '^pacman -S' "$CALLS"
+}
+
+prepare_hyprlock_additions_apply() {
+  prepare_hyprlock_apply
+  jq '.actions[0] |= (.kind = "arch-upgrade-hyprlock-additions" | .inventory_sha256 = ("1" * 64) |
+    .explicit_sha256 = ("2" * 64) | .sync = [{repo:"extra",sha256:("3" * 64)}] |
+    .packages[0].installed = "1" | .packages[1].installed = "1-1" |
+    .packages += [{name:"libnew",repo:"extra",version:"2",installed:null}])' "$PLAN" > "$PLAN.new"
+  mv "$PLAN.new" "$PLAN"
+  runuser() { [[ "$1 $2 $3" == '-u test-maintainer --' ]] && shift 3 && "$@"; }
+  maintenance_hyprlock_additions_prepare() {
+    [[ ${HYPRLOCK_RESULT:-} != invalid ]] && test_hyprlock_prepare "$@"
+  }
+  maintenance_hyprlock_additions_commit() {
+    jq -e '.kind == "arch-upgrade-hyprlock-additions" and any(.packages[]; .name == "libnew")' "$1" >/dev/null &&
+      [[ "$2" == "$(maintenance_digest "$1")" && "$7" == "$LIVE_DB" ]] || return 6
+    printf '%s\n' 'hyprlock-additions-commit' >> "$CALLS"
+    touch "$INSTALLED"
+  }
+}
+
+@test "hyprlock additions are journaled before configure and never replay on resume" {
+  prepare_hyprlock_additions_apply
+  touch "$CONFIGURE_FAIL"
+  run apply
+  [ "$status" -eq 5 ]
+  jq -e '.safe_retry and .completed == ["arch-upgrade-hyprlock-additions"] and .step == "configure"' "$STATE"
+  [ "$(readlink "$BASE/current")" = "revisions/$A" ]
+  rm "$CONFIGURE_FAIL"
+  run maintenance_apply "$ROOT" true "$RUN" '' "$CURRENT"
+  [ "$status" -eq 4 ]
+  [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
+  [ "$(grep -cx hyprlock-additions-commit "$CALLS")" -eq 1 ]
+  [ "$(grep -cx configure "$CALLS")" -eq 2 ]
+  run maintenance_verify_run "$ROOT" "$RUN" "$BASE/revisions/$CANDIDATE/operations/maintenance"
+  [ "$status" -eq 0 ]
+}
+
+@test "hyprlock additions rejected during preparation never reach the executor" {
+  prepare_hyprlock_additions_apply
+  HYPRLOCK_RESULT=invalid run apply
+  [ "$status" -eq 2 ]
+  jq -e '.step == "arch-upgrade-hyprlock-additions" and .completed == [] and (.safe_retry | not)' "$SUMMARY"
+  [ ! -e "$CALLS" ]
 }
 
 @test "hyprlock rejects an unverified archive set before starting the transaction" {
@@ -337,6 +391,15 @@ pactrans() {
   ! grep -qx configure "$CALLS"
 }
 
+@test "hyprlock guard rejects removal even with the exact install target names" {
+  prepare_hyprlock_apply
+  HYPRLOCK_RESULT=remove run apply
+  [ "$status" -eq 5 ]
+  grep -Fxq 'removal hook rejected transaction' "$CALLS"
+  [ ! -e "$INSTALLED" ]
+  ! grep -Fxqx configure "$CALLS"
+}
+
 @test "a recorded open step cannot be resumed as a normally failed configure" {
   touch "$CONFIGURE_FAIL"
   run apply
@@ -371,6 +434,69 @@ pactrans() {
   [ "$status" -eq 4 ]
   [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
   jq -e '.verification == "pending" and .completed[-1] == "activate"' "$STATE"
+}
+
+pending_apply() {
+  jq '.restart = "reboot-required"' "$PLAN" > "$PLAN.new" && mv "$PLAN.new" "$PLAN"
+  apply
+}
+
+verify_run() {
+  maintenance_verify_run "$ROOT" "$RUN" "$BASE/revisions/$CANDIDATE/operations/maintenance"
+}
+
+@test "verify closes a pending legacy journal without running system changes" {
+  run pending_apply
+  [ "$status" -eq 4 ]
+  rm -- "${SUMMARY%/*}/private/configure-output"
+  cp "$CALLS" "$CALLS.before"
+  run verify_run
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  cmp "$CALLS.before" "$CALLS"
+  jq -e '.phase == "success" and .status == 0 and .pending == [] and .completed[-1] == "verify"' "$SUMMARY"
+  jq -e --arg a "$A" '.status == 0 and .verification == "verified" and .previous_success == $a and
+    .verification_attestation.operator == "test-maintainer" and .verification_attestation.restart == "reboot-required"' "$STATE"
+  run maintenance_wait "$ROOT" "$RUN" 1 1
+  [ "$status" -eq 0 ]
+}
+
+@test "verify leaves state pending for the wrong operator, active revision, or package version" {
+  export INSTALLED="$BATS_TEST_TMPDIR/installed" TRANSACTION='example 2'
+  jq '.arch.updates = [{name:"example",installed:"1",candidate:"2"}] | .actions[0].updates = .arch.updates' \
+    "$PLAN" > "$PLAN.new" && mv "$PLAN.new" "$PLAN"
+  run pending_apply
+  [ "$status" -eq 4 ]
+  cp "$STATE" "$STATE.before"
+  run env_invalid_operator
+  [ "$status" -eq 2 ]
+  ln -sfn "revisions/$A" "$BASE/current"
+  run verify_run
+  [ "$status" -eq 2 ]
+  ln -sfn "revisions/$CANDIDATE" "$BASE/current"
+  rm -- "$INSTALLED"
+  run verify_run
+  [ "$status" -eq 4 ]
+  cmp "$STATE.before" "$STATE"
+  jq -e '.status == 4' "$SUMMARY"
+}
+
+env_invalid_operator() {
+  SUDO_UID=1001 verify_run
+}
+
+@test "verify reconciles an interrupted state publication without changing the attestation" {
+  run pending_apply
+  [ "$status" -eq 4 ]
+  cp "$STATE" "$STATE.before"
+  run verify_run
+  [ "$status" -eq 0 ]
+  cp "$STATE" "$STATE.closed"
+  cp "$SUMMARY" "$SUMMARY.closed"
+  cp "$STATE.before" "$STATE"
+  run verify_run
+  [ "$status" -eq 0 ]
+  cmp "$STATE.closed" "$STATE"
+  cmp "$SUMMARY.closed" "$SUMMARY"
 }
 
 @test "preparation uses current sync databases and does not configure B" {

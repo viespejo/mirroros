@@ -105,6 +105,9 @@ apply_skills() {
   apply_skills
   local skill="$store/mirroros-maintenance/SKILL.md"
   grep -Fq 'read `docs/procedures/maintenance.md` and its linked contracts' "$skill"
+  grep -Fq 'explicitly offer that review as the next step' "$skill"
+  grep -Fq 'the review authorizes no installation' "$skill"
+  grep -Fq 'If there is no documented review path, report the blocker and stop.' "$skill"
   grep -Fq 'inventory the required inputs and tools yourself' "$skill"
   grep -Fq 'A review-only result is not an executable plan.' "$skill"
   grep -Fq 'requires separate approval of its exact scope and command' "$skill"

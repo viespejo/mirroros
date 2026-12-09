@@ -73,6 +73,43 @@ test('inspect reads the full range without staging; plan stages exact binary byt
   assert.equal(plan.output.plan_sha256, digest(readFileSync(plan.output.plan_path)));
 });
 
+test('plan emits the additions action only from automatic preparation and an advertising installed runner', async t => {
+  const { input, deps } = fixture(t);
+  const kind = 'arch-upgrade-hyprlock-additions';
+  const stage = { kind, directory: join(deps.cache, 'prepared'), inventory_sha256: 'a'.repeat(64),
+    explicit_sha256: 'b'.repeat(64), manifest_sha256: 'c'.repeat(64), sync: [{ repo: 'extra', sha256: 'd'.repeat(64) }],
+    packages: [{ name: 'official', installed: '1', version: '2' }, { name: 'hyprlock-mirroros', installed: '1', version: '2' },
+      { name: 'dependency', installed: null, version: '1' }] };
+  const diagnostic = "installing hyprgraphics breaks dependency 'libhyprgraphics.so=6-64' required by hyprlock-mirroros";
+  const arch = { available: true, updates: [{ name: 'official', installed: '1', candidate: '2' }],
+    blockers: [{ id: 'arch-transaction-resolution', detail: diagnostic }] };
+  delete deps.arch;
+  deps.readArch = (_run, review) => ({ ...arch, hyprlock_review: review?.({ diagnostic }) });
+  const options = { ...input, 'accept-risk': ['external-compatibility'] };
+  const unsupported = await analyze(options, { ...deps, supports: () => false });
+  assert.equal(unsupported.status, 2);
+  assert.equal(unsupported.output.plan_path, undefined);
+  const supports = (active, action) => active.revision === deps.installation.active.revision && action === kind;
+  const missing = await analyze(options, { ...deps, supports });
+  assert.ok(missing.output.blockers.some(blocker => blocker.id === 'hyprlock-local-artifact-required'));
+  assert.equal(missing.output.plan_path, undefined);
+  const locker = join(deps.cache, 'hyprlock-lockers', input.candidate);
+  mkdirSync(locker, { recursive: true });
+  writeFileSync(join(locker, 'hyprlock-set.json'), '{}');
+  const reviewHyprlock = context => {
+    assert.equal(context.directory, locker);
+    assert.equal(context.prepare.root, join(deps.cache, 'hyprlock-sets', input.candidate));
+    return { state: 'prepared-additions', candidate: input.candidate, action: stage };
+  };
+  const plan = await analyze(options, { ...deps, supports, reviewHyprlock });
+  assert.equal(plan.status, 0);
+  assert.equal(plan.output.restart, 'reboot-required');
+  assert.equal(plan.output.arch.resolved_blocker.detail, diagnostic);
+  assert.deepEqual(plan.output.actions.map(action => action.kind), [kind, 'configure', 'activate', 'verify']);
+  assert.deepEqual(plan.output.actions[0], stage);
+  assert.equal(plan.output.plan_sha256, digest(readFileSync(plan.output.plan_path)));
+});
+
 test('a Gradle metadata change requires a complete B-bound Limine set before approval', async t => {
   const { input, deps, put, commit, root } = fixture(t);
   const fromProject = path => readFileSync(new URL(`../../../${path}`, import.meta.url));
@@ -294,6 +331,19 @@ test('coordinated Hyprlock review uses temporary databases and cannot stage an a
   assert.equal(Object.hasOwn(result.output, 'plan_path'), false);
   assert.equal(existsSync(deps.cache), false);
   assert.equal(existsSync(temp), false);
+});
+
+test('the official dependency additions diagnostic never creates an apply plan', async t => {
+  const { input, deps } = fixture(t);
+  const review = { state: 'additions-blocked', additions: [{ name: 'librist' }], detail: 'Additions are not allowed.' };
+  const arch = { ...deps.arch, blockers: [{ id: 'arch-transaction-resolution' }], hyprlock_review: review };
+  const result = await analyze({ ...input, 'hyprlock-set': '/review-only' }, { ...deps, arch });
+  assert.equal(result.status, 2);
+  assert.equal(result.output.ready, false);
+  assert.deepEqual(result.output.actions, []);
+  assert.deepEqual(result.output.arch.hyprlock_review, review);
+  assert.deepEqual(result.output.blockers.at(-1), { id: 'hyprlock-dependency-additions', detail: review.detail });
+  assert.equal(existsSync(deps.cache), false);
 });
 
 test('retirement is proposed only for an unmodified tracked file bound to A', t => {

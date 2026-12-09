@@ -42,7 +42,8 @@ maintenance_plan_valid() {
         (.restart | IN("none","reboot-required","reboot-recommended","graphical-session-review","service-restart-review")) and
         (.actions | type == "array" and
           (map(.kind) == ((if $p.active.legacy then ["migrate-legacy-configure"] else [] end) +
-            (if any(.[]; .kind == "arch-upgrade-hyprlock") then ["arch-upgrade-hyprlock"] else ["arch-upgrade"] end) +
+            (if any(.[]; .kind == "arch-upgrade-hyprlock-additions") then ["arch-upgrade-hyprlock-additions"]
+             elif any(.[]; .kind == "arch-upgrade-hyprlock") then ["arch-upgrade-hyprlock"] else ["arch-upgrade"] end) +
             (if any(.[]; .kind == "chrome-update") then ["chrome-update"] else [] end) +
             (if any(.[]; .kind == "limine-update") then ["limine-update"] else [] end) +
             ["configure","activate","verify"])) and
@@ -52,6 +53,15 @@ maintenance_plan_valid() {
               (.manifest_sha256 | type == "string" and test("\\A[0-9a-f]{64}\\z")) and
               ($p.active.legacy == false) and ($p.restart != "none") and
               (.packages | type == "array" and length > 1 and length <= 2048 and all(.[]; (.name | token))) and
+              ([.packages[].name] - [$p.packages.user_managed[].name] == [.packages[].name]) and
+              ([$p.actions[] | select(.kind == "configure") | .packages[]] | index("hyprlock-mirroros") == null)
+            elif .kind == "arch-upgrade-hyprlock-additions" then
+              keys == ["directory","explicit_sha256","inventory_sha256","kind","manifest_sha256","packages","sync"] and
+              (.directory | absolute) and ($p.active.legacy == false) and $p.restart == "reboot-required" and
+              all(.explicit_sha256,.inventory_sha256,.manifest_sha256; type == "string" and test("\\A[0-9a-f]{64}\\z")) and
+              (.sync | type == "array" and length > 0) and
+              (.packages | type == "array" and length >= 3 and length <= 2048 and
+                all(.[]; (.name | token) and has("installed") and (.installed == null or (.installed | token)))) and
               ([.packages[].name] - [$p.packages.user_managed[].name] == [.packages[].name]) and
               ([$p.actions[] | select(.kind == "configure") | .packages[]] | index("hyprlock-mirroros") == null)
             elif .kind == "chrome-update" then keys == ["installed","kind","sha256","version"] and
@@ -122,6 +132,79 @@ maintenance_hyprlock_input_valid() (
       "$(maintenance_digest "$directory/$file")" == "$sum" ]] || return 1
     count=$((count + 1))
   done <<< "$listing"
+  [[ "${#entries[@]}" == "$count" ]]
+)
+
+# Isolated ADR 0041 input check. Expected data must come from the runner's own
+# protected snapshot and resolution, never from the action or its manifest.
+maintenance_hyprlock_additions_input_valid() (
+  local action="$1" approved="$2" expected="$3" directory="$4" manifest file sum repo rows
+  local -a entries
+  [[ "$approved" =~ ^[0-9a-f]{64}$ && -f "$action" && ! -L "$action" &&
+    -f "$expected" && ! -L "$expected" && -d "$directory" && ! -L "$directory" &&
+    -d "$directory/sync" && ! -L "$directory/sync" ]] || return 1
+  [[ "$(maintenance_digest "$action")" == "$approved" ]] || return 1
+  manifest="$directory/hyprlock-set.json"
+  [[ -f "$manifest" && ! -L "$manifest" ]] || return 1
+  jq -es --slurpfile expected "$expected" --slurpfile manifest "$manifest" \
+    --arg manifest_sha256 "$(maintenance_digest "$manifest")" '
+    def oid: type == "string" and test("\\A[0-9a-f]{40}\\z");
+    def digest: type == "string" and test("\\A[0-9a-f]{64}\\z");
+    def name: type == "string" and test("\\A[a-z0-9@._+-]+\\z");
+    def version: type == "string" and test("\\A[A-Za-z0-9][A-Za-z0-9+.~:_-]*\\z");
+    def archive: type == "string" and test("\\A[A-Za-z0-9][A-Za-z0-9@+.~:_-]*\\.pkg\\.tar\\.zst\\z");
+    def repo: IN("core","extra","multilib");
+    def locker: "hyprlock-mirroros";
+    length == 1 and ($expected | length == 1) and ($manifest | length == 1) and
+    ($expected[0] as $e | .[0] as $a | $a |
+      keys == ["candidate","explicit_sha256","inventory_sha256","kind","manifest_sha256","packages","sync"] and
+      .kind == "arch-upgrade-hyprlock-additions" and (.candidate | oid) and .candidate == $e.candidate and
+      (.manifest_sha256 | digest) and .manifest_sha256 == $manifest_sha256 and
+      (.inventory_sha256 | digest) and .inventory_sha256 == $e.inventory_sha256 and
+      (.explicit_sha256 | digest) and .explicit_sha256 == $e.explicit_sha256 and
+      (.sync | type == "array" and length > 0 and length == (map(.repo) | unique | length) and
+        all(.[]; keys == ["repo","sha256"] and (.repo | repo) and (.sha256 | digest))) and
+      (.sync | sort_by(.repo)) == ($e.sync | sort_by(.repo)) and
+      (.packages | type == "array" and length >= 3 and length <= 2048 and
+        length == (map(.name) | unique | length) and length == (map(.file) | unique | length)) and
+      any(.packages[]; .name != locker and .installed != null) and
+      any(.packages[]; .installed == null) and
+      all(.packages[]; (.name | name) and (.file | archive) and (.sha256 | digest) and (.version | version) and
+        .installed != .version and .installed == $e.installed[.name] and
+        (if .name == locker then
+          keys == ["build_image","file","installed","name","registry_identity","sha256","version"] and
+          (.installed | version) and (.registry_identity | digest) and .registry_identity == $e.registry_identity and
+          .version == $e.version and (.build_image | type == "string" and test("\\Asha256:[0-9a-f]{64}\\z"))
+        else keys == ["file","installed","name","repo","sha256","version"] and
+          (if .installed == null then .name as $n | ($e.installed | has($n)) == false else (.installed | version) end) and
+          (.repo as $r | $a.sync | map(.repo) | index($r) != null) end)) and
+      ([.packages[] | select(.name != locker and .installed != null) | {name,installed,candidate:.version}] | sort_by(.name)) ==
+        ($e.updates | sort_by(.name)) and
+      ([.packages[] | select(.name != locker) | {name,installed,version,repo}] | sort_by(.name)) ==
+        ($e.resolved | sort_by(.name)) and
+      ([.packages[] | select(.name == locker)] | length == 1) and
+      $manifest[0] == {schema_version:1,candidate:.candidate,
+        hyprlock:(.packages[] | select(.name == locker) | {file,sha256,registry_identity,build_image})})' \
+    -- "$action" >/dev/null || return 1
+  unset GLOBIGNORE
+  shopt -s dotglob nullglob
+  entries=("$directory"/*)
+  local count=2
+  rows=$(jq -er '.packages[] | [.file,.sha256] | @tsv' -- "$action") || return 1
+  while IFS=$'\t' read -r file sum; do
+    [[ -f "$directory/$file" && ! -L "$directory/$file" &&
+      "$(maintenance_digest "$directory/$file")" == "$sum" ]] || return 1
+    count=$((count + 1))
+  done <<< "$rows"
+  [[ "${#entries[@]}" == "$count" ]] || return 1
+  entries=("$directory/sync"/*)
+  count=0
+  rows=$(jq -er '.sync[] | [.repo,.sha256] | @tsv' -- "$action") || return 1
+  while IFS=$'\t' read -r repo sum; do
+    [[ -f "$directory/sync/$repo.db" && ! -L "$directory/sync/$repo.db" &&
+      "$(maintenance_digest "$directory/sync/$repo.db")" == "$sum" ]] || return 1
+    count=$((count + 1))
+  done <<< "$rows"
   [[ "${#entries[@]}" == "$count" ]]
 )
 
@@ -232,6 +315,167 @@ maintenance_hyprlock_official_signature() {
     END { exit !(valid == 1 && trust == 1 && !bad) }
   ' <<< "$status"
 }
+
+# Verify ADR 0041 archives against protected sync metadata and a copied keyring.
+maintenance_hyprlock_additions_verify_archives() (
+  local action="$1" approved="$2" expected="$3" directory="$4" workspace="$5"
+  local scratch rows file name version repo sum archive signature
+  set -o pipefail
+  umask 077
+  export LC_ALL=C
+  maintenance_hyprlock_additions_input_valid "$action" "$approved" "$expected" "$directory" || return 1
+  [[ -d "$workspace" && ! -L "$workspace" && -d "$workspace/gnupg" && ! -L "$workspace/gnupg" ]] || return 1
+  scratch=$(mktemp -d -- "$workspace/.hyprlock-additions.XXXXXXXXXX") || return 1
+  trap 'rm -rf -- "$scratch"' EXIT
+  rows=$(jq -er '.packages[] | [.file,.name,.version,(.repo // "-"),.sha256] | @tsv' -- "$action") || return 1
+  while IFS=$'\t' read -r file name version repo sum; do
+    archive="$directory/$file"
+    if [[ "$repo" != - ]]; then
+      signature="$scratch/$file.sig"
+      maintenance_hyprlock_sync_signature "$directory" "$repo" "$name" "$version" "$file" "$sum" > "$signature" &&
+        [[ -s "$signature" ]] && maintenance_hyprlock_official_signature "$workspace/gnupg" "$signature" "$archive" || return 1
+    fi
+    bsdtar -xOf "$archive" -- .PKGINFO | awk -F ' = ' -v name="$name" -v version="$version" '
+      $1 == "pkgname" { names++; if (NF != 2 || $2 != name) bad = 1 }
+      $1 == "pkgver" { versions++; if (NF != 2 || $2 != version) bad = 1 }
+      END { exit !(names == 1 && versions == 1 && !bad) }
+    ' || return 1
+  done <<< "$rows"
+)
+
+# Prove the required-dependency chain using protected official sync metadata.
+# Ambiguous virtual providers are not inferred from the package names in a plan.
+maintenance_hyprlock_additions_required() (
+  local resolved="$1" db="$2" graph="$3" rows repo name version metadata
+  set -o pipefail
+  rows=$(jq -er '.[] | [.repo,.name,.version] | @tsv' -- "$resolved") || return 1
+  while IFS=$'\t' read -r repo name version; do
+    metadata=$(bsdtar -xOf "$db/sync/$repo.db" -- "$name-$version/desc") || return 1
+    awk -v owner="$name" '
+      /^%DEPENDS%$/ { if (++section > 1) exit 1; reading = 1; next }
+      /^$/ || /^%[^%]+%$/ { reading = 0 }
+      reading { split($0, dependency, /[<>=]/); if (dependency[1] !~ /^[a-z0-9@._+-]+$/) exit 1; print owner "\t" dependency[1] }
+    ' <<< "$metadata" || return 1
+  done <<< "$rows" > "$graph"
+  jq -en --slurpfile resolved "$resolved" --rawfile graph "$graph" '
+    $resolved[0] as $rows | ($rows | map(select(.installed == null) | .name)) as $additions |
+    ($graph | split("\n") | map(select(length > 0) | split("\t")) |
+      map(select(.[1] as $name | $additions | index($name) != null)) | group_by(.[0]) |
+      map({key:.[0][0],value:map(.[1])}) | from_entries) as $edges |
+    def walk($graph; $seen):
+      ([ $seen[] | $graph[.][]? ] + $seen | unique) as $next |
+      if $next == $seen then $seen else walk($graph; $next) end;
+    ($rows | map(select(.installed != null) | .name) | sort) as $roots |
+    ($additions | length) > 0 and ($roots | length) > 0 and
+      (($additions - walk($edges; $roots)) | length == 0)
+  ' >/dev/null
+)
+
+maintenance_hyprlock_additions_resolve() (
+  local action="$1" context="$2" bundle="$3" workspace="$4" locker file sha preview result=0 version from
+  local blocker="^error: missing dependency 'libhyprgraphics\.so=[0-9]+-64' for package 'hyprlock-mirroros'$"
+  local -a resolver
+  set -o pipefail
+  export LC_ALL=C
+  file=$(jq -er '.packages | map(select(.name == "hyprlock-mirroros")) | select(length == 1) | .[0].file' -- "$action") &&
+    sha=$(jq -er '.packages[] | select(.name == "hyprlock-mirroros") | .sha256' -- "$action") || return 1
+  [[ "$file" =~ ^[a-zA-Z0-9][a-zA-Z0-9@+.~:_-]*\.pkg\.tar\.zst$ ]] || return 1
+  locker="$bundle/$file"
+  [[ -f "$locker" && ! -L "$locker" && "$(maintenance_digest "$locker")" == "$sha" ]] || return 1
+  version=$(jq -er .version -- "$context") && from=$(jq -er '.["hyprlock-mirroros"]' -- "$workspace/installed.json") || return 1
+  [[ "$version" != "$from" ]] || return 1
+  mkdir -- "$workspace/resolver-root" || return 1
+  resolver=(pactrans --print-only --no-confirm --config="$workspace/pacman.conf" --dbpath="$workspace/db"
+    --root="$workspace/resolver-root" --logfile=/dev/null --resolve-conflicts=none --resolve-replacements=all
+    --skip-unresolvable=no --import-pgp-keys=no)
+  preview=$("${resolver[@]}" --sysupgrade </dev/null 2>"$workspace/official.stderr") || result=$?
+  [[ "$result" == 1 && "$(<"$workspace/official.stderr")" =~ $blocker ]] || return 1
+  [[ -z "$(maintenance_hyprlock_preview_targets <<< "$preview")" ]] || return 1
+  preview=$("${resolver[@]}" --sysupgrade --file "$locker" </dev/null 2>"$workspace/joint.stderr") || return 1
+  [[ ! -s "$workspace/joint.stderr" ]] || return 1
+  maintenance_hyprlock_preview_targets <<< "$preview" | jq -eRn --arg expected "installing $locker (hyprlock-mirroros) ($from -> $version)" '
+    def official:
+      [capture("\\Ainstalling (?<repo>core|extra|multilib)/(?<name>[a-z0-9@._+-]+) \\((?:(?<installed>[A-Za-z0-9][A-Za-z0-9+.~:_-]*) -> )?(?<version>[A-Za-z0-9][A-Za-z0-9+.~:_-]*)\\)\\z")] |
+      if length == 1 and .[0].name != "hyprlock-mirroros" then .[0] else error("Unexpected resolver target") end;
+    [inputs] | select(length >= 3 and length <= 2048 and ([.[] | select(. == $expected)] | length == 1)) |
+    map(select(. != $expected) | official) | select(length == (map(.name) | unique | length))
+  ' > "$workspace/resolved.json" || return 1
+  maintenance_hyprlock_additions_required "$workspace/resolved.json" "$workspace/db" "$workspace/dependency-edges.tsv"
+)
+
+# Import under the operator identity; resolve only over protected copies.
+maintenance_hyprlock_additions_prepare() (
+  local action="$1" approved="$2" source="$3" parent="$4" context="$5"
+  local workspace db keyring config files repos configured before file repo key inventory_sha explicit_sha sync_sha
+  set -o pipefail
+  umask 077
+  export LC_ALL=C
+  [[ "$source" == /* && "$parent" == /* && "$approved" =~ ^[0-9a-f]{64}$ && -f "$action" && ! -L "$action" &&
+    "$(maintenance_digest "$action")" == "$approved" ]] || return 1
+  files=$(jq -ser 'select(length == 1) | .[0] | select(.kind == "arch-upgrade-hyprlock-additions") | .packages |
+    select(type == "array" and length >= 3 and length <= 2048 and length == (map(.file) | unique | length) and
+      all(.[]; .file | type == "string" and test("\\A[A-Za-z0-9][A-Za-z0-9@+.~:_-]*\\.pkg\\.tar\\.zst\\z"))) | .[].file' \
+    -- "$action") || return 1
+  repos=$(jq -er '.sync | select(type == "array" and length > 0 and length == (map(.repo) | unique | length) and
+    all(.[]; .repo | IN("core","extra","multilib"))) | sort_by(.repo) | .[].repo' -- "$action") || return 1
+  configured=$(pacman-conf --repo-list | sort) && [[ "$repos" == "$configured" ]] || return 1
+  db=$(pacman-conf DBPath) && keyring=$(pacman-conf GPGDir) && config=$(pacman-conf) || return 1
+  db="${db%/}"
+  [[ "$db" == /* && "$keyring" == /* ]] || return 1
+  workspace=$(mktemp -d -- "$parent/hyprlock-additions.XXXXXXXXXX") || return 1
+  trap 'rm -rf -- "$workspace"' EXIT
+  mkdir -- "$workspace/archives" "$workspace/archives/sync" "$workspace/db" "$workspace/gnupg" || return 1
+  before=$(maintenance_hyprlock_db_digest "$db") && cp -a -- "$db/local" "$workspace/db/" &&
+    [[ "$(maintenance_hyprlock_db_digest "$db")" == "$before" ]] && diff -qr -- "$db/local" "$workspace/db/local" >/dev/null &&
+    [[ "$(maintenance_hyprlock_db_digest "$db")" == "$before" ]] || return 1
+  for key in pubring.gpg pubring.kbx trustdb.gpg; do
+    [[ -e "$keyring/$key" || -L "$keyring/$key" ]] || continue
+    [[ -f "$keyring/$key" && ! -L "$keyring/$key" ]] && cp -- "$keyring/$key" "$workspace/gnupg/$key" &&
+      cmp -s -- "$keyring/$key" "$workspace/gnupg/$key" || return 1
+  done
+  [[ -s "$workspace/gnupg/trustdb.gpg" && ( -s "$workspace/gnupg/pubring.gpg" || -s "$workspace/gnupg/pubring.kbx" ) ]] || return 1
+  maintenance_import "$source/hyprlock-set.json" "$workspace/archives/hyprlock-set.json" 65536 || return 1
+  while IFS= read -r file; do
+    maintenance_import "$source/$file" "$workspace/archives/$file" 2147483648 || return 1
+  done <<< "$files"
+  while IFS= read -r repo; do
+    maintenance_import "$source/sync/$repo.db" "$workspace/archives/sync/$repo.db" 134217728 || return 1
+    sync_sha=$(jq -er --arg repo "$repo" '.sync[] | select(.repo == $repo) | .sha256' -- "$action") &&
+      [[ "$(maintenance_digest "$workspace/archives/sync/$repo.db")" == "$sync_sha" ]] || return 1
+  done <<< "$repos"
+  cp -al -- "$workspace/archives/sync" "$workspace/db/sync" || return 1
+  awk -v db="$workspace/db" -v keys="$workspace/gnupg" '
+    /^DBPath = / { print "DBPath = " db; next }
+    /^GPGDir = / { print "GPGDir = " keys; next }
+    { print }
+  ' <<< "$config" > "$workspace/pacman.conf" || return 1
+  pacman --config "$workspace/pacman.conf" --dbpath "$workspace/db" -Q | sort > "$workspace/inventory" &&
+    pacman --config "$workspace/pacman.conf" --dbpath "$workspace/db" -Qqe | sort > "$workspace/explicit" || return 1
+  jq -eRn '[inputs | split(" ") | if length == 2 and all(.[]; length > 0) then {key:.[0],value:.[1]} else error("Invalid inventory") end] |
+    select(length > 0 and length == (map(.key) | unique | length)) | from_entries' \
+    < "$workspace/inventory" > "$workspace/installed.json" || return 1
+  jq -e --slurpfile action "$action" --slurpfile context "$context" --arg manifest \
+    "$(maintenance_digest "$workspace/archives/hyprlock-set.json")" '
+    $action[0] as $a | $context[0] as $c |
+    [$a.packages[] | select(.name == "hyprlock-mirroros")] as $local |
+    ($local | length == 1) and $a.manifest_sha256 == $manifest and $a.candidate == $c.candidate and
+    $local[0].registry_identity == $c.registry_identity and $local[0].version == $c.version and
+    . == {schema_version:1,candidate:$c.candidate,hyprlock:($local[0] | {file,sha256,registry_identity,build_image})}
+  ' -- "$workspace/archives/hyprlock-set.json" >/dev/null || return 1
+  maintenance_hyprlock_additions_resolve "$action" "$context" "$workspace/archives" "$workspace" || return 1
+  inventory_sha=$(maintenance_digest "$workspace/inventory") && explicit_sha=$(maintenance_digest "$workspace/explicit") || return 1
+  jq -e --arg inventory "$inventory_sha" --arg explicit "$explicit_sha" --slurpfile installed "$workspace/installed.json" \
+    --slurpfile resolved "$workspace/resolved.json" --argjson sync "$(while IFS= read -r repo; do
+      jq -nc --arg repo "$repo" --arg sha "$(maintenance_digest "$workspace/db/sync/$repo.db")" '{repo:$repo,sha256:$sha}'
+    done <<< "$repos" | jq -cs .)" '
+    select((.updates | sort_by(.name)) == ($resolved[0] | map(select(.installed != null) | {name,installed,candidate:.version}) | sort_by(.name))) |
+    . + {installed:$installed[0],resolved:$resolved[0],inventory_sha256:$inventory,explicit_sha256:$explicit,sync:$sync}
+  ' -- "$context" > "$workspace/expected.json" || return 1
+  maintenance_hyprlock_additions_input_valid "$action" "$approved" "$workspace/expected.json" "$workspace/archives" || return 1
+  printf '%s\n' "$db" > "$workspace/live-db" || return 1
+  trap - EXIT
+  printf '%s\n' "$workspace"
+)
 
 maintenance_hyprlock_preview_targets() {
   awk '

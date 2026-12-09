@@ -48,7 +48,7 @@ export function archPreflight(run = execute, reviewTransaction) {
     }
     const report = { available: true, updates, blockers };
     if (reviewTransaction && blockers.length === 1 && blockers[0].id === 'arch-transaction-resolution') {
-      report.hyprlock_review = reviewTransaction({ database, updates, run });
+      report.hyprlock_review = reviewTransaction({ database, updates, run, diagnostic: blockers[0].detail });
     }
     return report;
   } finally {

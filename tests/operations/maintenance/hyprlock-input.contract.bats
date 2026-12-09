@@ -25,6 +25,173 @@ setup() {
   APPROVED=$(maintenance_digest "$ACTION")
 }
 
+additions_fixture() {
+  ADDITION=cjson-1.7.19-1-x86_64.pkg.tar.zst
+  mkdir -- "$SET/sync"
+  printf 'reviewed sync fixture\n' > "$SET/sync/extra.db"
+  printf 'addition archive fixture\n' > "$SET/$ADDITION"
+  jq --arg sync "$(maintenance_digest "$SET/sync/extra.db")" '
+    . + {inventory_sha256:("1" * 64),explicit_sha256:("2" * 64),sync:[{repo:"extra",sha256:$sync}],
+      resolved:[{name:"hyprgraphics",repo:"extra",installed:"0.7.0-1",version:"0.8.0-1"},
+        {name:"cjson",repo:"extra",installed:null,version:"1.7.19-1"}]}' \
+    "$EXPECTED" > "$EXPECTED.new" && mv "$EXPECTED.new" "$EXPECTED"
+  jq --slurpfile expected "$EXPECTED" --arg archive "$ADDITION" --arg sum "$(maintenance_digest "$SET/$ADDITION")" '
+    .kind = "arch-upgrade-hyprlock-additions" |
+    . + ($expected[0] | {inventory_sha256,explicit_sha256,sync}) |
+    .packages += [{name:"cjson",repo:"extra",file:$archive,sha256:$sum,installed:null,version:"1.7.19-1"}]' \
+    "$ACTION" > "$ACTION.new" && mv "$ACTION.new" "$ACTION"
+  APPROVED=$(maintenance_digest "$ACTION")
+}
+
+check_additions() {
+  maintenance_hyprlock_additions_input_valid "$1" "$2" "$EXPECTED" "$SET"
+}
+
+@test "the separate additions input binds protected archives and a complete reviewed sync view" {
+  additions_fixture
+  check_additions "$ACTION" "$APPROVED"
+  run maintenance_hyprlock_input_valid "$ACTION" "$APPROVED" "$EXPECTED" "$SET"
+  [ "$status" -ne 0 ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "new approval cannot authorize other resolved targets, baseline drift or unknown options" {
+  additions_fixture
+  for change in '.packages[-1].name = "unrelated"' '.packages[-1].installed = "1"' '.packages[-1].repo = "core"' \
+    '.packages[-1].version = "99"' '.packages |= del(.[1])' '.explicit_sha256 = ("3" * 64)' \
+    '.inventory_sha256 = ("4" * 64)' '.sync[0].sha256 = ("5" * 64)' '.options = ["--asdeps"]'; do
+    jq "$change" "$ACTION" > "$ACTION.changed"
+    run check_additions "$ACTION.changed" "$(maintenance_digest "$ACTION.changed")"
+    [ "$status" -ne 0 ]
+  done
+  [ ! -e "$CALLS" ]
+}
+
+@test "additions input rejects drifted protected bytes and extra repository files" {
+  additions_fixture
+  touch "$SET/sync/core.db"
+  run check_additions "$ACTION" "$APPROVED"
+  [ "$status" -ne 0 ]
+  rm "$SET/sync/core.db"
+  mv "$SET/sync/extra.db" "$BATS_TEST_TMPDIR/extra.db"
+  ln -s "$BATS_TEST_TMPDIR/extra.db" "$SET/sync/extra.db"
+  run check_additions "$ACTION" "$APPROVED"
+  [ "$status" -ne 0 ]
+  rm "$SET/sync/extra.db"
+  mv "$BATS_TEST_TMPDIR/extra.db" "$SET/sync/extra.db"
+  printf 'changed\n' >> "$SET/$ADDITION"
+  run check_additions "$ACTION" "$APPROVED"
+  [ "$status" -ne 0 ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "protected preparation independently reproduces the ABI failure and the required chain" {
+  additions_fixture
+  local live="$BATS_TEST_TMPDIR/live" parent="$BATS_TEST_TMPDIR/attempt" keys="$BATS_TEST_TMPDIR/keys" workspace
+  mkdir -p -- "$live/"{local,sync} "$parent" "$keys"
+  printf 'copyable inventory\n' > "$live/local/fixture"
+  cp "$SET/sync/extra.db" "$live/sync/extra.db"
+  printf 'keyring fixture\n' > "$keys/pubring.gpg"
+  printf 'trust fixture\n' > "$keys/trustdb.gpg"
+  printf '%s\n' 'hyprgraphics 0.7.0-1' 'hyprlock-mirroros 0.9.7-2.2' > "$live/inventory"
+  printf '%s\n' hyprlock-mirroros > "$live/explicit"
+  jq --arg inventory "$(maintenance_digest "$live/inventory")" --arg explicit "$(maintenance_digest "$live/explicit")" '
+    .inventory_sha256 = $inventory | .explicit_sha256 = $explicit' "$ACTION" > "$ACTION.new"
+  mv "$ACTION.new" "$ACTION"
+  APPROVED=$(maintenance_digest "$ACTION")
+  jq '{candidate,registry_identity,version,updates}' "$EXPECTED" > "$EXPECTED.context"
+  pacman-conf() {
+    case "${1:-}" in
+      --repo-list) printf 'extra\n' ;;
+      DBPath) printf '%s/\n' "$live" ;;
+      GPGDir) printf '%s/\n' "$keys" ;;
+      '') printf '[options]\nDBPath = %s/\nGPGDir = %s/\n[extra]\n' "$live" "$keys" ;;
+      *) return 1 ;;
+    esac
+  }
+  maintenance_import() {
+    [[ "$1" == "$SET/"* ]] || return 1
+    command cp -- "$1" "$2"
+  }
+  pacman() {
+    [[ "$1" == --config && "$2" == "$parent/"*/pacman.conf && "$3" == --dbpath && "$4" == "$parent/"*/db ]] || return 1
+    case "$5" in
+      -Q) head -- "$live/inventory" ;;
+      -Qqe) head -- "$live/explicit" ;;
+      *) return 1 ;;
+    esac
+  }
+  pactrans() {
+    [[ "$1" == --print-only && " $* " == *' --import-pgp-keys=no '* ]] || return 1
+    if [[ "${*: -1}" == --sysupgrade ]]; then
+      printf '%s\n' "error: missing dependency 'libhyprgraphics.so=6-64' for package 'hyprlock-mirroros'" >&2
+      if [[ ${SECOND_BLOCKER:-} == yes ]]; then printf '%s\n' 'error: unexpected conflict' >&2; fi
+      return 1
+    fi
+    printf '%s\n' 'installing extra/hyprgraphics (0.7.0-1 -> 0.8.0-1)' \
+      "installing extra/${ADDITION_TARGET:-cjson} (1.7.19-1)" \
+      "installing ${*: -1} (hyprlock-mirroros) (0.9.7-2.2 -> 0.9.7-2.3)"
+  }
+  bsdtar() {
+    [[ "$1" == -xOf && "$2" == "$parent/"*/db/sync/extra.db && "$3" == -- ]] || return 1
+    case "$4" in
+      hyprgraphics-0.8.0-1/desc) printf '%%DEPENDS%%\n%s\n\n' "${REQUIRED_DEPENDENCY:-cjson>=1}" ;;
+      */desc) printf '%%NAME%%\nfixture\n' ;;
+      *) return 1 ;;
+    esac
+  }
+  workspace=$(maintenance_hyprlock_additions_prepare "$ACTION" "$APPROVED" "$SET" "$parent" "$EXPECTED.context")
+  jq -e 'any(.resolved[]; .name == "cjson" and .installed == null)' "$workspace/expected.json"
+  cmp "$workspace/db/sync/extra.db" "$SET/sync/extra.db"
+  for scenario in 'REQUIRED_DEPENDENCY=other' 'SECOND_BLOCKER=yes' 'ADDITION_TARGET=unrelated'; do
+    local "${scenario?}"
+    run maintenance_hyprlock_additions_prepare "$ACTION" "$APPROVED" "$SET" "$parent" "$EXPECTED.context"
+    [ "$status" -ne 0 ]
+    unset "${scenario%%=*}"
+  done
+}
+
+@test "additions archive verification checks both official signatures and every package identity" {
+  additions_fixture
+  WORK="$BATS_TEST_TMPDIR/additions-work"
+  mkdir -p -- "$WORK/gnupg"
+  bsdtar() {
+    local name ver archive
+    if [[ "$2" == "$SET/sync/extra.db" ]]; then
+      case "$4" in
+        hyprgraphics-0.8.0-1/desc) name=hyprgraphics ver=0.8.0-1 archive="$OFFICIAL" ;;
+        cjson-1.7.19-1/desc) name=cjson ver=1.7.19-1 archive="$ADDITION" ;;
+        *) return 1 ;;
+      esac
+      printf '%%NAME%%\n%s\n%%VERSION%%\n%s\n%%FILENAME%%\n%s\n%%SHA256SUM%%\n%s\n%%PGPSIG%%\nc2lnCg==\n' \
+        "$name" "$ver" "$archive" "$(maintenance_digest "$SET/$archive")"
+    else
+      case "${2##*/}:$4" in
+        "$LOCAL:.PKGINFO") name=hyprlock-mirroros ver=0.9.7-2.3 ;;
+        "$OFFICIAL:.PKGINFO") name=hyprgraphics ver=0.8.0-1 ;;
+        "$ADDITION:.PKGINFO") name="${ADDITION_NAME:-cjson}" ver=1.7.19-1 ;;
+        *) return 1 ;;
+      esac
+      printf 'pkgname = %s\npkgver = %s\n' "$name" "$ver"
+    fi
+  }
+  gpg() {
+    local archive="${@: -1}" signature="${@: -2:1}" trust=FULLY
+    [[ "$3" == "$WORK/gnupg" && -f "$archive" && "$signature" == "$WORK/"*/"${archive##*/}.sig" ]] || return 1
+    grep -Fxq sig "$signature" || return 1
+    printf '%s\n' "${archive##*/}" >> "$WORK/signature.calls"
+    if [[ "${archive##*/}" == "$ADDITION" ]]; then trust="${ADDITION_TRUST:-FULLY}"; fi
+    printf '[GNUPG:] VALIDSIG fixture\n[GNUPG:] TRUST_%s 0 pgp\n' "$trust"
+  }
+  maintenance_hyprlock_additions_verify_archives "$ACTION" "$APPROVED" "$EXPECTED" "$SET" "$WORK"
+  [ "$(<"$WORK/signature.calls")" = "$OFFICIAL"$'\n'"$ADDITION" ]
+  ADDITION_TRUST=NEVER run maintenance_hyprlock_additions_verify_archives "$ACTION" "$APPROVED" "$EXPECTED" "$SET" "$WORK"
+  [ "$status" -ne 0 ]
+  ADDITION_NAME=other run maintenance_hyprlock_additions_verify_archives "$ACTION" "$APPROVED" "$EXPECTED" "$SET" "$WORK"
+  [ "$status" -ne 0 ]
+  [ ! -e "$CALLS" ]
+}
+
 pacman() {
   local config="${2:-}" snapshot
   snapshot="${config%/pacman.conf}"
@@ -182,6 +349,14 @@ reject_action() {
   maintenance_plan_valid "$plan"
   jq --slurpfile action "$ACTION" '.actions[0] = $action[0]' -- "$plan" > "$BATS_TEST_TMPDIR/joint-plan.json"
   run maintenance_plan_valid "$BATS_TEST_TMPDIR/joint-plan.json"
+  [ "$status" -ne 0 ]
+  additions_fixture
+  check_additions "$ACTION" "$APPROVED"
+  jq --arg path "$SET" --slurpfile action "$ACTION" '
+    .actions[0] = ($action[0] | del(.candidate) | .directory = $path)' -- "$plan" > "$BATS_TEST_TMPDIR/additions-plan.json"
+  maintenance_plan_valid "$BATS_TEST_TMPDIR/additions-plan.json"
+  jq '.actions |= [{kind:"arch-upgrade",updates:[]}] + .' "$BATS_TEST_TMPDIR/additions-plan.json" > "$BATS_TEST_TMPDIR/double-plan.json"
+  run maintenance_plan_valid "$BATS_TEST_TMPDIR/double-plan.json"
   [ "$status" -ne 0 ]
 }
 

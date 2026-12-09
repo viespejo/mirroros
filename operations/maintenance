@@ -8,12 +8,23 @@ case "${1:-}" in
     printf '%s\n' 'Usage: maintenance inspect [--checkout PATH] [--candidate COMMIT | --notify]' \
       '       maintenance plan --checkout PATH --candidate COMMIT [--limine-set PATH] [--hyprlock-set PATH] [--accept-risk ID]...' \
       '       maintenance build-limine --checkout PATH --candidate COMMIT [--reuse-set PATH]' \
+      '       maintenance capabilities' \
+      '       maintenance prepare-hyprlock --checkout PATH --candidate COMMIT --reuse-set PATH' \
       '       sudo maintenance apply --plan PATH --sha256 DIGEST' \
+      '       sudo maintenance verify --run RUN-ID --confirm-checks' \
       '       maintenance wait --run RUN-ID' \
       '       maintenance recover [--run RUN-ID]' \
       '       sudo maintenance recover --resume RUN-ID'
     ;;
-  inspect|plan|build-limine)
+  capabilities)
+    [[ $# == 1 ]] || exit 2
+    export PATH=/usr/bin
+    for tool in pactrans pacman pacman-conf mount findmnt unshare gpg bsdtar jq; do
+      command -v "$tool" >/dev/null || exit 2
+    done
+    printf '%s\n' '{"schema_version":1,"actions":["arch-upgrade-hyprlock-additions"]}'
+    ;;
+  inspect|plan|build-limine|prepare-hyprlock)
     if (( EUID == 0 )); then
       printf '%s\n' 'Run maintenance analysis as the maintainer, not root.' >&2
       exit 2
@@ -24,9 +35,9 @@ case "${1:-}" in
     fi
     exec node "$here/lib/maintenance/main.mjs" "$@"
     ;;
-  apply|wait|recover)
+  apply|verify|wait|recover)
     privileged=false
-    if [[ "$1" == apply || ( "$1" == recover && "${2:-}" == --resume ) ]]; then
+    if [[ "$1" == apply || "$1" == verify || ( "$1" == recover && "${2:-}" == --resume ) ]]; then
       privileged=true
       export PATH=/usr/bin
       cd /
@@ -58,6 +69,9 @@ case "${1:-}" in
       apply:5:--plan)
         [[ "$4" == --sha256 ]] || exit 2
         maintenance_apply '' false "$3" "$5" "$installed_runner" || status=$? ;;
+      verify:4:--run)
+        [[ "$4" == --confirm-checks ]] || exit 2
+        maintenance_verify_run '' "$3" "$installed_runner" || status=$? ;;
       recover:3:--resume) maintenance_apply '' true "$3" '' "$installed_runner" || status=$? ;;
       wait:3:--run) maintenance_wait '' "$3" 14400 2 || status=$? ;;
       recover:3:--run)

@@ -72,4 +72,4 @@ If Hyprlock no longer needs a coordinated ABI transition, use the normal path an
 
 ## Superseded by
 
-None.
+[ADR 0041](0041-hyprlock-transition-dependency-additions.md) supersedes only the already-installed-target and archive-only constraints for transactions with independently verified, resolver-selected official additions. The remaining boundaries and historical evidence above stand. An installed runner that does not support the new action still rejects additions.

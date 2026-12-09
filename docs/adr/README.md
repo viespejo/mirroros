@@ -142,6 +142,11 @@ amends ADR 0039's package action order for a proven `hyprlock-mirroros` ABI bloc
 archive-only transaction for the complete official upgrade and the verified local locker, with no new package
 installs. Runner delivery and installed-system qualification remain separate gates.
 
+[ADR 0041: Admit official dependencies in a coordinated Hyprlock transition](0041-hyprlock-transition-dependency-additions.md)
+is Accepted. It narrowly extends ADR 0040 for verified official dependencies selected by the full resolver,
+using the V2 transaction mechanism demonstrated on a disposable VM. Operator availability still requires a
+compatible installed runner, trusted delivery where needed, and end-to-end qualification.
+
 ## Numbering and filenames
 
 Use four digits and a short descriptive title: `NNNN-short-title.md`. Allocate the next unused number when creating an ADR. Do not reuse a number, even if an ADR is later rejected or superseded.
