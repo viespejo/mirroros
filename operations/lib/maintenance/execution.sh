@@ -332,7 +332,7 @@ maintenance_configure_namespace() {
     printf '%s\n' 'MirrorOS maintenance: could not mount the reviewed configure catalog read-only.' >&2
     return 6
   fi
-  "$@"
+  MIRROROS_MAINTENANCE_REVIEWED_CATALOG=1 "$@"
 }
 
 maintenance_configure_catalog_copy() {

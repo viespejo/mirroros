@@ -22,7 +22,9 @@ setup() {
     "$CHECKOUT/operations/lib/maintenance" "$CHECKOUT/capabilities/system/maintenance" "$CHECKOUT/image/builder"
   ln -s "revisions/$A" "$BASE/current"
   ln -s "$BASE/current/operations/configure" "$ROOT/usr/local/bin/mirroros-configure"
-  printf '%s\n' '#!/usr/bin/bash' 'printf "configure\n" >> "$CALLS"' '[[ ! -e "$CONFIGURE_FAIL" ]]' > "$CHECKOUT/operations/configure"
+  printf '%s\n' '#!/usr/bin/bash' 'printf "configure\n" >> "$CALLS"' \
+    'if [[ ${MIRROROS_MAINTENANCE_REVIEWED_CATALOG:-} == 1 ]]; then printf "configure-reviewed-catalog\n" >> "$CALLS"; fi' \
+    '[[ ! -e "$CONFIGURE_FAIL" ]]' > "$CHECKOUT/operations/configure"
   printf '#!/usr/bin/bash\nexit 0\n' > "$CHECKOUT/operations/maintenance"
   chmod +x "$CHECKOUT/operations/"{configure,maintenance}
   touch "$CHECKOUT/operations/lib/maintenance-root.sh" "$CHECKOUT/operations/lib/maintenance/"{approved-input.sh,execution.sh,main.mjs}
@@ -428,6 +430,7 @@ prepare_hyprlock_additions_apply() {
   [ "$status" -eq 4 ]
   [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
   [ "$(grep -cx reviewed-catalog-bind "$CALLS")" -eq 1 ]
+  [ "$(grep -cx configure-reviewed-catalog "$CALLS")" -eq 1 ]
   [ "$(<"$LIVE_DB/sync/extra.db")" = 'stale catalog' ]
 }
 

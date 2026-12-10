@@ -177,8 +177,11 @@ foot extra
 
 Blank lines and full-line `#` comments are allowed. Declarations use official Arch repositories (`core`, `extra`,
 or `multilib`); AUR and external repositories are outside this mechanism. Repository identity is checked with
-read-only `pacman -Sp --print-format '%r %n %v'`. Package identity is provided by pacman's normal signature
-verification against the Arch keyring. Arch reviews package content; the MirrorOS maintainer reviews inclusion
+read-only `pacman -Sp --print-format '%r %n %v'`. If resolution fails on a running system using the live catalog,
+an installed package can satisfy the declaration only when `pacman -Sl` lists the exact name in the declared repository and its listed
+version is strictly older than the installed version. A missing package still requires normal resolution; if
+this stale-catalog condition was detected, missing-package installation requires explicit `--refresh`.
+Package identity is provided by pacman's normal signature verification against the Arch keyring. Arch reviews package content; the MirrorOS maintainer reviews inclusion
 in the environment. Do not bypass signature checks, refresh keys automatically, or duplicate these declarations
 in an inventory schema. Evidence records declared names, resolved or installed versions, and repositories, not a
 complete transitive dependency inventory.

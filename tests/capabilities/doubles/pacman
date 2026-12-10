@@ -8,8 +8,10 @@ case "$mode" in
     package="${!#}"
     name="${package#*/}"
     repository="${package%%/*}"
-    [[ "${CFG_TEST_PACKAGE_ABSENT:-0}" != 1 ]] || exit 1
+    [[ "${CFG_TEST_PACKAGE_ABSENT:-0}" != 1 && "$name" != "${CFG_TEST_UNRESOLVABLE:-}" ]] || exit 1
     printf '%s %s 1.0-1\n' "${CFG_TEST_REPOSITORY:-$repository}" "$name" ;;
+  -Sl)
+    printf '%s\n' "${CFG_TEST_CATALOG:-}" ;;
   -Q)
     name="${!#}"
     [[ -e "$CFG_TEST_INSTALLED/$name" || "${CFG_TEST_ALL_INSTALLED:-0}" == 1 ]] || exit 1

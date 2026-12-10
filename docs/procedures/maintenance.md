@@ -39,7 +39,7 @@ If the maintainer elects to repair manually, first review the exact archive iden
 
 ## Maintenance notices
 
-The daily randomized user timer checks Arch and recorded maintenance state in the graphical session. To include MirrorOS revisions, create `~/.config/mirroros/maintenance/notify.env` with `MIRROROS_MAINTENANCE_CHECKOUT="/absolute/path/to/maintainer-checkout"`. Use a checkout with remotes you trust. To test it manually as the maintainer, run `maintenance inspect --notify --checkout PATH` with the installed command and Node.js on `PATH`. Output lists detected newer commits, sent notice categories, and any unavailable checks. Fetch updates the checkout's remote-tracking refs, not its checked-out files; no update is staged or installed.
+The daily randomized user timer checks Arch and recorded maintenance state in the graphical session. Configure enables it offline for the selected user, preserving any user-owned unit, mask, or conflicting link. To include MirrorOS revisions, create `~/.config/mirroros/maintenance/notify.env` with `MIRROROS_MAINTENANCE_CHECKOUT="/absolute/path/to/maintainer-checkout"`. Use a checkout with remotes you trust. To test it manually as the maintainer, run `maintenance inspect --notify --checkout PATH` with the installed command and Node.js on `PATH`. Output lists detected newer commits, sent notice categories, and any unavailable checks. Fetch updates the checkout's remote-tracking refs, not its checked-out files; no update is staged or installed.
 
 ## Apply and monitor
 

@@ -105,7 +105,8 @@ cfg_lock() {
 
 cfg_validate() {
   local tool uid='' user_uid='' step name repository extra resolved actual_name version actual_repository effective
-  local missing=0 upgrades='' query_status=0 tools_ok=1 resolved_match=0 context_ok=1
+  local installed catalog_version comparison
+  local missing=0 stale_catalog=0 upgrades='' query_status=0 tools_ok=1 resolved_match=0 context_ok=1
   if ! uid="$(id -u)" || [[ "$uid" != 0 ]]; then cfg_problem 'Run configure as root using sudo.'; fi
   if [[ "$CONFIGURE_CONTEXT" == target ]]; then
     if [[ ${MIRROROS_CONFIGURE_ROOT+x} ]]; then
@@ -198,8 +199,25 @@ cfg_validate() {
           cfg_problem "Invalid package declaration in $step/packages; use <name> <official-repository>."
           continue
         fi
+        if installed="$(cfg_exec pacman -Q -- "$name" 2>/dev/null)"; then
+          CFG_INSTALLED["$name"]=1
+        else
+          CFG_INSTALLED["$name"]=0
+          missing=1
+        fi
         if ! resolved="$(cfg_exec pacman -Sp --print-format '%r %n %v' -- "$repository/$name" 2>/dev/null)"; then
-          cfg_problem "Package $name was not found in $repository; check sync databases and the declaration."
+          # A coordinated upgrade can leave the live catalog older than the installed system.
+          if [[ "$CONFIGURE_CONTEXT" == running && ! -v MIRROROS_MAINTENANCE_REVIEWED_CATALOG &&
+            "$installed" == "$name "?* ]] &&
+            catalog_version="$(cfg_exec pacman -Sl -- "$repository" 2>/dev/null |
+              awk -v repo="$repository" -v name="$name" '$1 == repo && $2 == name { print $3 }')" &&
+            [[ -n "$catalog_version" && "$catalog_version" != *$'\n'* ]] &&
+            comparison="$(cfg_exec vercmp "${installed#* }" "$catalog_version")" && [[ "$comparison" == 1 ]]; then
+            CFG_RESOLVED["$name"]="$installed $repository"
+            stale_catalog=1
+          else
+            cfg_problem "Pacman could not resolve $repository/$name; check sync databases, dependencies, and the declaration."
+          fi
         else
           actual_repository='' actual_name='' version='' resolved_match=0
           # pacman can print dependencies too; select the exact declared package.
@@ -212,15 +230,12 @@ cfg_validate() {
             cfg_problem "Package $name does not resolve to declared repository $repository."
           fi
         fi
-        if cfg_exec pacman -Q -- "$name" > /dev/null 2>&1; then
-          CFG_INSTALLED["$name"]=1
-        else
-          CFG_INSTALLED["$name"]=0
-          missing=1
-        fi
       done <<< "$effective"
     done
-    if (( missing && ! CFG_REFRESH )); then
+    if (( missing && ! CFG_REFRESH && stale_catalog )); then
+      CFG_GUARD=blocked
+      cfg_problem 'Packages are missing and the sync catalog is older than installed packages; run sudo pacman -Syu or rerun with --refresh.'
+    elif (( missing && ! CFG_REFRESH )); then
       upgrades="$(cfg_exec pacman -Qu 2>&1)" || query_status=$?
       # pacman uses status 1 for an empty query; unexpected failures are not an empty guard.
       if (( query_status > 1 )) || { (( query_status == 1 )) && [[ -n "$upgrades" ]]; }; then

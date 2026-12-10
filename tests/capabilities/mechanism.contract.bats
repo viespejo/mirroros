@@ -3,11 +3,11 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "Git and SSH follow editor; runtime tools follow utilities; Tailscale follows VPN; clipboard is step 34 of 40" {
-  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:10:3}" "${CFG_STEPS[@]:13:2}" "${CFG_STEPS[@]:18:5}" "${CFG_STEPS[@]:28:2}" "${CFG_STEPS[@]:31:4}"' \
+@test "Git and SSH follow editor; runtime tools follow utilities; Tailscale follows VPN; clipboard is step 35 of 41" {
+  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:10:3}" "${CFG_STEPS[@]:13:2}" "${CFG_STEPS[@]:18:5}" "${CFG_STEPS[@]:28:2}" "${CFG_STEPS[@]:31:5}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'40\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/vpn\nsystem/tailscale\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'41\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/vpn\nsystem/tailscale\nsystem/maintenance\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"
@@ -426,6 +426,68 @@ BASH
   cfg_test_no_install
 }
 
+stale_catalog_fixture() {
+  cfg_test_step
+  export CFG_TEST_UNRESOLVABLE=example CFG_TEST_CATALOG='extra example 1.0-1 [installed: 2.0-1]'
+  printf '2.0-1\n' > "$CFG_TEST_INSTALLED/example"
+  cat > "$CFG_TEST_DIR/bin/vercmp" <<'BASH'
+#!/usr/bin/bash
+case "$*" in
+  '2.0-1 1.0-1') printf '1\n' ;;
+  '2.0-1 2.0-1') printf '0\n' ;;
+  *) exit 97 ;;
+esac
+BASH
+  chmod +x "$CFG_TEST_DIR/bin/vercmp"
+}
+
+@test "a running rerun accepts the newer installed package without mutating pacman state" {
+  stale_catalog_fixture
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/out" --refresh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'example: unchanged'* ]]
+  grep -qxF 'pacman -Sl -- extra' "$CFG_TEST_CALLS"
+  grep -qxF $'example\t2.0-1\textra' "$CFG_TEST_DIR/out/packages.tsv"
+  ! grep -qxF 'pacman -Qu' "$CFG_TEST_CALLS"
+  cfg_test_no_install
+}
+
+@test "an unresolved package still needs an exact older catalog entry and an installed version" {
+  stale_catalog_fixture
+  for entry in 'core example 1.0-1' 'extra other 1.0-1' 'extra example 2.0-1'; do
+    export CFG_TEST_CATALOG="$entry"
+    run "$CFG_TEST_ENTRY"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *'Pacman could not resolve extra/example'* ]]
+    cfg_test_no_install
+  done
+  export CFG_TEST_CATALOG='extra example 1.0-1'
+  rm "$CFG_TEST_INSTALLED/example"
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'Pacman could not resolve extra/example'* ]]
+  cfg_test_no_install
+}
+
+@test "a reviewed maintenance catalog requires successful resolution" {
+  stale_catalog_fixture
+  export MIRROROS_MAINTENANCE_REVIEWED_CATALOG=1
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'Pacman could not resolve extra/example'* ]]
+  ! grep -q '^pacman -Sl ' "$CFG_TEST_CALLS"
+  cfg_test_no_install
+}
+
+@test "a stale catalog blocks default missing-package installation even with no pending upgrades" {
+  stale_catalog_fixture
+  printf 'missing extra\n' >> "$CFG_TEST_DIR/code/capabilities/example/packages"
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'Packages are missing and the sync catalog is older than installed packages'* ]]
+  cfg_test_no_install
+}
+
 @test "repository mismatch absent databases and a held lock prevent convergence" {
   cfg_test_step
   export CFG_TEST_REPOSITORY=core
@@ -690,7 +752,10 @@ BASH
         visual/branding/apply) [[ "$line" == *'cfg_exec rsvg-convert '* ]] && continue ;;
         workflow/pi/apply) [[ "$line" == 'cfg_require cfg_exec nvr --version' ]] && continue ;;
         workflow/database-client/apply)
-          [[ "$line" == 'result="$(cfg_exec env LC_ALL=C ldd /opt/heidisql/heidisql)" || return 1' ]] && continue ;;
+          if [[ "$line" == 'result="$(cfg_exec env LC_ALL=C ldd "$@" 2>&1)" || { printf '\''%s\n'\'' "$result" >&2; return 1; }' ]]; then
+            [ "$(grep -F 'libraries_resolve' "$script")" = $'libraries_resolve() {\ncfg_require libraries_resolve /opt/heidisql/heidisql\ncfg_require libraries_resolve -r /usr/lib/qt6/plugins/platformthemes/libqt6ct.so\ncfg_require libraries_resolve -r /usr/lib/qt6/plugins/styles/libqt6ct-style.so' ] || return 1
+            continue
+          fi ;;
         desktop/portal/apply) [[ "$line" == 'cfg_run dconf update' || "$line" =~ cfg_exec\ env\  ]] && continue ;;
         desktop/browser/apply)
           case "$line" in
@@ -2653,4 +2718,16 @@ cfg_user_unit_enabled example.service graphical-session.target'
   [ "$(readlink "$wants/example.service")" = /usr/lib/systemd/user/other.service ]
   run cfg_test_helpers 'cfg_user_unit_enable ../x.service /etc/systemd/user/example.service graphical-session.target'
   [ "$status" -eq 6 ]
+}
+
+@test "an offline timer enable preserves the selected user's mask" {
+  local user_units="$CFG_TEST_HOME/.config/systemd/user"
+  mkdir -p "$user_units"
+  ln -s /dev/null "$user_units/example.timer"
+  run cfg_test_helpers 'cfg_user_unit_enable example.timer /etc/systemd/user/example.timer graphical-session.target
+cfg_user_unit_enabled example.timer graphical-session.target'
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$user_units/example.timer")" = /dev/null ]
+  [ ! -e "$user_units/graphical-session.target.wants" ]
+  refute grep -qE '^(systemctl|sudo) ' "$CFG_TEST_CALLS"
 }

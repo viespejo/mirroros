@@ -308,7 +308,7 @@ target_containers_fixture() {
   [ "$status" -eq 1 ]
 }
 
-@test "the forty-step configuration converges in the target and reruns without transactions" {
+@test "all configuration steps converge in the target and rerun without transactions" {
   cp "$CFG_SOURCE_ROOT/capabilities/configure-steps" "$CFG_TEST_DIR/code/capabilities/configure-steps"
   chrome_configure_fixture
   mkdir -p "$CFG_TEST_TARGET_ROOT/usr/share/wayland-sessions" "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user" \
@@ -337,11 +337,13 @@ target_containers_fixture() {
   local index=0 step
   local -a CFG_STEPS
   source "$CFG_SOURCE_ROOT/capabilities/configure-steps"
-  [ "${#CFG_STEPS[@]}" -eq 40 ]
+  [ "${#CFG_STEPS[@]}" -eq 41 ]
   for step in "${CFG_STEPS[@]}"; do
     index=$((index + 1))
-    [[ "$output" == *"== $index/40 $step =="* ]]
+    [[ "$output" == *"== $index/${#CFG_STEPS[@]} $step =="* ]]
   done
+  [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/graphical-session.target.wants/mirroros-maintenance-notify.timer")" = \
+    /etc/systemd/user/mirroros-maintenance-notify.timer ]
   [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/sockets.target.wants/gcr-ssh-agent.socket")" = \
     /usr/lib/systemd/user/gcr-ssh-agent.socket ]
   cmp "$CFG_SOURCE_ROOT/capabilities/system/fingerprint/polkit-1" "$CFG_TEST_TARGET_ROOT/etc/pam.d/polkit-1"
@@ -424,7 +426,7 @@ target_containers_fixture() {
   : > "$CFG_TEST_CALLS"
   run target_run
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq 40 ]
+  [ "$(printf '%s\n' "$output" | grep -c ': unchanged$')" -eq "${#CFG_STEPS[@]}" ]
   cfg_test_no_install
   run grep -qE 'rsvg-convert --width' "$CFG_TEST_CALLS"
   [ "$status" -eq 1 ]
@@ -665,7 +667,7 @@ target_containers_fixture() {
   [ -f "$CFG_TEST_HOME/.local/share/mirroros/skills/atlassian-mcp/SKILL.md" ]
   [ "$(grep -c '^disable-model-invocation: true$' "$CFG_TEST_HOME/.pi/agent/skills/archify/SKILL.md")" -eq 1 ]
   [ "$(readlink "$CFG_TEST_HOME/.pi/agent/skills/teach")" = "$CFG_TEST_HOME/.local/share/mirroros/skills/teach" ]
-  grep -q $'^skills:tt-a1i/archify\thttps://github.com/tt-a1i/archify.git\trefs/heads/main\tba701d20a55ed6f139484d9ead7ff45671fe40eb\t$' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/sources.tsv
+  grep -q $'^skills:tt-a1i/archify\thttps://github.com/tt-a1i/archify.git\tdeclared\tba701d20a55ed6f139484d9ead7ff45671fe40eb\t$' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/sources.tsv
   [ ! -e "$CFG_TEST_TARGET_ROOT/root/.local" ]
   grep -q $'^npm:pi-mermaid\thttps://registry.npmjs.org/pi-mermaid\tdeclared\t\t0.3.0$' "$CFG_TEST_TARGET_ROOT"/var/log/mirroros/configure/*/sources.tsv
   [ -x "$CFG_TEST_HOME/.local/opt/google-cloud-sdk-589.0.0/bin/gcloud" ]

@@ -42,7 +42,7 @@ cfg_unit_reload() {
 cfg_user_unit_enable() {
   local unit="$1" path="$2" target="$3" result
   cfg_context
-  [[ "$unit" =~ ^[a-z0-9@._-]+\.(service|socket)$ && "$path" =~ ^/[a-z0-9@._/-]+$ && "$path" != *..* &&
+  [[ "$unit" =~ ^[a-z0-9@._-]+\.(service|socket|timer)$ && "$path" =~ ^/[a-z0-9@._/-]+$ && "$path" != *..* &&
     "$target" =~ ^[a-z0-9._-]+\.target$ ]] || exit 6
   result="$(cfg_exec runuser -u "$TARGET_USER" -- bash -c '
     set -Eeuo pipefail

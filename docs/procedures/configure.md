@@ -150,6 +150,14 @@ partial upgrade. Configure never uses that operation. `--refresh` can upgrade th
 chosen deliberately. If no declared package is missing, there is no package transaction, sync, or upgrade even
 with `--refresh`; read-only validation and evidence queries still invoke pacman.
 
+A coordinated maintenance upgrade can leave the live sync catalog older than the installed packages. On a running
+system using the live catalog, if pacman's resolver fails but the exact package is listed in its declared
+repository and the installed version is strictly newer, configure accepts the installed package without
+replacing it. Configure using an approved maintenance catalog still requires successful resolution. This does not bypass
+resolution for missing packages. If any packages are missing and this condition is detected, configure blocks
+installation from the live catalog unless `--refresh` was explicitly requested. Do not refresh the catalog alone
+to make an unchanged rerun pass.
+
 ## Screenshot provider and command (plan 02-40)
 
 The Hyprland provider builds `omasnap 1.26.2-4.2` with the approved local Save As portal patch as the target user from a reviewed local recipe, then
