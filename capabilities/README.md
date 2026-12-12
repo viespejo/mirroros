@@ -26,7 +26,7 @@ dependency graph, or resume state. The current order is:
 14. `workflow/shared-skills`: initialize-only shared skills for Pi and Claude ([sources](workflow/shared-skills/sources.md)).
 15. `workflow/pi`: ffmpeg, the external pi-config cloned at `~/code/pi-config`, the Pi executable in the user's NVM prefix and the pi-config runtime dependencies, the identified Google Cloud CLI archive under `~/.local/opt`, with the `pi-editor` and `gcloud` launcher links and the initialize-only `~/.pi` defaults, npm packages and links to the shared skills.
 16. `workflow/containers`: Arch rootless Podman, Docker CLI shim, Compose and notice marker ([sources](workflow/containers/sources.md)). Checks subordinate IDs without allocating them, enables only the selected user's packaged socket offline, and checks listening and API inactivity in running context without connecting to the API.
-17. `workflow/virtualization`: QEMU desktop and OVMF for graphical and headless use; package-only, with no group changes ([sources](workflow/virtualization/sources.md)).
+17. `workflow/virtualization`: QEMU desktop and OVMF for graphical and headless use, plus `remote-viewer` for SPICE; package-only, with no group changes ([sources](workflow/virtualization/sources.md)).
 18. `workflow/dev-tools`: Cosign, Gitleaks, ShellCheck and Bats ([sources](workflow/dev-tools/sources.md)).
 19. `workflow/utilities`: netcat, dig, lsof, strace, wget, rsync, pv, yq, xorriso and mitmproxy ([sources](workflow/utilities/sources.md)).
 20. `workflow/toolchains`: Arch Go, Python and uv ([sources](workflow/toolchains/sources.md)).

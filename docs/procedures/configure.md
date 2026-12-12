@@ -196,7 +196,7 @@ The thirty-four steps run in this order:
 | `workflow/ssh` | Per-user GCR SSH agent socket and environment, with competing-owner detection ([sources](../../capabilities/workflow/ssh/sources.md)) |
 | `workflow/pi` | ffmpeg, the external pi-config at `~/code/pi-config`, the Pi executable in the user's NVM prefix selected from pi-config's exact declaration, the pi-config runtime dependencies, the identified Google Cloud CLI archive under `~/.local/opt`, the `pi-editor` and `gcloud` links, and the initialize-only `~/.pi` defaults with their npm packages and owned skills |
 | `workflow/containers` | Arch rootless Podman, the Docker CLI shim, Compose, and the notice-suppression marker; subordinate ID checks and per-user API socket enablement |
-| `workflow/virtualization` | `qemu-desktop` and `edk2-ovmf` for graphical and headless QEMU; package-only, with no group changes ([sources](../../capabilities/workflow/virtualization/sources.md)) |
+| `workflow/virtualization` | `qemu-desktop` and `edk2-ovmf` for graphical and headless QEMU, plus `virt-viewer` for SPICE; package-only, with no group changes ([sources](../../capabilities/workflow/virtualization/sources.md)) |
 | `workflow/dev-tools` | Cosign, Gitleaks, ShellCheck, and Bats; package-only ([sources](../../capabilities/workflow/dev-tools/sources.md)) |
 | `workflow/utilities` | `nc`, `dig`, `lsof`, `strace`, `wget`, `rsync`, `pv`, `yq`, `xorriso`, and `mitmproxy`; package-only ([sources](../../capabilities/workflow/utilities/sources.md)) |
 | `workflow/toolchains` | Arch `go`, `python`, and `uv`; package-only ([sources](../../capabilities/workflow/toolchains/sources.md)) |

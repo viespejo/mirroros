@@ -1,2 +1,3 @@
 qemu-desktop extra
 edk2-ovmf extra
+virt-viewer extra
