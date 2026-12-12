@@ -172,26 +172,12 @@ Panel {
     return Model.sectionDevices(deviceGroups, section)
   }
 
-  // The scrollable half of the panel — remembered devices, then whatever the
-  // scan turned up — flattened into one model so a ListView can own the
-  // viewport. Each entry carries the section it came from, which is what lets
-  // the delegate and the cursor keep working in section-relative terms.
-  readonly property var scrollRows: {
+  // Keep the section delegates free of live BlueZ wrappers during discovery.
+  function deviceRowsForSection(section) {
+    var devices = devicesForSection(section)
     var rows = []
-    for (var k = 0; k < knownDevices.length; k++)
-      rows.push({ dev: Model.deviceRow(knownDevices[k]), section: "known", indexInSection: k })
-    if (sectionVisible("discovered"))
-      for (var d = 0; d < discoveredDevices.length; d++)
-        rows.push({ dev: Model.deviceRow(discoveredDevices[d]), section: "discovered", indexInSection: d })
-    return rows
-  }
-
-  // Connected devices render above the scroll area; same primitives-only
-  // projection so those delegates never hold Device QObject wrappers either.
-  readonly property var connectedRows: {
-    var rows = []
-    for (var i = 0; i < connectedDevices.length; i++)
-      rows.push(Model.deviceRow(connectedDevices[i]))
+    for (var i = 0; i < devices.length; i++)
+      rows.push(Model.deviceRow(devices[i]))
     return rows
   }
 
@@ -210,23 +196,6 @@ Panel {
       if ((devs[i].address || "") === addr) return devs[i]
     }
     return null
-  }
-
-  // Flat position of the keyboard cursor, or -1 while it sits on the hero or
-  // in the connected list (both of which live outside the scroll area).
-  readonly property int scrollRowIndex: {
-    if (focusSection !== "known" && focusSection !== "discovered") return -1
-    for (var i = 0; i < scrollRows.length; i++)
-      if (scrollRows[i].section === focusSection && scrollRows[i].indexInSection === selectedIndex) return i
-    return -1
-  }
-
-  // A row opens a section when it is the first of its kind in the flat list.
-  function scrollSectionTitle(index) {
-    var rows = scrollRows
-    if (index < 0 || index >= rows.length) return ""
-    if (index > 0 && rows[index - 1].section === rows[index].section) return ""
-    return rows[index].section === "known" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
   }
 
   function audioSinks() {
@@ -733,6 +702,14 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroStatus: heroStatus
+      // Reserve room for the hero, three section headers and scroll cues,
+      // spacing, and Advanced even when all sections are full.
+      readonly property real deviceListBudget: Math.min(Style.space(420), panel.availableCardHeight > 0
+        ? Math.max(0, panel.availableCardHeight - panel.verticalContentInset - Style.space(240)
+          - (powerError.visible ? powerError.implicitHeight + column.spacing : 0))
+        : Style.space(420))
+      readonly property real sectionHeightCap: Math.min(Style.space(320),
+        deviceListBudget / Math.max(1, root.visibleSections.length))
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
@@ -829,6 +806,7 @@ Panel {
 
         // MirrorOS: a failed radio change, stated under the hero.
         Text {
+          id: powerError
           textFormat: Text.PlainText
           visible: root.powerFailure !== ""
           text: root.powerFailure
@@ -857,107 +835,96 @@ Panel {
           width: parent.width
         }
 
-        Column {
-          id: connectedList
-          visible: root.connectedDevices.length > 0
-          width: parent.width
-          spacing: Style.space(10)
+        Repeater {
+          model: ["connected", "known", "discovered"]
 
-          PanelSectionHeader {
-            text: Commons.I18n.t("bluetooth.connected")
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
-          }
+          Column {
+            id: deviceSection
+            required property string modelData
+            readonly property string sectionName: modelData
+            width: column.width
+            visible: root.sectionVisible(sectionName)
+            spacing: Style.space(6)
 
-          Repeater {
-            model: root.connectedRows
-            DeviceRow {
-              required property var modelData
-              required property int index
-              width: connectedList.width
-              dev: modelData
-              rowIndex: index
-              sectionName: "connected"
-              isDiscovered: false
+            PanelSectionHeader {
+              text: deviceSection.sectionName === "connected" ? Commons.I18n.t("bluetooth.connected")
+                : deviceSection.sectionName === "known" ? Commons.I18n.t("bluetooth.paired")
+                : Commons.I18n.t("bluetooth.available")
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
             }
-          }
-        }
 
-        PanelSeparator {
-          visible: root.connectedDevices.length > 0 && root.scrollRows.length > 0
-          foreground: root.bar.foreground
-        }
+            // Use the full measured column, not a virtualized row estimate.
+            Flickable {
+              id: deviceListView
+              width: deviceSection.width
+              height: Math.min(contentHeight, keyCatcher.sectionHeightCap)
+              contentWidth: width
+              contentHeight: deviceColumn.implicitHeight
+              clip: true
+              boundsBehavior: Flickable.StopAtBounds
+              flickableDirection: Flickable.VerticalFlick
+              interactive: contentHeight > height
 
-        // ListView, not a Flickable: it owns the scroll position, so it keeps
-        // the current row visible on j/k, re-clamps itself when discovery
-        // shortens the list, and — because Contain only moves when a row is
-        // actually clipped — never lurches under a hovering mouse.
-        ListView {
-          id: deviceListView
-          width: parent.width
-          // MirrorOS: capped like the network list so the Advanced action below
-          // stays inside the card on short (scaled) screens.
-          height: Math.min(contentHeight, Style.space(240))
-          spacing: Style.space(10)
-          clip: true
-          boundsBehavior: Flickable.StopAtBounds
-          interactive: contentHeight > height
+              ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+              readonly property int currentIndex: root.focusSection === deviceSection.sectionName ? root.selectedIndex : -1
+              onCurrentIndexChanged: Qt.callLater(keepCurrentVisible)
+              onContentHeightChanged: Qt.callLater(clampScroll)
+              onHeightChanged: Qt.callLater(keepCurrentVisible)
 
-          model: root.scrollRows
-          currentIndex: root.scrollRowIndex
-          // Deferred by a turn. Called straight out of the signal the position
-          // does not take — verified with the cursor six rows down and
-          // contentY still 0 — because scrollRows is rebuilt every time
-          // discovery reports, and swapping the model resets the view out from
-          // under the call. Network's list is stable enough not to need this.
-          onCurrentIndexChanged: if (currentIndex >= 0) Qt.callLater(keepCurrentVisible)
-          function keepCurrentVisible() {
-            if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
-          }
+              function clampScroll() {
+                var bounded = Math.max(0, Math.min(contentY, contentHeight - height))
+                if (contentY !== bounded) contentY = bounded
+              }
 
-          delegate: Item {
-            required property var modelData
-            required property int index
-            readonly property string sectionTitle: root.scrollSectionTitle(index)
+              function keepCurrentVisible() {
+                var row = currentIndex >= 0 ? deviceRows.itemAt(currentIndex) : null
+                if (row) {
+                  if (row.y < contentY) contentY = row.y
+                  else if (row.y + row.height > contentY + height) contentY = row.y + row.height - height
+                }
+                clampScroll()
+              }
 
-            width: ListView.view.width
-            height: delegateColumn.implicitHeight
+              Column {
+                id: deviceColumn
+                width: deviceListView.width
+                spacing: Style.space(10)
 
-            Column {
-              id: delegateColumn
+                Repeater {
+                  id: deviceRows
+                  model: deviceSection.visible ? root.deviceRowsForSection(deviceSection.sectionName) : []
+
+                  DeviceRow {
+                    required property var modelData
+                    required property int index
+                    width: deviceColumn.width
+                    dev: modelData
+                    rowIndex: index
+                    sectionName: deviceSection.sectionName
+                    isDiscovered: sectionName === "discovered"
+                  }
+                }
+              }
+            }
+
+            Text {
               width: parent.width
-              spacing: Style.space(10)
-
-              PanelSeparator {
-                visible: index > 0 && sectionTitle !== ""
-                height: visible ? implicitHeight : 0
-                foreground: root.bar.foreground
-              }
-
-              PanelSectionHeader {
-                visible: sectionTitle !== ""
-                height: visible ? implicitHeight : 0
-                text: sectionTitle
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
-              }
-
-              DeviceRow {
-                width: parent.width
-                dev: modelData.dev
-                rowIndex: modelData.indexInSection
-                sectionName: modelData.section
-                isDiscovered: modelData.section === "discovered"
-              }
+              visible: deviceListView.interactive
+              opacity: deviceListView.atYEnd ? 0 : 1
+              horizontalAlignment: Text.AlignHCenter
+              text: "⌄"
+              color: root.bar.foreground
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
             }
           }
         }
 
         Text {
           textFormat: Text.PlainText
-          visible: root.bluezAvailable && root.connectedDevices.length === 0 && root.scrollRows.length === 0
+          visible: root.bluezAvailable && root.visibleSections.length === 0
           text: !root.adapter ? Commons.I18n.t("bluetooth.noBluetoothAdapter")
               : !root.adapter.enabled ? Commons.I18n.t("bluetooth.turnOnToScan")
               : Commons.I18n.t("bluetooth.scanning")

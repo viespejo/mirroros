@@ -71,6 +71,16 @@ test('available devices are shown only while discovering', () => {
   assert.deepEqual(plain(Model.sectionDevices(lists, 'other')), []);
 });
 
+test('each device section measures its rows, shares a height budget and indicates more below', () => {
+  assert.match(panel, /model: \["connected", "known", "discovered"\][\s\S]*?Flickable \{\s*id: deviceListView/);
+  assert.match(panel, /deviceListBudget: Math\.min\(Style\.space\(420\), panel\.availableCardHeight/);
+  assert.match(panel, /deviceListBudget \/ Math\.max\(1, root\.visibleSections\.length\)/);
+  assert.match(panel, /height: Math\.min\(contentHeight, keyCatcher\.sectionHeightCap\)/);
+  assert.match(panel, /contentHeight: deviceColumn\.implicitHeight/);
+  assert.match(panel, /onCurrentIndexChanged: Qt\.callLater\(keepCurrentVisible\)/);
+  assert.match(panel, /visible: deviceListView\.interactive\s*opacity: deviceListView\.atYEnd \? 0 : 1/);
+});
+
 test('bluetoothSinkMatchesDevice matches the device address or label on a sink node', () => {
   const sink = props => ({ isSink: true, isStream: false, ready: true, name: '', description: '', properties: props });
   const headset = device({ name: 'Headset' });

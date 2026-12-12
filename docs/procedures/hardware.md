@@ -205,8 +205,9 @@ prove this behavior. Keyboard-backlight keys are not bound: the T14s handles Fn+
 ## Bluetooth panel
 
 Open the Bluetooth icon with any mouse button or use `SUPER+CTRL+B`. Devices appear under Connected, Paired and
-Available; discovery runs only while the panel is open and is stopped after close. Pair, connect, disconnect and
-forget run the owned `/usr/share/mirroros/hardware/bluetooth-device` as the session user, one action at a time: the
+Available; discovery runs only while the panel is open and is stopped after close. Each section has a fixed heading
+and its own scroll area, with the combined row height capped to leave room for Advanced. A down chevron indicates
+that more devices are below the visible rows in that section. Pair, connect, disconnect and forget run the owned `/usr/share/mirroros/hardware/bluetooth-device` as the session user, one action at a time: the
 acting row shows its pending label, other rows are dimmed and ignore input, and a failed command shows a failure
 literal on that row. Pair trusts the device only after a successful pair, then connects; connect never changes trust.
 The radio switch runs `bluetooth-power on` or `off` (rfkill soft block). After a panel pair or connect that ends
