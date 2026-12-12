@@ -35,6 +35,14 @@ teardown() {
   [ "$(engine_call_line configure)" -lt "$(engine_call_line umount)" ]
 }
 
+@test "locale configuration accepts a blank after the comment marker" {
+  printf '# en_US.UTF-8 UTF-8  \n# es_ES.UTF-8 UTF-8  \n# fr_FR.UTF-8 UTF-8  \n' > "$DOUBLE_STATE/locale-gen"
+  engine_run
+  [ "$ENGINE_STATUS" -eq 0 ]
+  grep -Fxq 'en_US.UTF-8 UTF-8' "$RUN_ROOT/target/etc/locale.gen"
+  grep -Fxq '# fr_FR.UTF-8 UTF-8  ' "$RUN_ROOT/target/etc/locale.gen"
+}
+
 @test "unavailable timing preserves engine success without fabricated durations" {
   printf '\ntiming_clock_read() { TIMING_NOW=""; TIMING_CLOCK_REASON=clock_malformed; }\n' >> "$CODE_ROOT/operations/lib/timing.sh"
   engine_run

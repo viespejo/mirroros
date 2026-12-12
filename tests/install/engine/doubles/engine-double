@@ -237,8 +237,11 @@ JS
     printf 'initramfs\n' > "${target}/boot/initramfs-linux.img"
     cp -- "${root}/etc/pacman.d/mirrorlist" "${target}/etc/pacman.d/mirrorlist"
     : > "${target}/usr/share/zoneinfo/Europe/Madrid"
-    # The shipped file keeps two trailing blanks on every commented entry.
-    printf '#en_US.UTF-8 UTF-8  \n#es_ES.UTF-8 UTF-8  \n#fr_FR.UTF-8 UTF-8  \n' > "${target}/etc/locale.gen"
+    if [[ -f "${state}/locale-gen" ]]; then
+      cp -- "${state}/locale-gen" "${target}/etc/locale.gen"
+    else
+      printf '#en_US.UTF-8 UTF-8  \n#es_ES.UTF-8 UTF-8  \n#fr_FR.UTF-8 UTF-8  \n' > "${target}/etc/locale.gen"
+    fi
     printf '[options]\n#Color\n#ParallelDownloads = 5\n#VerbosePkgLists\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n' > "${target}/etc/pacman.conf"
     printf 'root:x:0:0::/root:/usr/bin/bash\n' > "${target}/etc/passwd"
     printf 'root::19000:0:99999:7:::\n' > "${target}/etc/shadow"

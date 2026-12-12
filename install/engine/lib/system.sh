@@ -43,10 +43,10 @@ op_configure_locale_time_console() {
   param_lines locales locales
   for locale in "${locales[@]}"; do
     [[ "$locale" =~ ^[A-Za-z_]+\.UTF-8$ ]] || check_fail "the locale ${locale} is not valid"
-    # The shipped locale.gen keeps trailing blanks on its commented entries, so the comparison ignores them.
-    awk -v wanted="${locale} UTF-8" '{ line = $0; sub(/[[:space:]]+$/, "", line) } line == "#" wanted { print wanted; next } { print }' "${TARGET}/etc/locale.gen" \
+    # Commented locale.gen entries may have blanks after the comment marker and at the end.
+    awk -v wanted="${locale} UTF-8" '/^#/ { line = $0; sub(/^#[[:blank:]]*/, "", line); sub(/[[:space:]]+$/, "", line); if (line == wanted) { print wanted; next } } { print }' "${TARGET}/etc/locale.gen" \
       | put_file 0644 /etc/locale.gen
-    grep -q -- "^${locale} UTF-8\$" "${TARGET}/etc/locale.gen" || check_fail "the locale ${locale} is not enabled in locale.gen"
+    grep -Fqx -- "${locale} UTF-8" "${TARGET}/etc/locale.gen" || check_fail "the locale ${locale} is not enabled in locale.gen"
   done
   chroot_run locale-gen
   {
