@@ -43,11 +43,14 @@ policy_delivered() {
 
 @test "target configure installs the policy below the target root only and reruns unchanged" {
   cfg_test_target_context
+  # The running root of a target run is the real host, which may already carry the policy: it must stay untouched.
+  local host_before
+  host_before="$(stat -c '%i %s %Y' "$POLICY" 2>/dev/null || echo absent)"
   run "$CFG_TEST_ENTRY" --target-root "$CFG_TEST_TARGET_ROOT" --user alice
   [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&3; return 1; }
   [[ "$output" == *'visual/typography: changed'* ]]
   policy_delivered "$CFG_TEST_TARGET_ROOT"
-  [ ! -e "$MIRROROS_CONFIGURE_ROOT$POLICY" ]
+  [ "$(stat -c '%i %s %Y' "$POLICY" 2>/dev/null || echo absent)" = "$host_before" ]
   : > "$CFG_TEST_CALLS"
   run "$CFG_TEST_ENTRY" --target-root "$CFG_TEST_TARGET_ROOT" --user alice
   [ "$status" -eq 0 ]
