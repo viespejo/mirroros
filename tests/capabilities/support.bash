@@ -4,6 +4,8 @@ CFG_SOURCE_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 
 cfg_test_setup() {
   CFG_TEST_ORIGINAL_PATH="$PATH"
+  # The invoking session's XDG base directories would redirect user scripts out of the disposable home.
+  unset XDG_CACHE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
   CFG_TEST_DIR="$(mktemp -d)"
   export CFG_TEST_DIR
   export MIRROROS_CONFIGURE_ROOT="$CFG_TEST_DIR/root"
