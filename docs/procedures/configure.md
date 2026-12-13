@@ -177,13 +177,14 @@ sources/logs, metadata, output, failures and attended capture behavior. See [scr
 
 ## Consequential effects
 
-The thirty-four steps run in this order:
+The forty-two steps run in this order:
 
 | Step | Applied state |
 |---|---|
 | `visual/theme` | Reviewed product theme including its backgrounds and GTK3/GTK4 palette colors, and initialize-only current theme/background links |
 | `visual/gtk4` | Shared native GTK4 resources, published independently of selectable palettes, and the native `MirrorOS-default` GTK4 entry and icon theme |
 | `visual/gtk3` | Shared native GTK3 resources and widget assets, and the native `MirrorOS-default` GTK3 entry |
+| `visual/typography` | Fontconfig, `ttf-jetbrains-mono-nerd`, `ttf-liberation`, `noto-fonts-emoji` and the tracked generic-family policy `/etc/fonts/conf.d/55-mirroros-typography.conf`; an edited or unknown file at that path fails the step ([sources](../../capabilities/visual/typography/sources.md)) |
 | `desktop/terminal` | Foot, `ttf-jetbrains-mono-nerd`, `noto-fonts-emoji`, approved native terminal-local defaults and Foot as the terminal for `Terminal=true` desktop entries |
 | `desktop/portal` | xdg-desktop-portal, its GTK backend, gnome-keyring and dconf; the system `mimeapps.list`, the compiled dark `color-scheme` and `MirrorOS-default` `gtk-theme` and `icon-theme` dconf defaults and the read-only `portal-check` command; no PAM, user dconf or service activation ([sources](../../capabilities/desktop/portal/sources.md)) |
 | `desktop/files` | Strata built by the user from a reviewed recipe, `xdg-user-dirs`, the `files-cwd` command, the initialize-only theme bridge and first-launch offer suppression; fails while another package also owns `org.freedesktop.FileManager1` ([sources](../../capabilities/desktop/files/sources.md)) |
@@ -194,6 +195,7 @@ The thirty-four steps run in this order:
 | `workflow/editor` | Lazygit, tree-sitter-cli, unzip and Go, managed Lazygit and `vim` wrapper files, the external Neovim configuration at `~/code/nvim` linked from `~/.config/nvim`, and its locked plugins, tools and parsers prepared by the user |
 | `workflow/git` | Git and GitHub CLI, portable system defaults, create-only user seed, and the Git identity command and invitation ([sources](../../capabilities/workflow/git/sources.md)) |
 | `workflow/ssh` | Per-user GCR SSH agent socket and environment, with competing-owner detection ([sources](../../capabilities/workflow/ssh/sources.md)) |
+| `workflow/shared-skills` | Initialize-only shared skills for Pi and Claude ([sources](../../capabilities/workflow/shared-skills/sources.md)) |
 | `workflow/pi` | ffmpeg, the external pi-config at `~/code/pi-config`, the Pi executable in the user's NVM prefix selected from pi-config's exact declaration, the pi-config runtime dependencies, the identified Google Cloud CLI archive under `~/.local/opt`, the `pi-editor` and `gcloud` links, and the initialize-only `~/.pi` defaults with their npm packages and owned skills |
 | `workflow/containers` | Arch rootless Podman, the Docker CLI shim, Compose, and the notice-suppression marker; subordinate ID checks and per-user API socket enablement |
 | `workflow/virtualization` | `qemu-desktop` and `edk2-ovmf` for graphical and headless QEMU, plus `virt-viewer` for SPICE; package-only, with no group changes ([sources](../../capabilities/workflow/virtualization/sources.md)) |
@@ -202,6 +204,7 @@ The thirty-four steps run in this order:
 | `workflow/toolchains` | Arch `go`, `python`, and `uv`; package-only ([sources](../../capabilities/workflow/toolchains/sources.md)) |
 | `workflow/cloud-tools` | Arch `helm` and `terraform`; package-only ([sources](../../capabilities/workflow/cloud-tools/sources.md)) |
 | `workflow/database-client` | HeidiSQL from a reviewed local recipe; configure does not launch the GUI ([sources](../../capabilities/workflow/database-client/sources.md)) |
+| `workflow/agent-tools` | Arch Codex, pinned NVM npm globals, markitdown on uv, and initialize-only mcporter configuration ([sources](../../capabilities/workflow/agent-tools/sources.md)) |
 | `system/audio` | PipeWire, WirePlumber, pipewire-pulse, pipewire-alsa and playerctl; owned volume/media commands, user audio units enabled only, and the approved A2DP preference |
 | `system/bluetooth` | BlueZ and bluez-utils; bluetooth.service enabled and started only if inactive and the Bluetooth subsystem exists |
 | `system/power` | UPower, brightnessctl, power-profiles-daemon and libnotify; owned commands, enable-only user watcher, PPD enabled and started only if inactive, and a tracked logind power-key drop-in with change-triggered reload |
@@ -210,6 +213,7 @@ The thirty-four steps run in this order:
 | `system/vpn` | NetworkManager OpenConnect plugin, with an offline registration check; no corporate profile or connection |
 | `system/tailscale` | Arch Tailscale, telemetry drop-in, scoped polkit rule and operator unit, and the exit-node pause command; no change to service state or login |
 | `system/keyboard` | `mirroros-kanata` built by the user from a reviewed recipe, shipping Kanata, the `mirroros-kanata` system user, the udev grant of the built-in i8042 keyboard and `/dev/uinput`, the `uinput` modules-load entry, the never-enabled session-bound template unit and its polkit rule; the Ferris map and `keyboard-mode` under `/usr/share/mirroros/keyboard`, and the mode restore user unit enabled only. Nothing is started and the user joins no group ([ADR 0033](../adr/0033-session-bound-keyboard-remapping-with-kanata.md), [sources](../../capabilities/system/keyboard/sources.md)) |
+| `system/maintenance` | `pacman-contrib` and `pacutils` for the read-only Arch update preflight, and the tracked maintenance notice service and timer under `/etc/systemd/user`; the timer is enabled for the selected user without activation ([ADR 0039](../adr/0039-installed-system-maintenance-boundary.md), [sources](../../capabilities/system/maintenance/sources.md)) |
 | `desktop/compositor/providers/hyprland` | Session and greeter with the shared resolved-first layout list (`us,es` declared), the approved Story 4.3 and hardware bindings, runtime-only display helper, the greeter layout indicator, Wayland greeter, one uwsm session entry, the file manager chords, and the Hyprland portal backend with `grim`, `hyprland-portals.conf`, the user `xdph.conf` and the portal-dialog window rules |
 | `desktop/screenshot` | Provider-neutral screenshot command with validated modes and optional pre-output annotation, backend status supervision, actionable failures and journal diagnostics ([screenshots](screenshots.md)) |
 | `desktop/clipboard` | cliphist, wl-clipboard and fzf; the owned runtime-only `clipboard-history` command and two approved text/PNG watcher user units, enabled without starting for `graphical-session.target` ([clipboard procedure](../procedures/clipboard.md)) |

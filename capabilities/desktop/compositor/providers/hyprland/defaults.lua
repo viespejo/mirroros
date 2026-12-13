@@ -17,6 +17,7 @@ hl.config({
     dwindle = { preserve_split = true },
     general = { border_size = 2, col = borders },
     decoration = { active_opacity = 0.985, inactive_opacity = 0.96, blur = { enabled = false } },
+    group = { groupbar = { font_family = "monospace" } },
     -- As Omarchy looknfeel.lua: without a shell background the compositor shows a plain color.
     misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
 })

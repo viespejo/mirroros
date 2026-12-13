@@ -156,7 +156,7 @@ MirrorOS-owned tests and tooling (all `New`, no upstream source) were relocated 
 | `Commons/InputDevices.qml` | Copied | `shell/Commons/InputDevices.qml` | Native device-change watcher, unchanged. |
 | `Commons/Numbers.js` | Copied | `shell/Commons/Numbers.js` | Number formatting, unchanged. |
 | `Commons/Plural.js` | Copied | `shell/Commons/Plural.js` | Plural rules, unchanged. |
-| `Commons/Style.qml` | Adapted | `shell/Commons/Style.qml` | Default tokens only; provisional local Nerd Font; no theme/fontconfig/Hyprland style loading. Adds only `easeOut` from `v4.5.0:shell/Commons/Style.qml` for the shared panel container. |
+| `Commons/Style.qml` | Adapted | `shell/Commons/Style.qml` | Default tokens only; shared family is the generic `monospace` alias resolved by `visual/typography`; no theme/fontconfig/Hyprland style loading. Adds only `easeOut` from `v4.5.0:shell/Commons/Style.qml` for the shared panel container. |
 | `Commons/Util.qml` | Adapted | `shell/Commons/Util.qml` | Used helpers only; no RTL key reversal; identity widget-id normalization. |
 | `Commons/qmldir` | New | — | Explicit included singleton declarations. |
 | `Ui/ScreenMoveRemap.qml` | Copied | `v4.0.6:shell/Ui/ScreenMoveRemap.qml` | Unchanged output-position remap guard; registered in Ui/qmldir and used by the bar and background. Re-pinned from the installed Omarchy `4.0.6-1` reference (SHA-256 `ae09782672877502015e517c6f58565cf79b82e0aa1dc56ee5655989863ad8a7`, identical at `v4.0.6`); not assigned the general source pin. |
@@ -334,7 +334,9 @@ this shell. Availability is never inferred from synthetic OSD events.
   notification sharing detector observes PipeWire properties; its synthetic fixture is not real capture.
 - Emoji picker: wl-copy (wl-clipboard) and the Noto Color Emoji family from `noto-fonts-emoji`, declared by
   `../terminal/`.
-- JetBrainsMono Nerd Font is provisional local typography. Omarchy's brand font is not incorporated.
+- The shared `monospace` family resolves to JetBrainsMono Nerd Font through the `visual/typography` Fontconfig
+  policy (Story 4.8). Notification toast titles keep their explicit Liberation Sans family. Omarchy's brand font is
+  not incorporated.
 - Tests/tooling: Node.js, qmllint (qt6-declarative), libnotify/notify-send, wtype for launcher input.
   Catalog tooling uses Node.js ESM; no project-owned Python generator or Python dependency is shipped.
 

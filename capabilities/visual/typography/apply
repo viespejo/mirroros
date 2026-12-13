@@ -1,0 +1,15 @@
+#!/usr/bin/bash
+# Prerequisites: validated packages.
+# Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, STEP_DIR and shared helpers.
+# Postconditions: fontconfig and the preferred font packages installed; /etc/fonts/conf.d/55-mirroros-typography.conf
+# matches its last delivery. An unmanaged or edited file at that path is never overwritten and fails the step.
+# Personal Fontconfig files are not read or changed. Nothing is started, restarted or reloaded.
+set -Eeuo pipefail
+
+policy=/etc/fonts/conf.d/55-mirroros-typography.conf
+
+cfg_packages_ensure "$STEP_DIR/packages"
+cfg_tracked_file "$STEP_DIR/55-mirroros-typography.conf" "$policy" 0644
+
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+cfg_require cfg_tracked_file_present "$policy"

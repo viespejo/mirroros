@@ -1,2 +1,2 @@
 shell=bash
-severity=style
+# Style-level diagnostics (DEC-021): style is ShellCheck's default severity; rc files have no severity directive.

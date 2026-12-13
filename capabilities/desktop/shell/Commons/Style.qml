@@ -249,10 +249,8 @@ QtObject {
 
   // ---------------------------------------------------------- typography
   //
-  // PROVISIONAL: shell-local family matching Omarchy's monospace alias.
-  // Global typography (a fontconfig rule) belongs to Story 4.8; once it
-  // exists this should return to the "monospace" alias.
-  property string fontFamily: "JetBrainsMono Nerd Font"
+  // Generic alias resolved by the MirrorOS Fontconfig policy (visual/typography).
+  property string fontFamily: "monospace"
 
   // The only sanity floor is 1px.
   property int fontBaseSize: 12

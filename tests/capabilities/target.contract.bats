@@ -322,6 +322,9 @@ target_containers_fixture() {
   printf '[Unit]\nDescription=packaged hypridle\n' > "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user/hypridle.service"
   touch "$CFG_TEST_TARGET_ROOT/usr/lib/systemd/user/gcr-ssh-agent.socket"
   printf '[Desktop Entry]\nExec=foot\n' > "$CFG_TEST_HOME/.local/share/applications/foot.desktop"
+  # The installed Foot accepts the layered configuration; the host's own foot must not decide the outcome.
+  printf '#!/bin/sh\nexit 0\n' > "$CFG_TEST_DIR/bin/foot"
+  chmod 0755 "$CFG_TEST_DIR/bin/foot"
   printf '[Desktop Entry]\nExec=uwsm start hyprland.desktop\n' > "$CFG_TEST_TARGET_ROOT/usr/share/wayland-sessions/hyprland-uwsm.desktop"
   printf '/bin/bash\n/usr/bin/zsh\n' > "$CFG_TEST_TARGET_ROOT/etc/shells"
   # The pacman double does not extract payloads; this is the Strata recipe's FileManager1 activation file.
@@ -337,7 +340,7 @@ target_containers_fixture() {
   local index=0 step
   local -a CFG_STEPS
   source "$CFG_SOURCE_ROOT/capabilities/configure-steps"
-  [ "${#CFG_STEPS[@]}" -eq 41 ]
+  [ "${#CFG_STEPS[@]}" -eq 42 ]
   for step in "${CFG_STEPS[@]}"; do
     index=$((index + 1))
     [[ "$output" == *"== $index/${#CFG_STEPS[@]} $step =="* ]]
@@ -411,7 +414,7 @@ target_containers_fixture() {
   [ -x "$CFG_TEST_HOME/.nvm/versions/node/v24.22.0/bin/pi" ]
   [ -L "$CFG_TEST_HOME/.local/bin/pi-editor" ]
   [ -f "$CFG_TEST_HOME/.config/foot/foot.ini" ]
-  cmp "$CFG_SOURCE_ROOT/capabilities/desktop/terminal/foot.ini" "$CFG_TEST_HOME/.config/foot/foot.ini"
+  cmp "$CFG_SOURCE_ROOT/capabilities/desktop/terminal/personal-foot.ini" "$CFG_TEST_HOME/.config/foot/foot.ini"
   [ -e "$CFG_TEST_INSTALLED/noto-fonts-emoji" ]
   [ -f "$CFG_TEST_HOME/.config/hypr/hyprland.lua" ]
   cmp "$CFG_SOURCE_ROOT/capabilities/desktop/compositor/providers/hyprland/monitors.lua" "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/hypr/monitors.lua"

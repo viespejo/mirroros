@@ -71,7 +71,7 @@ test('GTK3 delivery is inert and contains no application icon overlay or unrelat
   assert.doesNotMatch(read(join(runtime, 'apply')), /gsettings|dconf|systemctl|GTK_THEME=|XDG_DATA_DIRS=|cfg_user_/);
   assert.doesNotMatch(read(join(runtime, 'packages')), /^[^#\s]/m);
   const steps = read(join(root, 'capabilities/configure-steps'));
-  assert.match(steps, /visual\/theme\s+visual\/gtk4\s+visual\/gtk3\s+desktop\/terminal/);
+  assert.match(steps, /visual\/theme\s+visual\/gtk4\s+visual\/gtk3\s+visual\/typography\s+desktop\/terminal/);
 });
 
 test('each native entry MirrorOS-<theme> imports its published theme palette and the installed GTK3 layers in both variants', () => {

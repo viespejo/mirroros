@@ -1,0 +1,8 @@
+# Fontconfig evaluates the owned generic-family policy.
+fontconfig extra
+# Preferred monospace family.
+ttf-jetbrains-mono-nerd extra
+# Preferred sans-serif, system-ui and serif families.
+ttf-liberation extra
+# Emoji fallback accepted after each generic family.
+noto-fonts-emoji extra
