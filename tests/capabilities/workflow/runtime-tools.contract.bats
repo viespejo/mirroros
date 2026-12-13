@@ -59,7 +59,7 @@ check_heidisql_package() {
   run "$CFG_TEST_ENTRY" "$@" --output "$CFG_TEST_DIR/first-run"
   [ "$status" -eq 0 ]
   [[ "$output" == *'workflow/database-client: changed'* ]]
-  grep -Fxq $'heidisql-qt6-bin\t12.22-1.1\tlocal' "$CFG_TEST_DIR/first-run/packages.tsv"
+  grep -Fxq $'heidisql-qt6-bin\t12.22-1.2\tlocal' "$CFG_TEST_DIR/first-run/packages.tsv"
   grep -Fxq 'ldd /opt/heidisql/heidisql' "$CFG_TEST_CALLS"
   : > "$CFG_TEST_CALLS"
   run "$CFG_TEST_ENTRY" "$@" --output "$CFG_TEST_DIR/second-run"
