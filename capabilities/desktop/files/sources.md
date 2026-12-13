@@ -7,15 +7,17 @@ earlier package-only Nautilus placeholder (plan 02-35, DEC-008 and DEC-013). No 
 
 | Item | Value |
 |---|---|
-| Release | `v1.2.1` (latest stable on 2026-11-11; release candidates and nightlies are not used) |
-| Tag | annotated tag object `9c2cb2fca69969774c9a4b0bbd2b61009a79a6d7`, commit `491e6ba9735e821f9f49910ffd2582076196865c` (`chore: release v1.2.1`) |
-| Build commit | `fb7eb0c4ee8bcb681651e56e91031ed95422e8ff`, the archive's `SOURCE_COMMIT` and the tag commit's only parent; the tag commit changes only `Cargo.toml` and `Cargo.lock` |
-| Asset | `strata-1.2.1-x86_64-unknown-linux-gnu.tar.gz`, SHA-256 `a63710ce626078ecc107105223680179a4437b8cb9fbce34d74e3d42c80330d0`, matching the release's `.sha256` |
-| Attestation | `gh attestation verify --bundle … -R lgse/strata` passed on the host: SLSA v1 provenance signed through `https://token.actions.githubusercontent.com` for `.github/workflows/release.yml@refs/heads/main`, workflow SHA `fb7eb0c4ee8b…`, trigger `workflow_dispatch`, timestamp 2026-11-10T05:39:38Z. The bundle was fetched from the GitHub attestations API because `gh`'s direct query timed out on the host network |
-| Recipe base | first-party `packaging/aur/PKGBUILD.in` at the tag commit; `strata-bin` is not published on the AUR |
+| Release | `v1.2.2` (published 2026-11-24, the last stable release with the GTK4 interface; release candidates and nightlies are not used). `v1.3.0` and later replace the GTK4 interface with Rune (upstream [#2788](https://github.com/lgse/strata/pull/2788)), which changes the runtime dependencies, the FileChooser implementation and the reach of the GTK themes; adopting them is a separate change that repeats the [FileChooser](#filechooser-outcome) evaluation |
+| Tag | annotated tag object `13368202365158c110c62fec8c4ea861e7925350`, commit `ed544cf3bbb3968299ed8223148a65823739d48f` (`chore: release v1.2.2`) |
+| Build commit | `5363b4cb1b005345b8a47cc740ddd011ed1f433c`, the archive's `SOURCE_COMMIT` and the tag commit's only parent; the tag commit changes only `Cargo.toml` and `Cargo.lock` |
+| Asset | `strata-1.2.2-x86_64-unknown-linux-gnu.tar.gz`, SHA-256 `3a9559292fc5cd1e0038c57eee652691edfba3509bdac5ea55424d91bbf9adf4`, matching the release's `.sha256` |
+| Attestation | `gh attestation verify … -R lgse/strata` passed on the host on 2026-12-13: SLSA v1 provenance signed through `https://token.actions.githubusercontent.com` for `.github/workflows/release.yml@refs/heads/main`, workflow SHA `5363b4cb1b00…`, trigger `workflow_dispatch`, timestamp 2026-11-24T17:31:17Z |
+| Recipe base | first-party `packaging/aur/PKGBUILD.in` at the tag commit, unchanged from `v1.2.1`; `strata-bin` is not published on the AUR |
 
 A local `makepkg -d` build of the recipe from the verified asset produced `/usr/bin/strata` byte-identical to the
-archive's binary (SHA-256 `248115869c4042976ab7edd138d498f2ff4530eacbb8cac4bb45a9eeb8582078`).
+archive's binary (SHA-256 `ad4e8c7a818e2c483e0a43184627e0b2c3b9293e9103970da3e4c35a497ca06f`). Apart from the binary,
+the installed archive files differ from `v1.2.1` only in a Hungarian `Comment` of the desktop entry and in the
+application icon; `LICENSE` and `UnRAR.txt` are identical, and the portal files are unchanged at the tag.
 
 ## Licenses
 
@@ -126,7 +128,8 @@ the paths and the Quattro keys Strata maps against this revision.
 ## Media previews
 
 Plan 02-44 declares three of the recipe's unchanged `optdepends` from Arch **extra**, selected by how the
-`v1.2.1` source uses them (`src/sandbox_helper/media.rs`, `src/sandbox_helper.rs`, `src/services/diagnostics.rs`):
+`v1.2.1` source uses them (`src/sandbox_helper/media.rs`, `src/sandbox_helper.rs`, `src/services/diagnostics.rs`;
+`v1.2.2` keeps the same use, with the sandbox helper moved to `crates/strata-preview/src/`):
 media previews decode with the `ffmpeg` and `ffprobe` commands inside the bubblewrap sandbox and stream raw frames
 and PCM to the UI; GStreamer only outputs preview audio (`appsrc`, `audioconvert`, `audioresample`, `volume` from
 `gst-plugins-base`, `autoaudiosink` from `gst-plugins-good`). `ffmpeg` was previously present only as a dependency
@@ -147,14 +150,17 @@ dependencies (`aalib`, `freeglut`, `imlib2`, `libcaca`, `libdv`, `libshout`, `ta
 Configure never uninstalls packages, so `gst-libav` remains on `mirroros-ref`. RAW previews (`imagemagick`,
 `libraw`), `gvfs-smb`, `squashfs-tools` and `xdg-terminal-exec` stay undeclared.
 
-**Known upstream defect.** Strata `v1.2.1` passes `-thread_queue_size 2` before `-i` in every `ffmpeg` invocation.
-FFmpeg `9.1` rejects it as an input option, so video and audio preview playback exits without output and Strata
-reports "Unable to play this media preview: The file is truncated or damaged" (upstream issue
-[#2663](https://github.com/lgse/strata/issues/2663), fix proposed in
-[#2696](https://github.com/lgse/strata/pull/2696), both open on 2026-11-23). It was reproduced on `mirroros-ref`
-with the same arguments. Strata's Diagnostics still reports video thumbnails, video and audio previews and
-PulseAudio audio output as working, so a passing Diagnostics page does not prove playback. When a stable release
-contains the fix, update the recipe as described in [Recipe](#recipe) and recheck an MP4 and a WebM preview.
+**Fixed upstream defect.** Strata `v1.2.1` passed `-thread_queue_size 2` before `-i` in every `ffmpeg` invocation.
+FFmpeg `9.1` rejects it as an input option, so video and audio preview playback exited without output and Strata
+reported "Unable to play this media preview: The file is truncated or damaged" (upstream issue
+[#2663](https://github.com/lgse/strata/issues/2663)); it was reproduced on `mirroros-ref` with the same arguments.
+`v1.2.2` contains the fix ([#2696](https://github.com/lgse/strata/pull/2696)): the option now follows `-i` as an
+output option in `crates/strata-preview/src/sandbox_helper/media.rs`. Strata's Diagnostics reports video
+thumbnails, video and audio previews and PulseAudio audio output as working even when playback fails, so only an
+actual preview proves playback. On 2026-12-13, after configure run `20261213T223159Z` (candidate `eddd16a`, outcome
+0) installed `strata-bin 1.2.2-1.1` on `mirroros-ref` with `ffmpeg 2:9.1-2`, generated H.264/AAC MP4 and VP9/Opus
+WebM samples played video and audio in Strata's preview, and the `v1.2.1` argument order was confirmed to still fail
+with that FFmpeg.
 
 ## Nautilus migration
 

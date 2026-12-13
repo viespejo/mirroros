@@ -145,10 +145,10 @@ Papers is a libadwaita application. It follows the theme palette through the GTK
 [GTK4 procedure](gtk4-theme.md#libadwaita-applications) for keeping personal CSS or returning to Adwaita.
 
 Strata previews and thumbnails use the declared `ffmpeg`, `ffmpegthumbnailer` and `gst-plugins-good`
-([file manager sources](../../capabilities/desktop/files/sources.md#media-previews)). Strata 1.2.1 cannot play video
-or audio previews with FFmpeg 9.1 and reports "The file is truncated or damaged"; open the file in mpv instead. Its
-Diagnostics page still shows previews as working. Update the recipe once a stable Strata release contains the
-upstream fix.
+([file manager sources](../../capabilities/desktop/files/sources.md#media-previews)). Strata 1.2.1 could not play
+video or audio previews with FFmpeg 9.1 and reported "The file is truncated or damaged"; the recipe's Strata 1.2.2
+contains the upstream fix. Its Diagnostics page shows previews as working even when playback fails, so check an
+actual MP4 or WebM preview; if one still fails, open the file in mpv instead.
 
 Omasnap 1.26.2 has an **Open** button only in the notification that `omasnap --notify` sends through
 `omarchy-notification-send` with executable actions. MirrorOS keeps Omasnap's timed preview, and the shared

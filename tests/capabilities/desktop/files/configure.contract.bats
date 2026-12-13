@@ -52,11 +52,11 @@ files_bridge_is() {
   [ ! -e "$CFG_TEST_INSTALLED/nautilus" ]
   refute grep -q nautilus "$CFG_TEST_CALLS"
   [ "$(grep -c '^makepkg --force --noconfirm --nocolor$' "$CFG_TEST_CALLS")" -eq 1 ]
-  grep -qxF "pacman -U --needed --noconfirm -- $cache/strata-bin-1.2.1-1.1-x86_64.pkg.tar.zst" "$CFG_TEST_CALLS"
-  [ "$(< "$CFG_TEST_INSTALLED/strata-bin")" = 1.2.1-1.1 ]
+  grep -qxF "pacman -U --needed --noconfirm -- $cache/strata-bin-1.2.2-1.1-x86_64.pkg.tar.zst" "$CFG_TEST_CALLS"
+  [ "$(< "$CFG_TEST_INSTALLED/strata-bin")" = 1.2.2-1.1 ]
   refute compgen -G "$cache/.build.*" > /dev/null
-  grep -q $'^strata-bin\t1.2.1-1.1\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
-  grep -q $'^strata\thttps://github.com/lgse/strata/releases/download/v1.2.1/strata-1.2.1-x86_64-unknown-linux-gnu.tar.gz\tv1.2.1\t491e6ba9735e821f9f49910ffd2582076196865c\t1.2.1-1.1$' \
+  grep -q $'^strata-bin\t1.2.2-1.1\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
+  grep -q $'^strata\thttps://github.com/lgse/strata/releases/download/v1.2.2/strata-1.2.2-x86_64-unknown-linux-gnu.tar.gz\tv1.2.2\ted544cf3bbb3968299ed8223148a65823739d48f\t1.2.2-1.1$' \
     "$CFG_TEST_DIR/first/sources.tsv"
   cmp "$CFG_SOURCE_ROOT/capabilities/desktop/files/files-cwd" "$root/usr/share/mirroros/files/files-cwd"
   [ "$(stat -c %a "$root/usr/share/mirroros/files/files-cwd")" = 755 ]
@@ -70,7 +70,7 @@ files_bridge_is() {
   [ "$status" -eq 0 ]
   [[ "$output" == *'desktop/files: unchanged'* ]]
   refute grep -qE '^(makepkg|pacman -U|strata) ' "$CFG_TEST_CALLS"
-  grep -q $'^strata-bin\t1.2.1-1.1\tlocal$' "$CFG_TEST_DIR/rerun/packages.tsv"
+  grep -q $'^strata-bin\t1.2.2-1.1\tlocal$' "$CFG_TEST_DIR/rerun/packages.tsv"
   files_bridge_is "$CFG_TEST_HOME/.local/state"
   cfg_test_no_install
 }
@@ -92,7 +92,7 @@ files_bridge_is() {
   run "$CFG_TEST_ENTRY" --target-root "$root" --user alice
   [ "$status" -eq 0 ] || { cat "$root"/var/log/mirroros/configure/*/configure.log >&3; return 1; }
   grep -qF "arch-chroot $root env SNAP_PAC_SKIP=y pacman -S --needed --noconfirm -- extra/xdg-user-dirs" "$CFG_TEST_CALLS"
-  grep -qF "arch-chroot $root env SNAP_PAC_SKIP=y pacman -U --needed --noconfirm -- $CFG_TEST_HOME/.cache/mirroros/strata/strata-bin-1.2.1-1.1-x86_64.pkg.tar.zst" "$CFG_TEST_CALLS"
+  grep -qF "arch-chroot $root env SNAP_PAC_SKIP=y pacman -U --needed --noconfirm -- $CFG_TEST_HOME/.cache/mirroros/strata/strata-bin-1.2.2-1.1-x86_64.pkg.tar.zst" "$CFG_TEST_CALLS"
   cmp "$CFG_SOURCE_ROOT/capabilities/desktop/files/files-cwd" "$root/usr/share/mirroros/files/files-cwd"
   files_bridge_is "$CFG_TEST_HOME/.local/state"
   [ -f "$CFG_TEST_HOME/.config/strata/portal-opt-in-v1" ]

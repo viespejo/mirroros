@@ -1,5 +1,5 @@
-// Strata's theme contract, pinned at the recipe revision: Strata v1.2.1, tag commit
-// 491e6ba9735e821f9f49910ffd2582076196865c, src/ui/theme/omarchy_state.rs (SHA-256
+// Strata's theme contract, pinned at the recipe revision: Strata v1.2.2, tag commit
+// ed544cf3bbb3968299ed8223148a65823739d48f, src/ui/theme/omarchy_state.rs (SHA-256
 // 9e59b9988cd2924317b8fe58dbdde83570416e9eac9714af85de3827e77b6580). Strata reads only
 // $HOME/.local/state/omarchy/current/theme.name and .../theme/colors.toml and maps the Quattro keys below.
 // Whenever capabilities/desktop/files/strata/PKGBUILD changes its tag, rerun this test against the new upstream
@@ -16,7 +16,7 @@ import { test } from 'node:test';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const files = resolve(root, 'capabilities/desktop/files');
 const theme = resolve(root, 'capabilities/visual/theme/default');
-const pinnedVersion = '1.2.1';
+const pinnedVersion = '1.2.2';
 const readPaths = ['theme.name', 'theme/colors.toml'];
 const quattroKeys = ['background', 'dark_background', 'lighter_background', 'foreground', 'accent', 'selection', 'muted'];
 const upstream = process.env.MIRROROS_STRATA_SOURCE;
@@ -25,7 +25,7 @@ test('the recipe is still the revision this contract was pinned against', () => 
   const recipe = readFileSync(join(files, 'strata/PKGBUILD'), 'utf8');
   assert.match(recipe, new RegExp(`^pkgver=${pinnedVersion.replaceAll('.', '\\.')}$`, 'm'),
     'the Strata tag changed: rerun this contract against the new upstream source and update its pins');
-  assert.match(recipe, /491e6ba9735e821f9f49910ffd2582076196865c/);
+  assert.match(recipe, /ed544cf3bbb3968299ed8223148a65823739d48f/);
 });
 
 test('the bridge provides exactly the paths Strata reads, resolving to the MirrorOS theme', (t) => {

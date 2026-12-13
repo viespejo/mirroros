@@ -356,7 +356,7 @@ target_containers_fixture() {
     "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/themes/default/gtk-3.0.css"
   [ ! -e "$CFG_TEST_INSTALLED/nautilus" ]
   [ -e "$CFG_TEST_INSTALLED/xdg-user-dirs" ]
-  [ "$(< "$CFG_TEST_INSTALLED/strata-bin")" = 1.2.1-1.1 ]
+  [ "$(< "$CFG_TEST_INSTALLED/strata-bin")" = 1.2.2-1.1 ]
   [ -x "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/files/files-cwd" ]
   [ "$(readlink "$CFG_TEST_HOME/.local/state/omarchy/current/theme.name")" = \
     "$CFG_TEST_HOME/.local/state/mirroros/current/theme/theme.name" ]

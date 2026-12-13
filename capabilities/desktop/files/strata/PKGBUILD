@@ -1,15 +1,15 @@
 # Maintainer: Strata maintainers <https://github.com/lgse/strata/issues>
-# Derived by MirrorOS from Strata's first-party packaging/aur/PKGBUILD.in at tag v1.2.1, commit
-# 491e6ba9735e821f9f49910ffd2582076196865c (https://github.com/lgse/strata), rendered for the stable strata-bin
+# Derived by MirrorOS from Strata's first-party packaging/aur/PKGBUILD.in at tag v1.2.2, commit
+# ed544cf3bbb3968299ed8223148a65823739d48f (https://github.com/lgse/strata), rendered for the stable strata-bin
 # channel. Changes: x86_64 only; pkgrel suffixed .1; the FileManager1 activation file is installed in
 # /usr/share/dbus-1/services instead of /usr/share/strata; the archive's FileChooser portal metadata and its D-Bus
 # activation file (with Exec=/usr/bin/strata --portal) are installed; the archive's portals.conf, udiskie hook and
 # documentation are not. The install-source.toml marker is unchanged. Built by the selected user and installed by
 # configure; see ../sources.md.
 pkgname=strata-bin
-pkgver=1.2.1
+pkgver=1.2.2
 pkgrel=1.1
-_releasever=1.2.1
+_releasever=1.2.2
 pkgdesc="A fast, keyboard-first file manager for Linux"
 arch=('x86_64')
 url="https://github.com/lgse/strata"
@@ -41,7 +41,7 @@ conflicts=('strata' 'strata-rc-bin')
 # Preserve byte identity with the attested release artifact.
 options=('!strip' '!debug')
 source=("${url}/releases/download/v${_releasever}/strata-${_releasever}-x86_64-unknown-linux-gnu.tar.gz")
-sha256sums=('a63710ce626078ecc107105223680179a4437b8cb9fbce34d74e3d42c80330d0')
+sha256sums=('3a9559292fc5cd1e0038c57eee652691edfba3509bdac5ea55424d91bbf9adf4')
 
 package() {
   local dist="${srcdir}/strata-${_releasever}-${CARCH}-unknown-linux-gnu"
