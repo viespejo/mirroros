@@ -11,16 +11,48 @@ if runtime_ok and type(runtime) == "function" then
 else
     print("Cannot load Hyprland theme runtime; using provider defaults")
 end
+local gaps_in, gaps_out = 5, 10
+local runtime_dir, instance = os.getenv("XDG_RUNTIME_DIR"), os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
+if runtime_dir and runtime_dir ~= "" and instance and instance ~= "" then
+    local ok, saved_instance = pcall(dofile, runtime_dir .. "/mirroros/toggles/gaps.lua")
+    if ok and saved_instance == instance then gaps_in, gaps_out = 0, 0 end
+end
 hl.config({
     input = { kb_layout = require("/usr/share/mirroros/hypr/layouts.lua"), kb_options = "compose:ralt", repeat_delay = 230, repeat_rate = 62 },
-    ecosystem = { no_update_news = true },
-    dwindle = { preserve_split = true },
-    general = { border_size = 2, col = borders },
-    decoration = { active_opacity = 0.985, inactive_opacity = 0.96, blur = { enabled = false } },
-    group = { groupbar = { font_family = "monospace" } },
+    ecosystem = { no_update_news = true, no_donation_nag = true },
+    dwindle = { preserve_split = true, force_split = 2 },
+    scrolling = { column_width = 0.49 },
+    -- Unlike Omarchy, new windows join the stack instead of replacing its main window.
+    master = { new_status = "slave" },
+    general = {
+        layout = "dwindle", gaps_in = gaps_in, gaps_out = gaps_out, border_size = 2, col = borders,
+        resize_on_border = true, extend_border_grab_area = 8, hover_icon_on_border = true,
+    },
+    decoration = { rounding = 0, shadow = { enabled = false }, blur = { enabled = false } },
+    group = {
+        col = { border_active = borders.active_border, border_inactive = borders.inactive_border },
+        groupbar = {
+            font_size = 12,
+            font_family = "monospace",
+            font_weight_active = "ultraheavy",
+            font_weight_inactive = "normal",
+            indicator_height = 1,
+            indicator_gap = 5,
+            height = 22,
+            gaps_in = 5,
+            gaps_out = 0,
+            text_color = "rgb(ffffff)",
+            text_color_inactive = "rgba(ffffff90)",
+            col = { active = "rgba(00000040)", inactive = "rgba(00000020)" },
+            gradients = true,
+            gradient_rounding = 0,
+            gradient_round_only_edges = false,
+        },
+    },
     -- As Omarchy looknfeel.lua: without a shell background the compositor shows a plain color.
-    misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
+    misc = { disable_hyprland_logo = true, disable_splash_rendering = true, on_focus_under_fullscreen = 1 },
 })
+dofile("/usr/share/mirroros/hypr/animations.lua")
 
 -- Reference VM (QEMU) only. Hyprland 0.57 advertises only KMS-importable dmabuf formats by default, and the
 -- virtio-gpu primary plane offers XRGB8888 alone, so transparent client surfaces render black. Keep the full set.
@@ -50,6 +82,17 @@ hl.window_rule({
     name = "mirroros-terminal",
     match = { class = "^(foot|org\\.codeberg\\.dnkl\\.foot)$" },
     tag = "+terminal",
+})
+
+hl.window_rule({
+    name = "mirroros-foot-opacity",
+    match = { class = "^(foot|org\\.codeberg\\.dnkl\\.foot)$" },
+    opacity = "0.985 0.96",
+})
+hl.window_rule({
+    name = "mirroros-transparent-opacity",
+    match = { tag = "transparent" },
+    opacity = "0.985 0.96",
 })
 
 -- Approved Story 4.3 bindings. dofile runs them again at every configuration load; nothing is unbound at runtime.

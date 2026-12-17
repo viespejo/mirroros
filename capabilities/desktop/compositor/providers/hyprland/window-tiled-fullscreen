@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Adapted from Omarchy (MIT); see UPSTREAM.md.
+set -euo pipefail
+
+active=$(hyprctl activewindow -j)
+read -r fullscreen_client addr <<<"$(jq -r '[.fullscreenClient // 0, .address // ""] | @tsv' <<<"$active")"
+[[ $addr =~ ^0x[0-9a-fA-F]+$ ]] || exit 0
+if [[ $fullscreen_client == 2 ]]; then client=0; else client=2; fi
+hyprctl dispatch "hl.dsp.window.fullscreen_state({ window = \"address:$addr\", internal = 0, client = $client })" >/dev/null

@@ -7,12 +7,10 @@ import qs.Commons
 import qs.Ui
 
 // Adapted from Omarchy shell/plugins/bar/widgets/Workspaces.qml at
-// 7075b61c6aaa5d8589f6e816867508fc96dc49d9 (MIT, Copyright (c) David Heinemeier
-// Hansson). Changes: no monitor-workspaces state file (the block is the active
-// workspace's, Omarchy's own fallback); focus goes through hl.dsp.focus, since
-// the o.workspaces Lua helper is Omarchy's; the layout mode is read from
-// Hyprland's tiledLayout instead of omarchy-hyprland-workspace-layout-current;
-// the layout cycle on click is an integration point (no action); no ShellIpc.
+// 2ddeb691a80461c233759516d9ae3ecc971b6d36 (MIT, Copyright (c) David Heinemeier
+// Hansson). Changes: no monitor-workspaces state file (use the active block);
+// native Lua focus and tiledLayout reads; MirrorOS layout cycle and glyphs;
+// native workspaces IPC instead of ShellIpc; workspace numerals stay centered.
 BarWidget {
   id: root
   moduleName: "omarchy.workspaces"
@@ -124,15 +122,16 @@ BarWidget {
   }
 
   // The workspace each monitor shows carries its layout: a square tiles, a
-  // circle scrolls, and a triangle floats. Clicking it cycles to the next one,
-  // as Super + L does.
+  // circle scrolls, a triangle is master, and a rhombus is monocle. Clicking
+  // it cycles to the next layout, as Super + L does.
   property string activeMode: "dwindle"
   property bool modeStale: false
 
   function modeGlyph(mode) {
-    if (mode === "scrolling") return "󰝥"
-    if (mode === "floating") return "󰔶"
-    return "󱓻"
+    if (mode === "scrolling") return "󰝦"
+    if (mode === "master") return "󰔷"
+    if (mode === "monocle") return "󰜌"
+    return "󰝣"
   }
 
   // A layout only changes through the layout commands, which ask for a refresh,
@@ -168,10 +167,16 @@ BarWidget {
     readMode()
   }
 
-  // Integration point: Omarchy cycles the workspace layout here with
-  // omarchy-hyprland-workspace-layout-toggle (a compositor provider feature,
-  // outside the shell surfaces). The prototype does nothing on this click.
+  // The layout command acts on the focused workspace, so a click on another
+  // monitor's bar focuses that monitor first.
   function cycleLayout() {
+    if (!root.bar) return
+    var command = "/usr/share/mirroros/compositor/workspace-layout"
+    if (root.monitor && !root.monitor.focused) {
+      var focus = "hl.dsp.focus({ monitor = " + JSON.stringify(root.monitorName) + " })"
+      command = "hyprctl dispatch " + Util.shellQuote(focus) + " >/dev/null && " + command
+    }
+    root.bar.run(command)
   }
 
   // The tiledLayout Hyprland reports for a workspace, from hyprctl -j workspaces.
@@ -219,9 +224,9 @@ BarWidget {
       onStreamFinished: {
         var mode = root.tiledLayoutOf(text, root.modeProcWorkspace)
         // A read that started before a refresh may predate the change.
-        if (!mode || root.modeProcGeneration !== root.modeGeneration) return
-        root.modeCache[root.modeProcWorkspace] = mode
-        if (root.modeProcWorkspace === root.activeWorkspaceId()) root.activeMode = mode
+        if (root.modeProcGeneration !== root.modeGeneration) return
+        if (mode) root.modeCache[root.modeProcWorkspace] = mode
+        if (root.modeProcWorkspace === root.activeWorkspaceId()) root.activeMode = mode || "dwindle"
       }
     }
     onExited: {
@@ -230,6 +235,13 @@ BarWidget {
       // Deferred: the process still reports running while it signals exit.
       Qt.callLater(root.showActiveMode)
     }
+  }
+
+  // A cycle changes the mode without switching workspaces. Refresh every bar.
+  IpcHandler {
+    target: "workspaces"
+
+    function refresh(): void { root.broadcast("refresh") }
   }
 
   readonly property real trailingGap: root.vertical ? 0 : Style.spaceReal(1.5)

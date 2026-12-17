@@ -152,6 +152,14 @@ kb_assert_delivery() {
   grep -q '^(defchordsv2$' "$map"
 }
 
+@test "the Ferris navigation layer emits previous and next workspace chords" {
+  local nav
+  nav=$(awk '/^\(deflayermap \(nav\)/ { inside = 1; next } /^\)/ { inside = 0 } inside' "$KB_STEP/ferris.kbd")
+  grep -qxF '  z (t! prefer nop4 f10 M-pgdn)' <<< "$nav"
+  grep -qxF '  / M-pgup' <<< "$nav"
+  refute grep -qE 'workspace-(up|down)|mwheel' <(kb_code "$KB_STEP/ferris.kbd")
+}
+
 @test "the restore unit is an enable-only oneshot of the graphical session" {
   local unit="$KB_STEP/mirroros-keyboard-mode.service"
   for line in 'PartOf=graphical-session.target' 'After=graphical-session.target' 'Type=oneshot' \

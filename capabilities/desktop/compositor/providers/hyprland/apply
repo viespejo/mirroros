@@ -13,6 +13,12 @@ cfg_system_file "$STEP_DIR/omasnap/screenshot-backend" /usr/share/mirroros/compo
 for action in color ocr qr; do
   cfg_tracked_file "$STEP_DIR/capture-extras/$action-backend" "/usr/share/mirroros/compositor/$action-backend" 0755
 done
+cfg_tracked_file "$STEP_DIR/workspace-layout" /usr/share/mirroros/compositor/workspace-layout 0755
+cfg_tracked_file "$STEP_DIR/window-promote" /usr/share/mirroros/compositor/window-promote 0755
+cfg_tracked_file "$STEP_DIR/desktop-toggle" /usr/share/mirroros/compositor/desktop-toggle 0755
+for action in window-pop window-close-all window-tiled-fullscreen window-transparency; do
+  cfg_tracked_file "$STEP_DIR/$action" "/usr/share/mirroros/compositor/$action" 0755
+done
 ocr_languages_file="$(cfg_path /usr/share/mirroros/compositor/ocr-languages)"
 if [[ -L "$ocr_languages_file" || ( -e "$ocr_languages_file" && ! -f "$ocr_languages_file" ) ]]; then
   printf 'Conflict: ocr-languages is not a regular file; move it aside, then rerun configure.\n' >&2
@@ -43,6 +49,9 @@ cfg_system_file "$STEP_DIR/display" /usr/share/mirroros/hardware/display 0755
 cfg_tracked_file "$STEP_DIR/theme-loader.lua" /usr/share/mirroros/hypr/theme-loader.lua 0644
 cfg_tracked_file "$STEP_DIR/theme-validation.lua" /usr/share/mirroros/hypr/theme-validation.lua 0644
 cfg_tracked_file "$STEP_DIR/theme-runtime.lua" /usr/share/mirroros/hypr/theme-runtime.lua 0644
+cfg_tracked_file "$STEP_DIR/animations.lua" /usr/share/mirroros/hypr/animations.lua 0644
+cfg_tracked_file "$STEP_DIR/workspace-layouts.lua" /usr/share/mirroros/hypr/workspace-layouts.lua 0644
+cfg_tracked_file "$STEP_DIR/qconsole.lua" /usr/share/mirroros/hypr/qconsole.lua 0644
 cfg_tracked_file "$STEP_DIR/defaults.lua" /usr/share/mirroros/hypr/defaults.lua 0644
 cfg_tracked_file "$STEP_DIR/personal-loader.lua" /usr/share/mirroros/hypr/personal-loader.lua 0644
 cfg_user_script "$STEP_DIR/prepare-hyprland" "$(base64 -w 0 < "$STEP_DIR/hyprland.lua")"
@@ -62,6 +71,12 @@ cfg_require cfg_system_file_present /usr/share/mirroros/compositor/screenshot-ba
 for action in color ocr qr; do
   cfg_require cfg_tracked_file_present "/usr/share/mirroros/compositor/$action-backend"
 done
+cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/workspace-layout
+cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/window-promote
+cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/desktop-toggle
+for action in window-pop window-close-all window-tiled-fullscreen window-transparency; do
+  cfg_require cfg_tracked_file_present "/usr/share/mirroros/compositor/$action"
+done
 cfg_require cmp -s -- "$ocr_languages_file" <(printf '%s\n' "$CFG_HYPRLAND_OCR_LANGUAGES")
 cfg_require cfg_system_file_present /etc/environment.d/60-mirroros-omasnap.conf
 cfg_require cfg_user_file_present .config/omasnap/omasnap.conf
@@ -80,6 +95,9 @@ cfg_require cfg_system_file_present /usr/share/mirroros/hardware/display
 cfg_require cfg_tracked_file_present /usr/share/mirroros/hypr/theme-loader.lua
 cfg_require cfg_tracked_file_present /usr/share/mirroros/hypr/theme-validation.lua
 cfg_require cfg_tracked_file_present /usr/share/mirroros/hypr/theme-runtime.lua
+cfg_require cfg_tracked_file_present /usr/share/mirroros/hypr/animations.lua
+cfg_require cfg_tracked_file_present /usr/share/mirroros/hypr/workspace-layouts.lua
+cfg_require cfg_tracked_file_present /usr/share/mirroros/hypr/qconsole.lua
 cfg_require cfg_tracked_file_present /usr/share/mirroros/hypr/defaults.lua
 cfg_require cfg_tracked_file_present /usr/share/mirroros/hypr/personal-loader.lua
 cfg_require cfg_user_file_present .config/hypr/hyprland.lua

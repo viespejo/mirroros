@@ -48,6 +48,27 @@ test('browser launch chords are registered and reject duplicates', () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
+test('console chords reject duplicate ids and normalized chords', () => {
+  const provider = new URL('../../../../capabilities/desktop/compositor/providers/hyprland/', import.meta.url).pathname;
+  const result = spawnSync('lua', ['-e', `
+    local function noop() return {} end
+    local dsp = setmetatable({}, {
+      __index = function() return setmetatable({}, { __index = function() return noop end, __call = noop }) end
+    })
+    hl = { dsp = dsp, bind = noop }
+    MirrorOSStageBindings = true
+    dofile(arg[1] .. '/shell-bindings.lua')
+    dofile(arg[1] .. '/window-bindings.lua')
+    for _, keys in ipairs({ 'super + code:49', 'SHIFT + SUPER + code:49' }) do
+      local ok, err = pcall(MirrorOSKeys.bind, 'personal.console', keys, 'Duplicate', {})
+      assert(not ok and err:find('repeated chord', 1, true), err)
+    end
+    local ok, err = pcall(MirrorOSKeys.bind, 'qconsole.toggle', 'SUPER + F12', 'Duplicate', {})
+    assert(not ok and err:find('repeated binding id', 1, true), err)
+  `, '-', provider], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('Hyprland verifier accepts duplicate clipboard chords', { skip: !existsSync(hyprland) }, (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'mirroros-hypr-duplicate-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

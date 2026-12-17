@@ -131,8 +131,29 @@ Item {
     return out
   }
 
+  function displayKeys(keys) {
+    // US keycap labels for physical XKB codes and readable names for input events.
+    var labels = {
+      "code:20": "-", "code:21": "=", "code:34": "[", "code:35": "]", "code:49": "`", "code:201": "F23",
+      "mouse:272": "Left mouse button", "mouse:273": "Right mouse button", "mouse:274": "Middle mouse button",
+      mouse_up: "Scroll up", mouse_down: "Scroll down",
+      "switch:on:lid switch": "Lid closed", "switch:off:lid switch": "Lid opened",
+      xf86audiolowervolume: "Volume down", xf86audioraisevolume: "Volume up", xf86audiomute: "Mute audio",
+      xf86audiomicmute: "Mute microphone", xf86audionext: "Next track", xf86audioprev: "Previous track",
+      xf86audiopause: "Pause media", xf86audioplay: "Play media",
+      xf86monbrightnessdown: "Brightness down", xf86monbrightnessup: "Brightness up", xf86poweroff: "Power button"
+    }
+    var start = keys.lastIndexOf(" + ")
+    start = start < 0 ? 0 : start + 3
+    var key = keys.slice(start).toLowerCase()
+    var digit = /^code:1([0-9])$/.exec(key)
+    if (digit) return keys.slice(0, start) + String((Number(digit[1]) + 1) % 10)
+    return Object.prototype.hasOwnProperty.call(labels, key) ? keys.slice(0, start) + labels[key] : keys
+  }
+
   function optionFor(record) {
-    var label = record.description ? record.keys + " → " + record.description : record.keys
+    var keys = root.displayKeys(record.keys)
+    var label = record.description ? keys + " → " + record.description : keys
     var notes = []
     if (!record.description) notes.push("No description")
     if (!record.launchable) notes.push("Not launchable from help")
@@ -141,13 +162,16 @@ Item {
 
   // Maps a selector result (label, or label + TAB + subtext) back to its record.
   function recordForSelection(selection) {
+    var found = null
     for (var i = 0; i < root.records.length; i++) {
       var option = root.optionFor(root.records[i])
       var parts = option.split("\t")
       if (parts.length > 1) parts.shift()
-      if (parts.join("\t") === selection) return root.records[i]
+      if (parts.join("\t") !== selection) continue
+      if (found) return null
+      found = root.records[i]
     }
-    return null
+    return found
   }
 
   function dispatch(record) {

@@ -1,0 +1,70 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Adapted from Omarchy's workspace layout toggle (MIT); see UPSTREAM.md.
+set -euo pipefail
+
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --reverse ) ]]; then
+  printf 'Usage: %s [--reverse]\n' "${0##*/}" >&2
+  exit 2
+fi
+
+runtime="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is required}/mirroros"
+modes_dir="$runtime/workspace-layouts"
+umask 077
+mkdir -p "$runtime"
+exec 9>"$runtime/workspace-layout.lock"
+flock 9
+
+active=$(hyprctl activeworkspace -j)
+read -r workspace current <<< "$(jq -r '[.id, (.tiledLayout // "")] | @tsv' <<< "$active")"
+# Named and special workspaces have negative ids, which are also relative selectors.
+[[ $workspace =~ ^[1-9][0-9]*$ ]] || exit 1
+case "${1:-}:$current" in
+  :scrolling|--reverse:monocle) mode=master ;;
+  :master|--reverse:dwindle) mode=monocle ;;
+  :monocle|--reverse:scrolling) mode=dwindle ;;
+  --reverse:master) mode=scrolling ;;
+  --reverse:*) mode=monocle ;;
+  *) mode=scrolling ;;
+esac
+
+apply="MirrorOSLayouts.workspace_mode({ workspace = \"$workspace\", mode = \"$mode\" })"
+file="$modes_dir/$workspace.lua"
+
+notify_layout() {
+  local state="$runtime/workspace-layout-notification" last=0 id
+  if [[ -r $state ]]; then
+    read -r last < "$state" || last=0
+    [[ $last =~ ^[0-9]+$ ]] || last=0
+  fi
+  if id=$(/usr/share/mirroros/shell/notifications/mirroros-notification-send -p -r "$last" -g 󱂬 "$1") &&
+    [[ $id =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "$id" > "$state"
+  fi
+}
+
+save_mode() {
+  local temporary
+  if [[ $mode == dwindle ]]; then
+    rm -f -- "$file"
+    return
+  fi
+  mkdir -p "$modes_dir" && temporary=$(mktemp "$modes_dir/.layout.XXXXXX") || return 1
+  if printf '%s\n' "$apply" > "$temporary" && mv -fT -- "$temporary" "$file"; then
+    return
+  fi
+  rm -f -- "$temporary"
+  return 1
+}
+
+if ! result=$(hyprctl eval "$apply") || [[ $result != ok ]]; then
+  notify_layout 'Could not change workspace layout' || true
+  exit 1
+fi
+
+message="Workspace layout: ${mode^}"
+if ! save_mode; then
+  message+=" (not saved for reload)"
+fi
+notify_layout "$message" || true
+qs ipc -p /usr/share/mirroros/shell call workspaces refresh >/dev/null 2>&1 || true

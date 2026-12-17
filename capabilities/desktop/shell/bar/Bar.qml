@@ -12,7 +12,7 @@ import "BarModel.js" as BarModel
 // Adapted from Omarchy shell/plugins/bar/Bar.qml at
 // 7075b61c6aaa5d8589f6e816867508fc96dc49d9 (MIT, Copyright (c) David Heinemeier
 // Hansson). Fixed top/opaque subset with static widget components. No plugin
-// host, drag/pool, notch, transparency, hide flag or tray-section module host.
+// host, drag/pool, notch, transparency or tray-section module host.
 // Panel coordination (popout card and morph, Tab switching, focused-monitor
 // routing and positional panels) is adapted from the same file at v4.5.0
 // (ac2690cd7be4f47e4a255f5e2e78d904d436b068). MirrorOS divergences: routing
@@ -26,7 +26,10 @@ Item {
   property var barConfig: ({})
   readonly property string position: "top"
   readonly property bool vertical: false
-  readonly property bool barHidden: false
+  property bool barHidden: false
+  readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
+  readonly property string waylandDisplay: Quickshell.env("WAYLAND_DISPLAY") || ""
+  property string barSession: ""
   readonly property int barSize: Style.bar.sizeHorizontal
   readonly property string fontFamily: Style.font.family
   readonly property color foreground: Commons.Color.bar.text
@@ -299,6 +302,50 @@ Item {
     return id ? requestPanel(id, "toggle") : "unknown"
   }
 
+  // A new Wayland socket starts with a visible bar, even if the runtime directory survives logout.
+  Process {
+    command: ["stat", "-Lc", "%d:%i:%w", "--", root.waylandDisplay.startsWith("/")
+      ? root.waylandDisplay : root.runtimeDir + "/" + root.waylandDisplay]
+    running: root.runtimeDir !== "" && root.waylandDisplay !== ""
+    stdout: StdioCollector { id: socketIdentity }
+    onExited: (exitCode) => {
+      if (exitCode !== 0) return
+      root.barSession = socketIdentity.text.trim()
+      root.barHidden = root.barSession !== "" && visibilityFlag.text() === root.barSession
+    }
+  }
+
+  FileView {
+    id: visibilityFlag
+    path: root.runtimeDir === "" ? "" : root.runtimeDir + "/mirroros-bar-hidden"
+    blockLoading: true
+    blockWrites: true
+    atomicWrites: true
+    printErrors: false
+    onSaveFailed: (error) => console.warn("Cannot save bar visibility:", error)
+  }
+
+  function setBarHidden(hidden) {
+    if (barSession === "") return "unavailable"
+    if (barHidden !== hidden) {
+      visibilityFlag.setText(hidden ? barSession : "")
+      barHidden = hidden
+      if (hidden) {
+        requestPopout(null)
+        clearTooltip()
+      }
+    }
+    return barHidden ? "hidden" : "visible"
+  }
+
+  IpcHandler {
+    target: "bar"
+    function state(): string { return root.barSession === "" ? "unavailable" : root.barHidden ? "hidden" : "visible" }
+    function toggle(): string { return root.setBarHidden(!root.barHidden) }
+    function on(): string { return root.setBarHidden(false) }
+    function off(): string { return root.setBarHidden(true) }
+  }
+
   // Panel IPC, declared once for the whole bar (never per bar instance) and
   // routed like the keyboard shortcuts. Targets use plain names.
   IpcHandler {
@@ -488,14 +535,14 @@ Item {
 
   component BarPanel: PanelWindow {
     id: barWindow
-    visible: !remapGuard.remapping
+    visible: !root.barHidden && !remapGuard.remapping
     ScreenMoveRemap {
       id: remapGuard
       window: barWindow
     }
     anchors { top: true; left: true; right: true }
     implicitHeight: root.barSize
-    exclusionMode: ExclusionMode.Auto
+    exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Auto
     color: root.background
     surfaceFormat.opaque: false
     WlrLayershell.namespace: "mirroros-bar"

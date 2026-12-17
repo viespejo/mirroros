@@ -51,20 +51,19 @@ See [MIT notice](capture-extras/LICENSE.omarchy) and [capture command sources](.
 | Destination | Method | Source | Changes / scope |
 |---|---|---|---|
 | `shell-bindings.lua` | Adapted | `default/hypr/bindings/utilities.lua` 1-2, 7-10, 130; `default/hypr/bindings/input-method.lua` 19-20 | Keys and descriptions for menus, help, notifications and lock; MirrorOS registry helper, native `qs ipc` targets on the installed shell, XKB layout switching instead of fcitx (SUPER+I and SUPER+Shift+I run the owned `/usr/share/mirroros/keyboard/keyboard-mode next`/`prev`, which also cycles Ferris mode, ADR 0033, plan 02-44), `loginctl lock-session`. SUPER+D (Apps) and the SUPER+apostrophe / SUPER+Alt+apostrophe Ferris Sweep forms are MirrorOS additions. Panel chords SUPER+Ctrl+A/B/D/N/P and SUPER+Ctrl+1..9 follow Omarchy v4.5.0 (`ac2690c`) `default/hypr/bindings/utilities.lua` 113-115, 118, 119, 122-131, dispatched through `hl.dsp.global("mirroros:<name>")` to the shell's GlobalShortcut set instead of `omarchy-shell`; The six notification comma chords follow Omarchy v4.5.0 (`ac2690c`), `default/hypr/bindings/utilities.lua` 24-29, through MirrorOS notification IPC, including manual silencing instead of a panel. SUPER+Ctrl+Alt+D (calendar, plan 02-32) follows the same file, line 116; SUPER+Ctrl+Alt+E (world clock, plan 02-33) follows the same file, line 117; SUPER+Ctrl+Alt+W (weather panel) is a MirrorOS assignment (Omarchy 4.5 line 110 sends a weather notification through `omarchy-*`). SUPER+Ctrl+R, SUPER+Ctrl+Alt+R and SUPER+Shift+Ctrl+R (set, show and clear reminders, plan 02-34) follow the same file, lines 104-106: set opens the shell's `reminders` IPC prompt instead of the Omarchy menu, and show/clear run the owned `/usr/share/mirroros/reminders/reminder` instead of `omarchy-reminder`. SUPER+Ctrl+E (Emojis, plan 02-44) follows Omarchy `2eb7eb320a4eb03a721cbaf3fb3af1bc726404d6` `default/hypr/bindings/utilities.lua` line 3: it toggles the shell's `emoji` IPC picker instead of the `omarchy.emojis` panel. |
-| `window-bindings.lua` | Adapted | `default/hypr/bindings/tiling.lua` 1-2, 5-8, 10, 17-20, 23-27, 30-34, 40-61, 63-76, 78-99, 101-103; `default/hypr/bindings/utilities.lua` 121-128; `default/hypr/bindings/applications.lua` 2, 12; `bin/omarchy-launch-terminal-tmux`; `applications.lua` 4-5 and `bin/omarchy-cmd-terminal-cwd` at `origin/quattro` `2d33fd5973eb349c3f7e3ae56e6c293516cc4e18` | Keys, descriptions and dispatcher shapes; the file manager keys run Strata through `uwsm app` and the owned `/usr/share/mirroros/files/files-cwd` (desktop/files) instead of Omarchy commands; workspaces are global with native dispatchers instead of the per-monitor helper; monitor moves use a direction selector; SUPER+Tab is back-and-forth (`previous`); SUPER+Shift+Tab and SUPER+Ctrl+Tab are not bound; terminals run Foot through `uwsm app`; Alt+Tab and Alt+Shift+Tab are one Lua function each (cycle, then bring to top). |
+| `window-bindings.lua` | Adapted | `default/hypr/bindings/tiling.lua` at `2ddeb691a80461c233759516d9ae3ecc971b6d36` (MIT); `default/hypr/bindings/utilities.lua` 121-128; `default/hypr/bindings/applications.lua` 2, 12; `bin/omarchy-launch-terminal-tmux`; `applications.lua` 4-5 and `bin/omarchy-cmd-terminal-cwd` at `origin/quattro` `2d33fd5973eb349c3f7e3ae56e6c293516cc4e18` | Keys, descriptions and dispatcher shapes; the file manager keys run Strata through `uwsm app` and the owned `/usr/share/mirroros/files/files-cwd` (desktop/files) instead of Omarchy commands; workspaces are global with native dispatchers instead of the per-monitor helper; monitor moves use a direction selector; SUPER+Tab is back-and-forth (`previous`); SUPER+Shift+Tab and SUPER+Ctrl+Tab are not bound; terminals run Foot through `uwsm app`; Alt+Tab cycles then raises; Alt+Shift+Tab lowers then cycles back. When a tiled window is focused in monocle, both instead use Hyprland's native tiled cycle without changing window stacking. Each chord uses one registered Lua function. Story 4.8 deviations are listed below. |
 | `clipboard-bindings.lua` | Adapted | `default/hypr/bindings/clipboard.lua` at `quattro` `520c3ed969d30b58defe03eb19d603f32b4cb002` (MIT) | Universal SUPER+A/C/V/X and SUPER+Ctrl+V; explicit `send_key_state` down/up with a 50 ms oneshot timer and no window target; terminal tag detection strips one trailing `*`. MirrorOS registry ids replace `o.bind`; history dispatches `hl.dsp.global("mirroros:clipboard")` instead of an Omarchy panel; no Omarchy universal-paste export. |
 
-`hyprland.lua`, `defaults.lua` and `personal-loader.lua` are original MirrorOS configuration. The provider's `dwindle.preserve_split = true` follows the observed need of
-SUPER+J (togglesplit) and matches Omarchy `default/hypr/looknfeel.lua` 93-95. The active border uses the
+`hyprland.lua` and `personal-loader.lua` are original MirrorOS configuration. See Story 4.8 below for adaptations in
+`defaults.lua`. The active border uses the
 reviewed fixed theme accent `#509475`; the inactive border uses Hyprland's native `rgba(595959aa)` default.
 The provider retains those literals as fallback and optionally resolves the reviewed product theme, loads its
 Lua as text with an empty global environment, and validates both border values before applying them. A missing,
 untrusted or invalid theme leaves the fallback. Checks are point-in-time and cannot protect against concurrent
-privileged changes; an empty environment is not a resource sandbox. The provider separately sets a 2 px border,
-active opacity 0.985, inactive opacity 0.96 and disables blur, without application-specific exceptions. The group bar
-requests the generic `monospace` family (`group.groupbar.font_family`), resolved by the `visual/typography` Fontconfig
-policy (Story 4.8); this is original MirrorOS configuration. Configure
-migrates only exact previous Tokyo Night, jade or themed `hyprland.lua` deliveries; modified files and links are preserved.
+privileged changes; an empty environment is not a resource sandbox. Configure
+migrates only allowlisted, byte-for-byte previous `hyprland.lua` deliveries. The pre-Story 4.8 entry point with
+screenshot bindings is allowlisted so existing managed sessions load the new layout and console modules. A managed
+header alone does not permit replacement; modified files and links are preserved.
 A pre-existing `hyprland.conf` is also left untouched. The accent must stay in sync with the fixed palette.
 The entry point loads product defaults, then existing user-owned `~/.config/hypr/{monitors,input,looknfeel,bindings,autostart}.lua` in that order. These are executable personal Lua, not trusted product theme files; configure creates commented monitor and bindings templates only when absent and never overwrites personal layers or links. Missing files are ignored, errors are reported and later layers continue, but changes made before an error are not rolled back. Use `MirrorOSKeys.bind` for new registered personal bindings; it rejects duplicate registered chords. Use `MirrorOSKeys.replace(id, description, dispatcher)` in personal `bindings.lua` to replace an existing registered action without changing its chord or options. Unknown ids, repeated replacements and invalid dispatchers are rejected. Bindings are staged until the personal binding layer has run, then registered and exported, including after a personal-file error; earlier personal changes are not rolled back. Direct `hl.bind` can bypass that registry and create duplicate chords. The shell leaves rows sharing a registered id non-launchable; an attended guest test confirmed that two direct bindings on the same chord both dispatched; graphical help with duplicate bindings remains unverified. Isolated config verification covers loading and fallback.
 
@@ -207,16 +206,59 @@ permanent fallback. The down/up split follows upstream's workaround for
 Automated tests cover mapping, deferred release, registry export and exact migration; graphical behavior in Foot,
 applications and shell panel fields remains subject to the plan's laboratory checkpoint.
 
-## Update news
+## Story 4.8 appearance and animations
 
-`defaults.lua` sets `ecosystem.no_update_news = true` to suppress Hyprland's own update-news popup in the
-managed user session, including subsequent logins. This is original MirrorOS configuration using the native
-option defined in [Hyprland v0.57.0 ConfigValues.cpp](https://github.com/hyprwm/Hyprland/blob/v0.57.0/src/config/values/ConfigValues.cpp)
-and documented in the [Hyprland configuration options](https://wiki.hypr.land/configuring/core/config-options/).
-No upstream code is copied. Donation prompts, permission controls, configuration errors and the greeter's
-configuration are unchanged; no private version-tracking state is written by MirrorOS. Personal layers can
-override this default. The regression test executes the defaults twice with a stubbed Lua API; attended
-logout/login validation remains pending.
+These adaptations follow Omarchy [`2ddeb691a`](https://github.com/omacom/omarchy/tree/2ddeb691a80461c233759516d9ae3ecc971b6d36)
+(MIT, David Heinemeier Hansson; see the notice above). `defaults.lua` takes geometry, border resizing,
+decoration, group bar, dwindle and scrolling options, and fullscreen focus take-over from
+`default/hypr/looknfeel.lua`. Group borders reuse the MirrorOS theme colors; the upstream `monospace`
+family resolves through the `visual/typography` Fontconfig policy. Master puts new windows in the stack
+(`slave`), unlike Omarchy. The 0.985/0.96 opacity pair follows `default/hypr/helpers.lua`: MirrorOS
+applies it only to Foot and `transparent`-tagged windows using native rules rather than Omarchy's helper.
+
+`animations.lua` adapts the curves and leaves of `default/hypr/looknfeel.lua` and the special workspace
+leaves of `default/hypr/qconsole.lua`. MirrorOS adds one mode selector (`all`, `console`, `none`), with a
+warning and `all` fallback for unknown values. `console` enables only the special workspace slides.
+
+## Story 4.8 workspace layouts
+
+`workspace-layout` and `workspace-layouts.lua` adapt Omarchy's `bin/omarchy-hyprland-workspace-layout-toggle`,
+`default/hypr/workspace-layouts.lua` and the `workspace_mode` rule from `default/hypr/workspace-modes.lua` at
+[`2ddeb691a`](https://github.com/omacom/omarchy/tree/2ddeb691a80461c233759516d9ae3ecc971b6d36)
+(MIT, David Heinemeier Hansson; see the notice above). MirrorOS retains the Lua call record under a MirrorOS
+namespace, stores layouts in the runtime directory, reads `tiledLayout` directly, and cycles four native tiling
+layouts in either direction with no floating mode, dock, titlebars or Omarchy CLI/i18n. The shared notification
+sender replaces the previous notice and a neutral `workspaces` IPC target refreshes the bar. `window-promote`
+is MirrorOS-owned and sends native layout messages for dwindle, scrolling and master.
+
+## Story 4.8 window bindings and console
+
+The tiling base and the following adaptations use Omarchy `2ddeb691a` (MIT, David Heinemeier Hansson; see the
+notice above). Global workspaces 1–10, back-and-forth SUPER+Tab, SUPER+P pseudo and the existing display scaling
+bindings are retained. SUPER+Next (Page Down) goes to the previous workspace and SUPER+Prior (Page Up) to
+the next on the focused monitor. SUPER+wheel down/up go in the same directions as Page Down/Up.
+SUPER+L cycles layouts forward and SUPER+Shift+L cycles backward; SUPER+M promotes rather than minimizing to the dock.
+The layout-specific scrolling
+and master chords are MirrorOS additions and only send messages to their corresponding layout. The scratchpad
+keeps SUPER+S and SUPER+Alt+S; the physical key above Tab now controls the console. No dock, agent workspace,
+Omarchy's SUPER+Alt+L reverse chord, XF86Display or window-width save/restore is imported.
+
+| Destination | Omarchy source | MirrorOS deviations |
+|---|---|---|
+| `window-close-all` | `bin/omarchy-hyprland-window-close-all` | Close all clients in a batch and focus global workspace 1; no process wait or per-monitor helper. |
+| `window-pop` | `bin/omarchy-hyprland-window-pop` | Centered up to 1300×900, clamped to the window monitor's usable logical area; explicit float/retile, Lua dispatchers only. |
+| `window-tiled-fullscreen` | `bin/omarchy-hyprland-window-tiled-fullscreen-toggle` | Target the active window by address; Lua dispatcher only. |
+| `window-transparency` | `bin/omarchy-hyprland-window-transparency-toggle` | Retain the transparent tag and opaque override without Omarchy CLI metadata. |
+| `qconsole.lua` | `default/hypr/qconsole.lua` | Seed Foot with `tmux new-session -A -s qconsole` rather than an agent. Use the full usable width even with one window; animations are owned by `animations.lua`; no bar integration. |
+
+## Update news and donation prompts
+
+Both `defaults.lua` and `greeter/hyprland.lua` set `ecosystem.no_update_news` and `ecosystem.no_donation_nag`
+to suppress both Hyprland popups. This follows `default/hypr/envs.lua` and `default/splash/greeter.lua` at
+the Story 4.8 Omarchy pin above, using native options from
+[Hyprland v0.57.0 ConfigValues.cpp](https://github.com/hyprwm/Hyprland/blob/v0.57.0/src/config/values/ConfigValues.cpp).
+No private version-tracking state is written. Personal layers can override the session defaults. Stubbed
+Lua tests cover both configurations on repeated loads; attended validation remains pending.
 
 ## Monitor defaults
 
@@ -242,7 +284,9 @@ that runtime bindings do not survive a configuration reload, and Omarchy's `defa
 own modules from `package.loaded` at each load, which indicates that the Lua state persists across reloads; `dofile`
 therefore runs the files again where `require` would not. A repeated id or chord is a source error caught before
 delivery by `tests/capabilities/desktop/hyprland-bindings.test.mjs`. Reload behavior in a real session is verified
-only by the separately authorized session test, not by these sources.
+only by the separately authorized session test, not by these sources. The master orientation shortcut checks the
+layout receiving the message, so it does not dispatch `orientationnext` in other layouts. Super+Shift+Arrow swaps
+tiled windows as upstream and moves floating windows by 32 logical pixels per press without adding a chord.
 
 ## Maintenance registration
 
@@ -250,8 +294,11 @@ Maintenance registers `omasnap` under [ADR 0039](../../../../../docs/adr/0039-in
 
 ## Reserved and unbound
 
-Approved but not bound, because no owner implements the action yet: SUPER+Shift+Space (bar toggle; the shell has no
-bar IPC), SUPER+Ctrl+I (idle-lock toggle; no owned hypridle control), SUPER+Shift+T (TUI system monitor not chosen),
+The Story 4.8 bar toggle uses SUPER+Alt+Space in place of SUPER+Shift+Space to avoid the Ferris Shift+Space
+punctuation behavior. This reassigns the former Apps alias; SUPER+D still opens Apps.
+
+Approved but not bound, because no owner implements the action yet: SUPER+Ctrl+I (idle-lock toggle; no owned
+hypridle control), SUPER+Shift+T (TUI system monitor not chosen),
 SUPER+L / SUPER+Alt+L (workspace layout cycling), and the Story 4.5
 editor keys and ALT+PRINT. SUPER+Shift+B and SUPER+Shift+Return open the default HTTPS handler;
 SUPER+Shift+Alt+B requests its private window (plan 02-43, DEC-012/DEC-013). These chords use the MirrorOS

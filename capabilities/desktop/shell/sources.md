@@ -43,7 +43,7 @@ The UTF-8 run emitted no QML warnings or errors. Only the temporary test list wa
 Apps now follows the application grid in the latest stable Omarchy release, v4.5.0
 (`ac2690cd7be4f47e4a255f5e2e78d904d436b068`), checked through GitHub's latest-release API and the pinned
 repository sources, not development-host package contents. See [UPSTREAM.md](UPSTREAM.md#apps-grid-omarchy-450).
-The root Apps row and direct routes (SUPER+D and SUPER+ALT+SPACE) share the same centered, screen-bounded
+The root Apps row and direct route (SUPER+D) share the same centered, screen-bounded
 seven-column/four-row grid. Search keeps the card centered; names wrap to two lines. Arrows move by cell or
 column count and clamp at either end; Enter launches, Escape clears a filter before closing, and empty-filter
 Backspace retains menu back-navigation. Provider updates retain selection by app identity. No dock or software

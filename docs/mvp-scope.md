@@ -173,6 +173,12 @@ Neovim, Pi, and the browser are owned by their own configuration and are not lis
 - Switch the monitor layout between external, mirrored, and laptop only (Story 4.4; [hardware procedure](procedures/hardware.md))
 - Toggle the dropdown terminal scratchpad
 
+Reviewed Story 4.8 additions ([window-management procedure](procedures/window-management.md)):
+
+- Cycle the layout of the current workspace
+- Promote the focused window to the main position
+- Toggle a distraction-free desktop (hide the bar and window gaps)
+
 **Desktop operations**
 
 - Capture a region

@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Adapted from Omarchy (MIT); see UPSTREAM.md.
+set -euo pipefail
+
+clients=$(hyprctl clients -j)
+batch=$(jq -r '[.[].address | strings | select(test("^0x[0-9a-fA-F]+$")) | "dispatch hl.dsp.window.close({ window = \"address:\(.)\" })"] | join(" ; ")' <<<"$clients")
+if [[ -n $batch ]]; then
+  hyprctl --batch "$batch" >/dev/null
+fi
+hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })' >/dev/null

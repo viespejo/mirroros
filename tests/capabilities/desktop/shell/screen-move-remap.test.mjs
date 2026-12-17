@@ -18,6 +18,7 @@ test('screen remap guard is registered in the explicit UI module', () => {
 
 test('the bar folds the output-position remap guard into its visibility', () => {
   const source = readFileSync(new URL('bar/Bar.qml', shell), 'utf8');
-  assert.match(source, /visible: !remapGuard\.remapping/);
+  assert.match(source, /visible: !root\.barHidden && !remapGuard\.remapping/);
+  assert.match(source, /exclusionMode: root\.barHidden \? ExclusionMode\.Ignore : ExclusionMode\.Auto/);
   assert.match(source, /ScreenMoveRemap\s*\{\s*id: remapGuard\s*window: barWindow/);
 });

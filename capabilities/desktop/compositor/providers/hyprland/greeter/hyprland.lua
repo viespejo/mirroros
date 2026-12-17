@@ -7,6 +7,7 @@ hl.config({
         disable_splash_rendering = true,
     },
     animations = { enabled = false },
+    ecosystem = { no_update_news = true, no_donation_nag = true },
 })
 
 -- Layout switching as in the session (ADR 0015); the helper records the active layout for the SDDM theme.

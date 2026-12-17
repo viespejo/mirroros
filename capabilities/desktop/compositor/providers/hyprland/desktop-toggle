@@ -1,0 +1,61 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+set -euo pipefail
+
+case ${1:-} in
+  bar|gaps|desktop) ;;
+  *) printf 'Usage: desktop-toggle bar|gaps|desktop\n' >&2; exit 2 ;;
+esac
+
+bar=(qs ipc -p /usr/share/mirroros/shell call bar)
+if [[ $1 == bar ]]; then
+  exec "${bar[@]}" toggle
+fi
+
+instance=${HYPRLAND_INSTANCE_SIGNATURE:-}
+[[ $instance =~ ^[[:alnum:]_.-]+$ ]] || exit 1
+runtime="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is required}/mirroros/toggles"
+umask 077
+mkdir -p "$runtime"
+exec 9>"$runtime/desktop.lock"
+flock 9
+flag="$runtime/gaps.lua"
+record="return \"$instance\""
+hidden_gaps=false
+if [[ -f $flag && $(< "$flag") == "$record" ]]; then hidden_gaps=true; fi
+
+set_gaps() {
+  local inner=5 outer=10 result
+  if [[ $1 == on ]]; then inner=0; outer=0; fi
+  result=$(hyprctl eval "hl.config({ general = { gaps_in = $inner, gaps_out = $outer } })") || return 1
+  [[ $result == ok ]] || { printf '%s\n' "$result" >&2; return 1; }
+  if [[ $1 == on ]]; then
+    temporary=$(mktemp "$runtime/.gaps.XXXXXX")
+    trap 'rm -f -- "$temporary"' EXIT
+    printf '%s\n' "$record" > "$temporary"
+    mv -fT -- "$temporary" "$flag"
+  else
+    rm -f -- "$flag"
+  fi
+}
+
+case $1 in
+  gaps)
+    if $hidden_gaps; then set_gaps off; else set_gaps on; fi
+    ;;
+  desktop)
+    state=$("${bar[@]}" state)
+    case $state in
+      hidden|visible) ;;
+      *) printf 'Bar state unavailable\n' >&2; exit 1 ;;
+    esac
+    # Leave only if both halves are active, as in Omarchy's desktop toggle.
+    if [[ $state == hidden ]] && $hidden_gaps; then
+      set_gaps off
+      "${bar[@]}" on
+    else
+      if ! $hidden_gaps; then set_gaps on; fi
+      if [[ $state == visible ]]; then "${bar[@]}" off; fi
+    fi
+    ;;
+esac

@@ -14,6 +14,7 @@ local function load_defaults(vendor)
     dofile = function(file)
         if file == "/usr/share/mirroros/hypr/theme-runtime.lua" then return function() return nil end end
         assert(file == "/usr/share/mirroros/hypr/monitors.lua"
+            or file == "/usr/share/mirroros/hypr/animations.lua"
             or file == "/usr/share/mirroros/hypr/shell-bindings.lua"
             or file == "/usr/share/mirroros/hypr/window-bindings.lua", file)
     end

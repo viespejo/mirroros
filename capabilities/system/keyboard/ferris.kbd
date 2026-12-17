@@ -44,8 +44,6 @@
 
 (defvirtualkeys
   next-shift (one-shot-press 900 lsft)
-  workspace-up (mwheel-up 65535 120)
-  workspace-down (mwheel-down 65535 120)
 )
 
 (defalias
@@ -142,9 +140,9 @@
   k (t! prefer nop4 @fn-k @nav-up)
   l (t! prefer nop4 C-y @nav-right)
   ; ret
-  ;; Use Hyprland's existing cyclic bindings for occupied workspaces.
-  z (t! prefer nop4 f10 (macro M-(10 (on-press tap-vkey workspace-up) 20)))
-  / (macro M-(10 (on-press tap-vkey workspace-down) 20))
+  ;; Use Page Down for the previous occupied workspace and Page Up for the next.
+  z (t! prefer nop4 f10 M-pgdn)
+  / M-pgup
   b y  n home  m pgdn  , pgup  . end
   ralt (t! prefer nop4 pp @clear-word)
 )

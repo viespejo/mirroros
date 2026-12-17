@@ -20,7 +20,7 @@ local out = {}
 local function described(name, args)
   if name == "exec_cmd" then return { kind = "exec", command = args } end
   if name == "global" then return { kind = "global", command = "global " .. args } end
-  return { kind = name }
+  return { kind = name, args = args }
 end
 local dsp = setmetatable({}, { __index = function(_, family)
   local value = setmetatable({}, {
@@ -47,6 +47,97 @@ for load = 1, 2 do
   dofile(arg[2] .. "/shell-bindings.lua")
   if mode == "duplicate" then MirrorOSKeys.bind("extra.duplicate", "SHIFT + SUPER + i", "Duplicate", "x") end
   dofile(arg[2] .. "/window-bindings.lua")
+  if mode == "window-actions" then
+    local function expect(id, kind, value)
+      local action = assert(MirrorOSKeys.entries[id]).dispatcher
+      assert(action.kind == kind and action.args == value, id)
+    end
+    local prev = MirrorOSKeys.entries['workspace.monitor-prev']
+    local next = MirrorOSKeys.entries['workspace.monitor-next']
+    assert(prev.keys == 'SUPER + Next' and prev.dispatcher.args.workspace == 'm-1')
+    assert(next.keys == 'SUPER + Prior' and next.dispatcher.args.workspace == 'm+1')
+    local wheel_prev = MirrorOSKeys.entries['workspace.scroll-prev']
+    local wheel_next = MirrorOSKeys.entries['workspace.scroll-next']
+    assert(wheel_prev.keys == 'SUPER + mouse_down' and wheel_prev.dispatcher.args.workspace == 'm-1')
+    assert(wheel_next.keys == 'SUPER + mouse_up' and wheel_next.dispatcher.args.workspace == 'm+1')
+    assert(MirrorOSKeys.entries['workspace.cycle-layout-prev'].dispatcher.command == '/usr/share/mirroros/compositor/workspace-layout --reverse')
+    expect('qconsole.toggle', 'workspace.toggle_special', 'qconsole')
+    local move = MirrorOSKeys.entries['qconsole.move'].dispatcher.args
+    assert(move.workspace == 'special:qconsole' and move.follow == false)
+    local events = {}
+    hl.dispatch = function(action) events[#events + 1] = action end
+    local workspace, special
+    hl.get_active_workspace = function() return workspace end
+    hl.get_active_special_workspace = function() return special end
+    local orient = MirrorOSKeys.entries['master.orientation'].dispatcher
+    orient()
+    for _, layout in ipairs({ 'dwindle', 'scrolling', 'monocle' }) do
+      workspace = { tiled_layout = layout }
+      orient()
+    end
+    assert(#events == 0)
+    workspace.tiled_layout = 'master'
+    orient()
+    assert(#events == 1 and events[1].kind == 'layout' and events[1].args == 'orientationnext')
+    special = { tiled_layout = 'monocle' }
+    orient()
+    assert(#events == 1)
+    for id, message in pairs({
+      ['scrolling.width-next'] = 'colresize +conf', ['scrolling.width-prev'] = 'colresize -conf',
+      ['scrolling.column-left'] = 'consume_or_expel prev', ['scrolling.column-right'] = 'consume_or_expel next',
+    }) do
+      events = {}
+      local action = MirrorOSKeys.entries[id].dispatcher
+      workspace, special = nil, nil
+      action()
+      for _, layout in ipairs({ 'dwindle', 'master', 'monocle' }) do
+        workspace = { tiled_layout = layout }
+        action()
+      end
+      workspace.tiled_layout = 'scrolling'
+      special = { tiled_layout = 'dwindle' }
+      action()
+      assert(#events == 0, id)
+      special = nil
+      action()
+      assert(#events == 1 and events[1].kind == 'layout' and events[1].args == message, id)
+    end
+    events = {}
+    local window = { floating = false, workspace = { tiled_layout = 'dwindle' } }
+    hl.get_active_window = function() return window end
+    for _, spec in ipairs({ { 'left', 'l', -32, 0 }, { 'right', 'r', 32, 0 }, { 'up', 'u', 0, -32 }, { 'down', 'd', 0, 32 } }) do
+      local move = MirrorOSKeys.entries['window.swap-' .. spec[1]].dispatcher
+      window.floating = false
+      events = {}
+      move()
+      assert(#events == 1 and events[1].kind == 'window.swap' and events[1].args.direction == spec[2])
+      window.floating = true
+      events = {}
+      move()
+      assert(#events == 1 and events[1].kind == 'window.move' and events[1].args.relative == true)
+      assert(events[1].args.x == spec[3] and events[1].args.y == spec[4])
+    end
+    window.floating = false
+    events = {}
+    MirrorOSKeys.entries['window.cycle-prev'].dispatcher()
+    assert(#events == 2 and events[1].kind == 'window.alter_zorder' and events[1].args.mode == 'bottom')
+    assert(events[2].kind == 'window.cycle_next' and events[2].args.next == false)
+    events = {}
+    MirrorOSKeys.entries['window.cycle-next'].dispatcher()
+    assert(#events == 2 and events[1].kind == 'window.cycle_next' and events[2].kind == 'window.bring_to_top')
+
+    window.workspace.tiled_layout = 'monocle'
+    for id, next in pairs({ ['window.cycle-next'] = true, ['window.cycle-prev'] = false }) do
+      events = {}
+      MirrorOSKeys.entries[id].dispatcher()
+      assert(#events == 1 and events[1].kind == 'window.cycle_next')
+      assert(events[1].args.tiled == true and events[1].args.next == next)
+    end
+    window.floating = true
+    events = {}
+    MirrorOSKeys.entries['window.cycle-prev'].dispatcher()
+    assert(#events == 2 and events[1].kind == 'window.alter_zorder' and events[2].args.tiled == nil)
+  end
   dofile(arg[2] .. "/hardware-bindings.lua")
   dofile(arg[2] .. "/clipboard-bindings.lua")
   dofile(arg[2] .. "/omasnap/screenshot-bindings.lua")
@@ -111,7 +202,7 @@ const byChord = new Map(bindings.map(binding => [binding.chord, binding]));
 
 test('the bindings load twice without error and no source unbinds at runtime', { skip: !lua && 'no Lua interpreter' }, () => {
   assert.equal(loaded.status, 0, loaded.stderr);
-  assert.equal(bindings.length, 179);
+  assert.equal(bindings.length, 195);
   for (const file of ['shell-bindings.lua', 'window-bindings.lua', 'hardware-bindings.lua', 'clipboard-bindings.lua', 'hyprland.lua', 'defaults.lua']) {
     const code = fs.readFileSync(path.join(provider, file), 'utf8').split('\n').filter(line => !/^\s*--/.test(line)).join('\n');
     assert.doesNotMatch(code, /unbind/, file);
@@ -191,20 +282,23 @@ test('staged replacements bind once and export the selected action', { skip: !lu
   const replaced = load('replacement');
   assert.equal(replaced.status, 0, replaced.stderr);
   assert.match(replaced.stdout, /^SUPER \+ W\tPersonal close action\t\tpersonal-command$/m);
-  assert.equal(replaced.stdout.trim().split('\n').length, 179);
+  assert.equal(replaced.stdout.trim().split('\n').length, 195);
   assert.match(replaced.registry, /^window\.close\tSUPER \+ W\tPersonal close action$/m);
   const invalid = load('replacement-invalid');
   assert.equal(invalid.status, 0, invalid.stderr);
   assert.match(invalid.registry, /^window\.close\tSUPER \+ W\tClose window$/m);
 });
 
-test('every approved Story 4.3 key is bound with a description', { skip: !lua && 'no Lua interpreter' }, () => {
+test('every approved Story 4.3 and 4.8 key is bound with a description', { skip: !lua && 'no Lua interpreter' }, () => {
   const required = [
     'SUPER+SPACE', 'SHIFT+SUPER+CODE:201', 'SUPER+D', 'ALT+SUPER+SPACE', 'SUPER+ESCAPE', 'XF86POWEROFF', 'SUPER+K', 'CTRL+SUPER+SPACE',
     'SUPER+I', 'SHIFT+SUPER+I', 'SUPER+COMMA', 'SHIFT+SUPER+COMMA', 'CTRL+SUPER+COMMA', 'ALT+SUPER+COMMA',
     'ALT+SHIFT+SUPER+COMMA', 'ALT+CTRL+SUPER+COMMA', 'SUPER+APOSTROPHE', 'ALT+SUPER+APOSTROPHE', 'CTRL+SUPER+L', 'SUPER+RETURN',
-    'ALT+SUPER+RETURN', 'SUPER+W', 'SUPER+Q', 'SUPER+J', 'SUPER+P', 'SUPER+T', 'SUPER+F', 'ALT+SUPER+F', 'SUPER+TAB',
-    'SUPER+S', 'SUPER+GRAVE', 'ALT+SUPER+S', 'SHIFT+SUPER+GRAVE', 'SUPER+G', 'ALT+SUPER+G', 'ALT+SUPER+TAB',
+    'ALT+SUPER+RETURN', 'SUPER+L', 'SHIFT+SUPER+L', 'SUPER+M', 'SUPER+W', 'SUPER+Q', 'SUPER+J', 'SUPER+P', 'SUPER+T', 'SUPER+F', 'ALT+SUPER+F', 'SUPER+TAB',
+    'SUPER+S', 'ALT+SUPER+S', 'SUPER+CODE:49', 'SHIFT+SUPER+CODE:49', 'SUPER+G', 'ALT+SUPER+G', 'ALT+SUPER+TAB',
+    'SUPER+PRIOR', 'SUPER+NEXT', 'SUPER+R', 'SHIFT+SUPER+R', 'SUPER+CODE:34', 'SUPER+CODE:35', 'SHIFT+SUPER+M',
+    'SUPER+O', 'CTRL+SUPER+F', 'ALT+CTRL+DELETE', 'SUPER+BACKSPACE',
+    'SHIFT+SUPER+BACKSPACE', 'ALT+CTRL+SUPER+F',
     'ALT+SHIFT+SUPER+TAB', 'CTRL+SUPER+LEFT', 'CTRL+SUPER+RIGHT', 'ALT+TAB', 'ALT+SHIFT+TAB', 'ALT+CTRL+TAB',
     'ALT+CTRL+SHIFT+TAB', 'CTRL+SUPER+Z', 'ALT+CTRL+SUPER+Z', 'SUPER+MOUSE:272', 'SUPER+MOUSE:273',
     'SUPER+MOUSE_DOWN', 'SUPER+MOUSE_UP', 'ALT+SUPER+MOUSE_DOWN', 'ALT+SUPER+MOUSE_UP',
@@ -229,7 +323,7 @@ test('every approved Story 4.3 key is bound with a description', { skip: !lua &&
   for (const mods of ['SUPER', 'ALT+SUPER', 'CTRL+SUPER'])
     for (const key of ['CODE:20', 'CODE:21']) required.push(`${mods}+${key}`, `${mods.replace('SUPER', 'SHIFT+SUPER')}+${key}`);
   for (const key of required) assert.ok(byChord.has(key), 'missing ' + key);
-  assert.equal(new Set(required).size, bindings.filter(binding => !binding.action.startsWith('/usr/share/mirroros/hardware/')).length, 'every Story 4.3 chord is in the approved list');
+  assert.equal(new Set(required).size, bindings.filter(binding => !binding.action.startsWith('/usr/share/mirroros/hardware/')).length, 'every Story 4.3 and 4.8 chord is in the approved list');
   for (const binding of bindings) assert.ok(binding.description && binding.description !== 'nil', binding.keys);
   assert.match(byChord.get('XF86POWEROFF').options, /locked=true/);
   for (const chord of ['SUPER+I', 'SHIFT+SUPER+I']) assert.doesNotMatch(byChord.get(chord).options, /locked=true/, chord);
@@ -238,16 +332,122 @@ test('every approved Story 4.3 key is bound with a description', { skip: !lua &&
 
 test('reserved, excluded and retired keys stay unbound', { skip: !lua && 'no Lua interpreter' }, () => {
   const unbound = [
-    'SHIFT+SUPER+Q', 'SHIFT+SUPER+E', 'SHIFT+SUPER+SPACE', 'CTRL+SUPER+I', 'SHIFT+SUPER+T', 'SUPER+L', 'ALT+SUPER+L',
+    'SHIFT+SUPER+Q', 'SHIFT+SUPER+E', 'CTRL+SUPER+I', 'SHIFT+SUPER+T', 'ALT+SUPER+L',
     'SHIFT+SUPER+TAB', 'CTRL+SUPER+TAB', 'SUPER+F1', 'SUPER+H',
     'ALT+PRINT',
     'SHIFT+SUPER+N',
-    'CTRL+SUPER+W', 'CTRL+SUPER+CODE:19', 'SUPER+O',
+    'CTRL+SUPER+W', 'CTRL+SUPER+CODE:19', 'SUPER+U', 'XF86DISPLAY', 'SUPER+HOME', 'ALT+SUPER+HOME',
     'SHIFT+XF86AUDIOPAUSE', 'SHIFT+XF86AUDIOPLAY', 'XF86EJECT',
     'XF86TOUCHPADTOGGLE', 'XF86TOUCHPADON', 'XF86TOUCHPADOFF', 'XF86KBDBRIGHTNESSUP', 'XF86KBDBRIGHTNESSDOWN', 'XF86KBDLIGHTONOFF',
-    'SUPER+M', 'ALT+CTRL+DELETE',
+    'SUPER+GRAVE', 'SHIFT+SUPER+GRAVE',
   ];
   for (const key of unbound) assert.ok(!byChord.has(key), 'unexpected ' + key);
+});
+
+test('window management dispatchers and helper ids match the reviewed actions', { skip: !lua && 'no Lua interpreter' }, () => {
+  const result = load('window-actions');
+  assert.equal(result.status, 0, result.stderr);
+  for (const [id, keys, command] of [
+    ['window.close-all', 'CTRL + ALT + DELETE', 'window-close-all'],
+    ['window.pop', 'SUPER + O', 'window-pop'],
+    ['window.tiled-fullscreen', 'SUPER + CTRL + F', 'window-tiled-fullscreen'],
+    ['window.transparency', 'SUPER + BACKSPACE', 'window-transparency'],
+    ['desktop.bar', 'SUPER + ALT + SPACE', 'desktop-toggle bar'],
+    ['desktop.gaps', 'SUPER + SHIFT + BACKSPACE', 'desktop-toggle gaps'],
+    ['desktop.distraction-free', 'SUPER + CTRL + ALT + F', 'desktop-toggle desktop'],
+  ]) {
+    const binding = byChord.get(chord(keys));
+    assert.equal(binding.action, `/usr/share/mirroros/compositor/${command}`);
+    assert.ok(loaded.registry.split('\n').includes(`${id}\t${keys}\t${binding.description}`));
+  }
+  assert.equal(byChord.get(chord('SUPER + D')).description, 'Apps');
+  assert.ok(!byChord.has(chord('SUPER + SHIFT + SPACE')), 'former bar chord must stay unbound');
+  assert.ok(!loaded.registry.split('\n').some(row => row.startsWith('menu.apps-alt\t')));
+  for (const id of ['qconsole.toggle', 'qconsole.move', 'master.orientation', 'scrolling.width-next', 'scrolling.width-prev',
+    'scrolling.column-left', 'scrolling.column-right', 'workspace.monitor-prev', 'workspace.monitor-next']) {
+    assert.ok(loaded.registry.split('\n').some(row => row.startsWith(`${id}\t`)), id);
+  }
+});
+
+test('dropdown console seeds only empty creations and refits to its visible monitor', { skip: !lua && 'no Lua interpreter' }, () => {
+  execFileSync(lua, ['-e', `
+    local events, rules, commands = {}, {}, {}
+    local monitor = { scale = 2, width = 3840, height = 2160, transform = 0,
+      reserved = { top = 40, bottom = 0, left = 0, right = 0 } }
+    local other = { scale = 1, width = 800, height = 1200, transform = 1,
+      reserved = { top = 0, bottom = 0, left = 0, right = 0 } }
+    local workspace, active, refreshes = nil, monitor, 0
+    hl = {
+      on = function(name, fn) events[name] = fn end,
+      config = function(cfg) assert(cfg.decoration.dim_special == 0.6) end,
+      workspace_rule = function(rule) rules[#rules + 1] = rule end,
+      get_workspace = function(name) assert(name == 'special:qconsole'); return workspace end,
+      get_active_monitor = function() return active end,
+      exec_scheduled_prop_refresh_immediately = function() refreshes = refreshes + 1 end,
+      exec_cmd = function(command, opts) commands[#commands + 1] = { command, opts.workspace } end,
+    }
+    dofile(arg[1] .. '/qconsole.lua')
+    local function geometry(bottom)
+      local rule = rules[#rules]
+      assert(rule.workspace == 'special:qconsole' and rule.no_border and rule.gaps_in == 0)
+      assert(rule.gaps_out.top == 0 and rule.gaps_out.bottom == bottom)
+      assert(rule.gaps_out.left == 0 and rule.gaps_out.right == 0)
+    end
+    geometry(520)
+    events['workspace.created']({ name = 'special:scratchpad', is_empty = true })
+    events['workspace.created']({ name = 'special:qconsole', is_empty = false })
+    assert(#commands == 0)
+    events['workspace.created']({ name = 'special:qconsole', is_empty = true })
+    assert(#commands == 1 and commands[1][1] == 'uwsm app -- foot tmux new-session -A -s qconsole')
+    assert(commands[1][2] == 'special:qconsole silent')
+    workspace = { name = 'special:qconsole', visible = true, monitor = monitor }
+    active = other
+    events['monitor.focused']()
+    assert(refreshes == 0)
+    geometry(520)
+    events['workspace.move_to_monitor'](workspace, other)
+    geometry(400)
+    assert(refreshes == 1)
+  `, '-', provider], { input: '', encoding: 'utf8' });
+});
+
+test('current MVP frequent actions have an exported keyboard path', { skip: !lua && 'no Lua interpreter' }, () => {
+  const paths = new Map([
+    ['Lock the screen', 'session.lock'],
+    ...['Log out', 'Suspend', 'Hibernate', 'Reboot or power off'].map(action => [action, 'menu.system']),
+    ['Open the application launcher', 'menu.apps'], ['Open a terminal', 'terminal.open'],
+    ['Open the browser', 'browser.open'], ['Open a private browser window', 'browser.private'],
+    ['Open the file manager', 'files.open'], ['Close the active window', 'window.close'],
+    ['Move focus directionally', 'focus.left focus.right focus.up focus.down'],
+    ['Move the active window directionally', 'window.swap-left window.swap-right window.swap-up window.swap-down'],
+    ['Resize the active window and toggle floating', 'resize.expand-left window.float'],
+    ['Toggle fullscreen', 'window.fullscreen'], ['Go to a workspace', 'workspace.1'],
+    ['Move the active window to a workspace', 'workspace.move-1'], ['Return to the previous workspace', 'workspace.previous'],
+    ['Go to the next or previous workspace', 'workspace.monitor-prev workspace.monitor-next'], ['Pin a window', 'window.pop'],
+    ['Toggle grouping or tabbed layout and split orientation', 'group.toggle window.split'],
+    ['Move a workspace to another monitor', 'workspace.to-monitor-left'],
+    ['Switch the monitor layout between external, mirrored, and laptop only', 'display.laptop display.mirror'],
+    ['Toggle the dropdown terminal scratchpad', 'qconsole.toggle'],
+    ['Cycle the layout of the current workspace', 'workspace.cycle-layout'],
+    ['Promote the focused window to the main position', 'window.promote'],
+    ['Toggle a distraction-free desktop (hide the bar and window gaps)', 'desktop.distraction-free'],
+    ['Capture a region', 'screenshot.capture'], ['Capture the full screen', 'screenshot.capture'],
+    ['Copy and paste in terminal and graphical applications', 'clipboard.copy clipboard.paste'],
+    ['Open the clipboard history', 'clipboard.history'],
+    ['Dismiss notifications and show their history', 'notifications.dismiss-all notifications.history'],
+    ['Set a reminder', 'reminders.set'], ['Raise, lower, and mute the volume', 'audio.raise audio.lower audio.mute'],
+    ['Raise and lower the brightness', 'brightness.raise brightness.lower'], ['Play or pause media', 'media.play media.pause'],
+    ['Connect to a Wi-Fi network, through the shell or a terminal interface', 'panel.network'],
+    ['Connect a Bluetooth device, through the shell or a terminal interface', 'panel.bluetooth'],
+    ['Start or reattach a tmux session', 'terminal.tmux'], ['Show the keyboard-shortcut reference', 'help.keybindings'],
+  ]);
+  const scope = fs.readFileSync(path.join(root, 'docs/mvp-scope.md'), 'utf8')
+    .split('## Frequent-action list\n')[1].split('\n## ')[0];
+  const exported = new Set(loaded.registry.split('\n').map(row => row.split('\t')[0]));
+  for (const [, action] of scope.matchAll(/^- (.+?)(?: \(Story .*\))?$/gm)) {
+    assert.ok(paths.has(action), `missing keyboard path: ${action}`);
+    for (const id of paths.get(action).split(' ')) assert.ok(exported.has(id), `${action}: ${id}`);
+  }
 });
 
 test('shell actions call existing IPC functions of the installed shell', { skip: !lua && 'no Lua interpreter' }, () => {
@@ -462,10 +662,15 @@ test('the registry lists launchable entries for the current instance and leaves 
   const rows = lines.slice(1).map(line => line.split('\t'));
   const ids = rows.map(row => row[0]);
   assert.deepEqual(ids, [...ids].sort());
-  assert.equal(rows.length, 171);
+  assert.equal(rows.length, 187);
   for (const row of rows) assert.equal(row.length, 3);
   for (const hidden of ['mouse.move', 'mouse.resize', 'workspace.scroll-next', 'group.scroll-prev', 'display.lid-close', 'display.lid-open']) assert.ok(!ids.includes(hidden));
   assert.ok(ids.includes('help.keybindings') && ids.includes('terminal.open'));
+  assert.match(loaded.registry, /^workspace\.cycle-layout\tSUPER \+ L\tCycle current workspace layout$/m);
+  assert.match(loaded.registry, /^workspace\.cycle-layout-prev\tSUPER \+ SHIFT \+ L\tCycle current workspace layout backward$/m);
+  assert.match(loaded.registry, /^window\.promote\tSUPER \+ M\tPromote focused window \(layout-dependent\)$/m);
+  assert.match(loaded.registry, /^qconsole\.toggle\tSUPER \+ code:49\tToggle dropdown terminal console \(key above Tab\)$/m);
+  assert.match(loaded.registry, /^qconsole\.move\tSUPER \+ SHIFT \+ code:49\tMove window to dropdown terminal console \(key above Tab\)$/m);
   assert.deepEqual(loaded.leftovers, ['mirroros-keybindings.tsv']);
 });
 
@@ -491,7 +696,10 @@ test('session and greeter reload shared monitor rules and session sets GDK scale
         or file == '/usr/share/mirroros/hypr/window-bindings.lua'
         or file == '/usr/share/mirroros/hypr/hardware-bindings.lua'
         or file == '/usr/share/mirroros/hypr/clipboard-bindings.lua'
-        or file == '/usr/share/mirroros/hypr/screenshot-bindings.lua', file)
+        or file == '/usr/share/mirroros/hypr/screenshot-bindings.lua'
+        or file == '/usr/share/mirroros/hypr/animations.lua'
+        or file == '/usr/share/mirroros/hypr/workspace-layouts.lua'
+        or file == '/usr/share/mirroros/hypr/qconsole.lua', file)
     end
     hl = {
       config = function() end, bind = function() end, on = function() end, window_rule = function() end,
@@ -521,7 +729,7 @@ test('session and greeter reload shared monitor rules and session sets GDK scale
   ]);
 });
 
-test('session defaults disable only update news on every configuration load', { skip: !lua && 'no Lua interpreter' }, () => {
+test('session defaults disable update news and donation nags on every configuration load', { skip: !lua && 'no Lua interpreter' }, () => {
   const result = execFileSync(lua, ['-e', `
     local original_dofile = dofile
     package.preload['/usr/share/mirroros/hypr/layouts.lua'] = function() return 'us,es' end
@@ -545,6 +753,7 @@ test('session defaults disable only update news on every configuration load', { 
           rules = rules + 1
           return
         end
+        if rule.name == 'mirroros-foot-opacity' or rule.name == 'mirroros-transparent-opacity' then return end
         assert(rule.name == 'mirroros-portal-dialogs')
         assert(rule.float == true and rule.center == true and rule.size == nil)
         for _, class in ipairs({ 'xdg%-desktop%-portal%-gtk', 'hyprland%-share%-picker', 'io\\\\%.github\\\\%.lgse\\\\%.Strata\\\\%.FileChooser' }) do
@@ -557,7 +766,8 @@ test('session defaults disable only update news on every configuration load', { 
           assert(config.ecosystem.no_update_news == true)
           local count = 0
           for _ in pairs(config.ecosystem) do count = count + 1 end
-          assert(count == 1)
+          assert(count == 2)
+          assert(config.ecosystem.no_donation_nag == true)
           assert(config.misc.no_update_news == nil)
           deliveries = deliveries + 1
         end

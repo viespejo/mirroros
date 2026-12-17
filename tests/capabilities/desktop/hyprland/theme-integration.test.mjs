@@ -30,8 +30,9 @@ for (const scenario of ['valid', 'invalid', 'missing-runtime']) {
     runtimeText = runtimeText.replace('loadfile(path, "t", {})', `loadfile(${q(theme)}, "t", {})`);
     if (scenario !== 'missing-runtime') writeFileSync(modulePath('theme-runtime.lua'), runtimeText);
     for (const name of ['monitors.lua', 'shell-bindings.lua', 'window-bindings.lua']) writeFileSync(modulePath(name), '-- isolated stub\n');
+    writeFileSync(modulePath('animations.lua'), readFileSync(join(provider, 'animations.lua')));
     let source = readFileSync(join(provider, 'defaults.lua'), 'utf8');
-    for (const name of ['monitors.lua', 'shell-bindings.lua', 'window-bindings.lua', 'theme-runtime.lua']) {
+    for (const name of ['monitors.lua', 'shell-bindings.lua', 'window-bindings.lua', 'theme-runtime.lua', 'animations.lua']) {
       source = source.replace(`/usr/share/mirroros/hypr/${name}`, modulePath(name));
     }
     const prelude = `package.preload['/usr/share/mirroros/hypr/layouts.lua'] = function() return 'us' end\nio.popen = function() return { read = function() return '/usr/share/mirroros/themes/default/hyprland.lua\\n' end, close = function() return true end } end\n`;

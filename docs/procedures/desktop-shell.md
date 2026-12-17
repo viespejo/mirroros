@@ -8,6 +8,8 @@ ready complete Story 4.3 environment or laptop qualification.
 
 The historical laboratory recipe and results remain in
 [desktop-shell-prototype.md](desktop-shell-prototype.md); this procedure does not replace that record.
+For the Story 4.8 window bindings, workspace layouts, and attended verification, see the
+[window-management procedure](window-management.md).
 
 ## Source layout
 
@@ -48,7 +50,7 @@ The historical laboratory recipe and results remain in
   resolved layout while locking. The approved key table is registered at each configuration load; nothing is unbound
   at runtime. Keyboard help (`SUPER+K`) reads the registry the bindings export.
 - Approved keys without an owner yet stay unbound and documented in the
-  [Hyprland bindings record](../../capabilities/desktop/compositor/providers/hyprland/UPSTREAM.md): bar toggle,
+  [Hyprland bindings record](../../capabilities/desktop/compositor/providers/hyprland/UPSTREAM.md):
   idle-lock toggle, TUI system monitor, layout cycling, monitor scaling and later-story keys.
 
 Open risks: Failure of hypridle while
@@ -104,7 +106,7 @@ Its VPN section (plan 02-30) opens `vpn-connect` in Foot; see [Connect and disco
 ## Apps launcher
 
 Apps follows Omarchy v4.5.0's application grid rather than its menu-list presentation. Both the root Apps row
-and SUPER+D (also SUPER+ALT+SPACE) open the same centered, screen-bounded card with up to seven columns and
+and SUPER+D open the same centered, screen-bounded card with up to seven columns and
 four visible rows. Names wrap to two lines; search does not move or shrink the card. Left/Right move one cell,
 Up/Down move one row, PageUp/PageDown move four rows, and selection clamps at the ends. Enter or a click
 launches an app. Escape clears a filter before closing; Backspace with no filter returns to the parent menu.

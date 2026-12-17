@@ -727,6 +727,10 @@ As the MirrorOS user,
 I want a bar, launcher, notifications, status display, session menu, and screen lock with coherent keyboard bindings,
 So that frequent desktop actions are efficient without unnecessary persistent UI.
 
+The [Story 4.8 window-management update](procedures/window-management.md) revises the window, workspace, monitor,
+and scratchpad criterion and its binding conventions on the plan 02-19 base. The other closure items remain with
+Story 4.3, whose closure is still unclaimed.
+
 **Acceptance Criteria:**
 
 **Given** the walking skeleton from Story 4.2
@@ -918,6 +922,9 @@ Chrome's update path is governed by [ADR 0032](adr/0032-chrome-supply-chain-and-
 As the MirrorOS user,
 I want the first normal login to open into the declared daily environment with a coherent look,
 So that first boot is not a hidden second installation or onboarding phase.
+
+The [window-management update](procedures/window-management.md) revises Story 4.3's window, workspace, monitor,
+and scratchpad criterion and its binding conventions on the plan 02-19 base without closing Story 4.3.
 
 **Acceptance Criteria:**
 

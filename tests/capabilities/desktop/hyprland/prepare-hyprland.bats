@@ -90,7 +90,7 @@ apply_config() { HOME="$home" bash "$script" "$encoded"; }
 
 @test "migrates the exact previous hardware entry point and preserves edits and links" {
   local hardware="$BATS_TEST_TMPDIR/hyprland-hardware-legacy.lua"
-  grep -vE 'dofile\("/usr/share/mirroros/hypr/(clipboard|screenshot)-bindings.lua"\)' "$config" > "$hardware"
+  grep -vE 'dofile\("/usr/share/mirroros/hypr/((clipboard|screenshot)-bindings|workspace-layouts|qconsole)\.lua"\)' "$config" > "$hardware"
   [ "$(sha256sum < "$hardware" | cut -d ' ' -f 1)" = 996c1273d5ad4ac3ecd69dcd3264eb3cb352a03afa2418b973ca48577a2546b3 ]
   cp "$hardware" "$home/.config/hypr/hyprland.lua"
   run apply_config
@@ -115,7 +115,7 @@ apply_config() { HOME="$home" bash "$script" "$encoded"; }
 
 @test "migrates the exact previous clipboard entry point and preserves edits and links" {
   local clipboard="$BATS_TEST_TMPDIR/hyprland-clipboard-legacy.lua"
-  grep -v 'dofile("/usr/share/mirroros/hypr/screenshot-bindings.lua")' "$config" > "$clipboard"
+  grep -vE 'dofile\("/usr/share/mirroros/hypr/(screenshot-bindings|workspace-layouts|qconsole)\.lua"\)' "$config" > "$clipboard"
   [ "$(sha256sum < "$clipboard" | cut -d ' ' -f 1)" = 558563b2cbf771e1f399e9233fba2482bb6669e86085391f5bcb113489c62a61 ]
   cp "$clipboard" "$home/.config/hypr/hyprland.lua"
   run apply_config
@@ -136,6 +136,27 @@ apply_config() { HOME="$home" bash "$script" "$encoded"; }
   [[ "$output" == 'unchanged user-owned:'* ]]
   [ -L "$home/.config/hypr/hyprland.lua" ]
   cmp "$clipboard" "$home/.config/hypr/hyprland.lua"
+}
+
+@test "migrates the exact screenshot entry point but preserves edits with the managed header" {
+  local screenshot="$BATS_TEST_TMPDIR/hyprland-screenshot-legacy.lua"
+  grep -vE 'dofile\("/usr/share/mirroros/hypr/(workspace-layouts|qconsole)\.lua"\)' "$config" > "$screenshot"
+  [ "$(sha256sum < "$screenshot" | cut -d ' ' -f 1)" = 5e9022746d72ed0bf6e90f805aba4477aac6757e7dde4589fe851fdd64323c26 ]
+  cp "$screenshot" "$home/.config/hypr/hyprland.lua"
+  run apply_config
+  [ "$status" -eq 0 ]
+  [ "$output" = changed ]
+  cmp "$config" "$home/.config/hypr/hyprland.lua"
+  run apply_config
+  [ "$status" -eq 0 ]
+  [ "$output" = unchanged ]
+
+  printf '\n-- personal edit\n' >> "$screenshot"
+  cp "$screenshot" "$home/.config/hypr/hyprland.lua"
+  run apply_config
+  [ "$status" -eq 0 ]
+  [[ "$output" == 'unchanged user-owned:'* ]]
+  cmp "$screenshot" "$home/.config/hypr/hyprland.lua"
 }
 
 @test "preserves edits to the current configuration including monitor settings" {

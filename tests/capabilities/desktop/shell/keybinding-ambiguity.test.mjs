@@ -93,6 +93,61 @@ function qmlFunction(name) {
   return source.slice(begin, finish + 4).trim();
 }
 
+test('physical keycodes use readable labels only in help options', () => {
+  const root = {};
+  runInNewContext(['displayKeys', 'optionFor', 'recordForSelection']
+    .map(name => `root.${name} = ${qmlFunction(name)};`).join('\n'), { root });
+  const labels = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+  const codes = Object.fromEntries(labels.map((label, index) => [index + 10, label]));
+  for (const [code, label] of Object.entries({ ...codes, 34: '[', 35: ']', 49: '`', 201: 'F23', 999: 'code:999' })) {
+    assert.equal(root.displayKeys(`SUPER + SHIFT + code:${code}`), `SUPER + SHIFT + ${label}`);
+  }
+  assert.equal(root.displayKeys('code:49'), '`');
+  assert.equal(root.displayKeys('SUPER + L'), 'SUPER + L');
+
+  const physical = { keys: 'SUPER + code:201', id: 'menu.physical', description: 'Menu', launchable: true };
+  const symbolic = { ...physical, keys: 'SUPER + F23', id: 'menu.symbolic' };
+  const option = 'SUPER + F23 → Menu';
+  root.records = [physical];
+  assert.equal(root.optionFor(physical), option);
+  assert.equal(root.recordForSelection(option), physical);
+  assert.equal(physical.keys, 'SUPER + code:201');
+  root.records.push(symbolic);
+  assert.equal(root.recordForSelection(option), null);
+});
+
+test('mouse, wheel, lid and multimedia labels preserve the original help record', () => {
+  const root = {};
+  runInNewContext(['displayKeys', 'optionFor', 'recordForSelection']
+    .map(name => `root.${name} = ${qmlFunction(name)};`).join('\n'), { root });
+  for (const [keys, label] of [
+    ['SUPER + mouse:272', 'SUPER + Left mouse button'],
+    ['SUPER + mouse:273', 'SUPER + Right mouse button'],
+    ['mouse:274', 'Middle mouse button'],
+    ['SUPER + ALT + mouse_up', 'SUPER + ALT + Scroll up'],
+    ['mouse_down', 'Scroll down'],
+    ['switch:on:Lid Switch', 'Lid closed'],
+    ['switch:off:Lid Switch', 'Lid opened'],
+    ['SHIFT + XF86AudioRaiseVolume', 'SHIFT + Volume up'],
+    ['XF86AudioMicMute', 'Mute microphone'],
+    ['XF86AudioPrev', 'Previous track'],
+    ['XF86MonBrightnessDown', 'Brightness down'],
+    ['XF86PowerOff', 'Power button'],
+    ['mouse:299', 'mouse:299'],
+    ['switch:on:Other Switch', 'switch:on:Other Switch'],
+    ['XF86Unknown', 'XF86Unknown'],
+    ['constructor', 'constructor'],
+  ]) assert.equal(root.displayKeys(keys), label);
+
+  const mouse = { keys: 'SUPER + mouse:272', id: '', description: 'Move window', launchable: false };
+  root.records = [mouse];
+  const option = 'SUPER + Left mouse button → Move window\tNot launchable from help';
+  assert.equal(root.optionFor(mouse), `\t${option}`);
+  assert.equal(root.recordForSelection(option), mouse);
+  assert.equal(mouse.keys, 'SUPER + mouse:272');
+  assert.equal(mouse.launchable, false);
+});
+
 test('keyless bar panel chords resolve to their own entry beside workspace digits', () => {
   const root = {};
   runInNewContext(['canonicalKeys', 'canonicalModifiers', 'matchWithoutKey']

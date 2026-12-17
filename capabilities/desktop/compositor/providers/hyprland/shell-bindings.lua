@@ -125,7 +125,6 @@ end
 MirrorOSKeys.bind("menu.root", "SUPER + SPACE", "Menu", menu("toggle root"))
 MirrorOSKeys.bind("menu.root-copilot", "SUPER + SHIFT + code:201", "Menu", menu("toggle root"))
 MirrorOSKeys.bind("menu.apps", "SUPER + D", "Apps", menu("toggle apps"))
-MirrorOSKeys.bind("menu.apps-alt", "SUPER + ALT + SPACE", "Apps", menu("toggle apps"))
 MirrorOSKeys.bind("menu.system", "SUPER + ESCAPE", "System menu", menu("toggle system"))
 MirrorOSKeys.bind("menu.system-power", "XF86PowerOff", "Power menu", menu("toggle system"), { locked = true })
 MirrorOSKeys.bind("help.keybindings", "SUPER + K", "Keybindings", menu("keybindings"))

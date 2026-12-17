@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+set -euo pipefail
+
+active=$(hyprctl activeworkspace -j)
+mode=$(jq -r '.tiledLayout // empty' <<< "$active")
+case "$mode" in
+  dwindle) message=movetoroot ;;
+  master) message=swapwithmaster ;;
+  scrolling) message=center ;;
+  *) exit 0 ;;
+esac
+exec hyprctl dispatch "hl.dsp.layout(\"$message\")"

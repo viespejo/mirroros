@@ -1,10 +1,9 @@
 -- managed by MirrorOS configure
--- Story 4.3 window, workspace and terminal bindings (approved keyboard table, families A, C, D and E). Loaded by the
+-- Story 4.3 and 4.8 window, workspace and terminal bindings. Loaded by the
 -- managed hyprland.lua with dofile after shell-bindings.lua, whose MirrorOSKeys helper and registry it uses.
 --
--- Keys, descriptions and dispatcher shapes follow the pinned Omarchy default/hypr/bindings/tiling.lua and
--- utilities.lua (7075b61c, MIT); Omarchy scripts and its per-monitor workspace helper are not used. MirrorOS changes:
--- SUPER+Tab is back-and-forth, workspaces 1-10 are global, SUPER+Shift+Tab and SUPER+Ctrl+Tab are unassigned.
+-- Tiling bindings follow Omarchy default/hypr/bindings/tiling.lua (2ddeb691a, MIT); see UPSTREAM.md for
+-- additional sources, retained MirrorOS chords and exclusions. No Omarchy scripts or workspace helpers are used.
 --
 -- Verification levels: [S] shape used by the packaged /usr/share/hypr/hyprland.lua;
 -- [O] used by Omarchy at the pin; [N] dispatcher name in the stubs only.
@@ -13,15 +12,15 @@ assert(type(MirrorOSKeys) == "table" and MirrorOSKeys.bind, "load shell-bindings
 local dsp = hl.dsp
 local bind = MirrorOSKeys.bind
 local not_launchable = { launchable = false }
--- Per direction: dispatcher argument, id suffix and Omarchy's description words.
+-- Per direction: dispatcher argument, id suffix, descriptions and floating move delta.
 local directions = {
-  LEFT = { dir = "l", name = "left", focus = "left", swap = "to the left", group = "left" },
-  RIGHT = { dir = "r", name = "right", focus = "right", swap = "to the right", group = "right" },
-  UP = { dir = "u", name = "up", focus = "above", swap = "up", group = "top" },
-  DOWN = { dir = "d", name = "down", focus = "below", swap = "down", group = "bottom" },
+  LEFT = { dir = "l", name = "left", focus = "left", swap = "to the left", group = "left", x = -32, y = 0 },
+  RIGHT = { dir = "r", name = "right", focus = "right", swap = "to the right", group = "right", x = 32, y = 0 },
+  UP = { dir = "u", name = "up", focus = "above", swap = "up", group = "top", x = 0, y = -32 },
+  DOWN = { dir = "d", name = "down", focus = "below", swap = "down", group = "bottom", x = 0, y = 32 },
 }
 
--- Windows (tiling.lua:1-2, 5-8, 10).
+-- Windows.
 bind("window.close", "SUPER + W", "Close window", dsp.window.close()) -- [S]
 bind("window.close-q", "SUPER + Q", "Close window", dsp.window.close()) -- [S]
 bind("window.split", "SUPER + J", "Toggle window split", dsp.layout("togglesplit")) -- [S]
@@ -30,11 +29,28 @@ bind("window.float", "SUPER + T", "Toggle window floating/tiling", dsp.window.fl
 bind("window.fullscreen", "SUPER + F", "Full screen", dsp.window.fullscreen({ mode = "fullscreen" })) -- [O]
 bind("window.maximize", "SUPER + ALT + F", "Full width", dsp.window.fullscreen({ mode = "maximized" })) -- [O]
 
+local function compositor_command(name)
+  return dsp.exec_cmd("/usr/share/mirroros/compositor/" .. name)
+end
+bind("window.close-all", "CTRL + ALT + DELETE", "Close all windows", compositor_command("window-close-all"))
+bind("window.pop", "SUPER + O", "Pop window out (float and pin)", compositor_command("window-pop"))
+bind("window.tiled-fullscreen", "SUPER + CTRL + F", "Tiled full screen", compositor_command("window-tiled-fullscreen"))
+bind("window.transparency", "SUPER + BACKSPACE", "Toggle window transparency", compositor_command("window-transparency"))
+bind("desktop.bar", "SUPER + ALT + SPACE", "Toggle the bar", compositor_command("desktop-toggle bar"))
+bind("desktop.gaps", "SUPER + SHIFT + BACKSPACE", "Toggle window gaps", compositor_command("desktop-toggle gaps"))
+bind("desktop.distraction-free", "SUPER + CTRL + ALT + F", "Toggle a distraction-free desktop", compositor_command("desktop-toggle desktop"))
+
 -- Focus, swap and monitors by direction (tiling.lua:17-20, 40-53).
 for key, d in pairs(directions) do
   bind("focus." .. d.name, "SUPER + " .. key, "Focus on " .. d.focus .. " window", dsp.focus({ direction = d.dir })) -- [O]
-  bind("window.swap-" .. d.name, "SUPER + SHIFT + " .. key, "Swap window " .. d.swap,
-    dsp.window.swap({ direction = d.dir })) -- [O]
+  bind("window.swap-" .. d.name, "SUPER + SHIFT + " .. key, "Move or swap window " .. d.swap, function()
+    local window = hl.get_active_window()
+    if window and window.floating then
+      hl.dispatch(dsp.window.move({ x = d.x, y = d.y, relative = true }))
+    else
+      hl.dispatch(dsp.window.swap({ direction = d.dir }))
+    end
+  end)
   bind("workspace.to-monitor-" .. d.name, "SUPER + SHIFT + ALT + " .. key, "Move workspace to " .. d.name .. " monitor",
     dsp.workspace.move({ monitor = d.dir })) -- [N] direction as monitor selector (Omarchy resolves a monitor name)
   bind("window.to-monitor-" .. d.name, "SUPER + SHIFT + CTRL + " .. key, "Move window to " .. d.name .. " monitor",
@@ -56,18 +72,44 @@ end
 
 -- Back-and-forth (MirrorOS choice on Omarchy's SUPER+Tab) and workspace scrolling (tiling.lua:78-79).
 bind("workspace.previous", "SUPER + TAB", "Former workspace", dsp.focus({ workspace = "previous" })) -- [N] "previous"
-bind("workspace.scroll-next", "SUPER + mouse_down", "Scroll active workspace forward",
+bind("workspace.scroll-next", "SUPER + mouse_up", "Scroll active workspace forward",
   dsp.focus({ workspace = "m+1" }), not_launchable) -- [O]
-bind("workspace.scroll-prev", "SUPER + mouse_up", "Scroll active workspace backward",
+bind("workspace.scroll-prev", "SUPER + mouse_down", "Scroll active workspace backward",
   dsp.focus({ workspace = "m-1" }), not_launchable) -- [O]
 
--- Scratchpad (tiling.lua:30-34).
+bind("workspace.monitor-prev", "SUPER + Next", "Previous workspace on monitor", dsp.focus({ workspace = "m-1" }))
+bind("workspace.monitor-next", "SUPER + Prior", "Next workspace on monitor", dsp.focus({ workspace = "m+1" }))
+
+bind("workspace.cycle-layout", "SUPER + L", "Cycle current workspace layout",
+  dsp.exec_cmd("/usr/share/mirroros/compositor/workspace-layout"))
+bind("workspace.cycle-layout-prev", "SUPER + SHIFT + L", "Cycle current workspace layout backward",
+  dsp.exec_cmd("/usr/share/mirroros/compositor/workspace-layout --reverse"))
+bind("window.promote", "SUPER + M", "Promote focused window (layout-dependent)",
+  dsp.exec_cmd("/usr/share/mirroros/compositor/window-promote"))
+
+-- Layout-specific messages are only sent to a matching active layout.
+local function layout_message(layout, message)
+  return function()
+    local workspace = hl.get_active_special_workspace() or hl.get_active_workspace()
+    if workspace and workspace.tiled_layout == layout then hl.dispatch(dsp.layout(message)) end
+  end
+end
+
+bind("scrolling.width-next", "SUPER + R", "Next scrolling column width", layout_message("scrolling", "colresize +conf"))
+bind("scrolling.width-prev", "SUPER + SHIFT + R", "Previous scrolling column width", layout_message("scrolling", "colresize -conf"))
+bind("scrolling.column-left", "SUPER + code:34", "Consume or expel window to the left (scrolling)",
+  layout_message("scrolling", "consume_or_expel prev"))
+bind("scrolling.column-right", "SUPER + code:35", "Consume or expel window to the right (scrolling)",
+  layout_message("scrolling", "consume_or_expel next"))
+bind("master.orientation", "SUPER + SHIFT + M", "Cycle master orientation", layout_message("master", "orientationnext"))
+
+-- Scratchpad and dropdown console.
 bind("scratchpad.toggle", "SUPER + S", "Toggle scratchpad", dsp.workspace.toggle_special("scratchpad")) -- [O]
-bind("scratchpad.toggle-grave", "SUPER + grave", "Toggle scratchpad", dsp.workspace.toggle_special("scratchpad")) -- [O]
 bind("scratchpad.move", "SUPER + ALT + S", "Move window to scratchpad",
   dsp.window.move({ workspace = "special:scratchpad", follow = false })) -- [O]
-bind("scratchpad.move-grave", "SUPER + SHIFT + grave", "Move window to scratchpad",
-  dsp.window.move({ workspace = "special:scratchpad", follow = false })) -- [O]
+bind("qconsole.toggle", "SUPER + code:49", "Toggle dropdown terminal console (key above Tab)", dsp.workspace.toggle_special("qconsole"))
+bind("qconsole.move", "SUPER + SHIFT + code:49", "Move window to dropdown terminal console (key above Tab)",
+  dsp.window.move({ workspace = "special:qconsole", follow = false }))
 
 -- Resize with minus (code:20) and equal (code:21) (tiling.lua:63-76).
 local resize_steps = {
@@ -104,16 +146,25 @@ for index = 1, 5 do
     dsp.group.active({ index = index })) -- [O]
 end
 
--- Window cycling and monitor focus without SUPER (tiling.lua:55-61). Omarchy binds two dispatchers to each
--- Alt+Tab chord (cycle, then bring to top); in the Brief 3 runtime test the second one had no visible effect, so
--- each chord is one Lua function that runs both in order. Function dispatchers are run by MirrorOSKeys.dispatch.
+-- Window cycling and monitor focus without SUPER. Each chord uses one registered Lua function.
+-- Monocle's tiled cycle selects the visible tile without changing the stack order.
+local function cycle_monocle(next)
+  local window = hl.get_active_window()
+  if not window or window.floating or not window.workspace or window.workspace.tiled_layout ~= "monocle" then return false end
+  hl.dispatch(dsp.window.cycle_next({ next = next, tiled = true }))
+  return true
+end
+
+-- When going backwards, lower the window being left so raising the destination cannot reorder the cycle.
 bind("window.cycle-next", "ALT + TAB", "Focus on next window", function()
+  if cycle_monocle(true) then return end
   hl.dispatch(dsp.window.cycle_next())
   hl.dispatch(dsp.window.bring_to_top())
 end) -- [O] dispatchers, MirrorOS function wrapper
 bind("window.cycle-prev", "ALT + SHIFT + TAB", "Focus on previous window", function()
+  if cycle_monocle(false) then return end
+  hl.dispatch(dsp.window.alter_zorder({ mode = "bottom" }))
   hl.dispatch(dsp.window.cycle_next({ next = false }))
-  hl.dispatch(dsp.window.bring_to_top())
 end) -- [O] dispatchers, MirrorOS function wrapper
 bind("monitor.focus-next", "CTRL + ALT + TAB", "Focus on next monitor", dsp.focus({ monitor = "+1" })) -- [O]
 bind("monitor.focus-prev", "CTRL + ALT + SHIFT + TAB", "Focus on previous monitor", dsp.focus({ monitor = "-1" })) -- [O]

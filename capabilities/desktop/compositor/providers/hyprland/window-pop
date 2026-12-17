@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Adapted from Omarchy (MIT); see UPSTREAM.md.
+set -euo pipefail
+
+active=$(hyprctl activewindow -j)
+read -r pinned addr <<<"$(jq -r '[.pinned // false, .address // ""] | @tsv' <<<"$active")"
+[[ $addr =~ ^0x[0-9a-fA-F]+$ ]] || exit 0
+window="address:$addr"
+
+if [[ $pinned == true ]]; then
+  actions=(
+    "pin({ window = \"$window\" })"
+    "float({ window = \"$window\", action = \"unset\" })"
+    "tag({ window = \"$window\", tag = \"-pop\" })"
+  )
+else
+  monitor=$(jq -er '.monitor | numbers' <<<"$active")
+  # Monitor dimensions are physical; reservations are logical (left, top, right, bottom).
+  # Leave a margin for decorations and client rounding when clamping to the usable area.
+  dimensions=$(hyprctl monitors -j | jq -er --argjson monitor "$monitor" '
+    .[] | select(.id == $monitor and .scale > 0) |
+    (if .transform % 2 == 1 then [.height, .width] else [.width, .height] end) as $pixels |
+    [([1300, ($pixels[0] / .scale - .reserved[0] - .reserved[2] - 16)] | min | floor),
+     ([900, ($pixels[1] / .scale - .reserved[1] - .reserved[3] - 16)] | min | floor)] |
+    select(.[0] > 0 and .[1] > 0) | @tsv
+  ') || { printf '%s\n' 'Cannot determine a usable monitor area for the window' >&2; exit 1; }
+  read -r width height <<<"$dimensions"
+  actions=(
+    "float({ window = \"$window\", action = \"set\" })"
+    "resize({ window = \"$window\", x = $width, y = $height })"
+    "center({ window = \"$window\" })"
+    "pin({ window = \"$window\" })"
+    "alter_zorder({ window = \"$window\", mode = \"top\" })"
+    "tag({ window = \"$window\", tag = \"+pop\" })"
+  )
+fi
+batch=
+for action in "${actions[@]}"; do
+  batch+="${batch:+ ; }dispatch hl.dsp.window.$action"
+done
+result=$(hyprctl --batch "$batch")
+[[ $result == "$(printf 'ok\n%.0s' "${actions[@]}")" ]] || { printf '%s\n' "$result" >&2; exit 1; }

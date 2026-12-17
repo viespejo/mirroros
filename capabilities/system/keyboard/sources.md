@@ -80,6 +80,10 @@ removed, and `normal` is dropped from the chords' disabled-layer lists. Both phy
 trial and are kept; every other behaviour and the `linux-dev` by-path node are unchanged, and there is no
 `danger-enable-cmd`. The edited map passes `kanata --check` with the trial 1.12.0 binary. No key-event trace was used.
 
+Story 4.8 replaces the navigation layer's wheel emulation with the compositor's workspace chords. The final
+mapping sends `M-pgdn` from `Z` for the previous workspace and `M-pgup` from `/` for the next, preserving the
+`Z` function-layer `F10` branch. The external ZMK map is not owned by this capability.
+
 ## Session integration
 
 `keyboard-mode` (delivered to `/usr/share/mirroros/keyboard/`) is the only caller of the unit: it resolves the session
