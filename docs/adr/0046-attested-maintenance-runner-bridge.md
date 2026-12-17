@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. This is a design for prototype and review, not an operator procedure. No launcher, production trust anchor, release, or installed-system qualification exists for this path.
+Proposed. The qualification-only launcher completed an end-to-end systemd-boot lab run. This is not an operator procedure: production bootstrap, signing trust and release publication remain unapproved.
 
 ## Context
 
@@ -51,7 +51,11 @@ The executable launcher was provisioned independently in the restorable lab with
 
 The run completed the official additions transaction, Chrome and Limine, then stopped at configure with status `5`. All 118 official target versions matched the plan, and Pacman reported `librice 0.4.3-1` as installed as a dependency. The package database check passed. The originating revision remained active and the lab was not rebooted. This demonstrates signed runner delivery and the exact real Arch additions transaction, not candidate activation or end-to-end qualification. The bridge does not authorize replay or resume of this attempt.
 
-The private configure evidence identified `system/boot-splash`: it observed both systemd-boot and Limine configuration and refused the ambiguous layout. The lab had booted with systemd-boot. Before apply, the planner classified both absent Limine helper packages as drift and proposed `limine-update`; Pacman recorded that action installing both helpers and their `limine` dependency. These were separate from the 118 verified Arch targets. The follow-up separates package applicability from drift and binds the applicable boot layout into new plans. Repository tests cover the absent Limine pair on systemd-boot, an ambiguous layout, and absent installed-only recipes. Repeating the installed qualification from the pre-attempt checkpoint and reviewing the complete separate Limine transaction on a Limine installation remain open.
+The private configure evidence identified `system/boot-splash`: it observed both systemd-boot and Limine configuration and refused the ambiguous layout. The lab had booted with systemd-boot. Before apply, the planner classified both absent Limine helper packages as drift and proposed `limine-update`; Pacman recorded that action installing both helpers and their `limine` dependency. These were separate from the 118 verified Arch targets. The follow-up separates package applicability from drift and binds the applicable boot layout into new plans. Repository tests cover the absent Limine pair on systemd-boot, an ambiguous layout, and absent installed-only recipes. The complete separate Limine transaction on a Limine installation remains unqualified.
+
+The lab was restored to its pre-attempt checkpoint before staging a newly signed lab release and generating a fresh plan for candidate `6efa2d81cde2da33010b864c09ec3f9df3a4db4e`. The plan detected systemd-boot and did not request a Limine action or package set. In run `11e04daa-55c3-4b53-9d00-44691dae52cd`, all 118 official target versions matched the approved plan. Pacman recorded `extra/librice 0.4.3-1` as a dependency required by `webkit2gtk-4.1`; Chrome updated, configure completed and the candidate was activated without installing Limine.
+
+After a separately approved reboot, the lab ran kernel `7.3.9-arch1-1` with an active local Hyprland session and Strata running. The installed configure launcher resolved to the candidate, and `pacman -Dk` reported no database errors. Verification through the activated runner closed the original attempt with status `0` and no pending steps. This qualifies the exact systemd-boot lab scenario, not production trust or the separate Limine transaction.
 
 ## Required validation before acceptance
 
