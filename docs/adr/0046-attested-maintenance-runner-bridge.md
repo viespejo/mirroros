@@ -57,6 +57,17 @@ The lab was restored to its pre-attempt checkpoint before staging a newly signed
 
 After a separately approved reboot, the lab ran kernel `7.3.9-arch1-1` with an active local Hyprland session and Strata running. The installed configure launcher resolved to the candidate, and `pacman -Dk` reported no database errors. Verification through the activated runner closed the original attempt with status `0` and no pending steps. This qualifies the exact systemd-boot lab scenario, not production trust or the separate Limine transaction.
 
+## Production bootstrap and publication proposal
+
+- Establish a dedicated production signing key under maintainer control. Confirm its full fingerprint through an authenticated maintainer channel independent of the release download. Keep private key material and revocation material outside the repository and off operator systems. A lab key, an unsigned Git branch, or a digest obtained only alongside a downloaded artifact does not establish trust.
+- Publish the reviewed bootstrap separately from the bridge release. Its authenticated record binds the source revision, launcher digest, public keyring digest and full signing fingerprint. The attended operator verifies that record before installing the launcher and keyring to their fixed root-owned locations. Provisioning does not stage a release, edit the journal, change `current`, or install packages. If independent authentication is unavailable, stop.
+- Publish a separately signed bridge manifest and closed payload for each reviewed baseline and candidate. Approve the exact release before staging, then approve the fresh plan path and SHA-256 separately. A published candidate or a verified release alone does not authorize either staging or apply.
+- If the production key expires, is compromised or must be rotated, stop bridge use. Reprovision trust through the same independent channel, remove the retired signer from the installed keyring and verify that old staged releases are refused. Preserve the journal and release evidence; do not make an old release or approval transferable to the replacement key. Exercise ordinary rotation and compromise response before operator use.
+
+## Prior attempt reconciliation
+
+The workstation that exposed this issue still records a failed `arch-upgrade` with status `2`, no completed actions and `safe_retry: false`. The old runner may have refreshed sync databases without installing packages. Neither the status nor matching package versions alone authorizes a fresh bridge run: the current bridge intentionally refuses a non-successful previous state. Review the recorded attempt, its transaction evidence and current installed state separately. Any supported way to record reconciliation must preserve the failed attempt, distinguish a refusal before package installation from partial execution, and require separate review and lab qualification. Do not clear the journal, retry the old plan, or weaken the bridge guard as part of bootstrap.
+
 ## Required validation before acceptance
 
 - In a restorable installed VM with a pre-fix runner, rehearse independent launcher and key provisioning with lab-only keys. Demonstrate that staging changes neither the active revision nor package state or maintenance journal. The lab baseline has no preinstalled attested recovery launcher or keyring and no maintenance state file; do not assume installed trust.
