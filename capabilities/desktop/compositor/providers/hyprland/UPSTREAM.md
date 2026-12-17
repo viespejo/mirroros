@@ -290,7 +290,7 @@ tiled windows as upstream and moves floating windows by 32 logical pixels per pr
 
 ## Maintenance registration
 
-Maintenance registers `omasnap` under [ADR 0039](../../../../../docs/adr/0039-installed-system-maintenance-boundary.md). The candidate revision's Hyprland configure capability remains responsible for the reviewed recipe and any governed replacement of the official package.
+Maintenance registers `omasnap` under [ADR 0039](../../../../../docs/adr/0039-installed-system-maintenance-boundary.md). The candidate revision's Hyprland configure capability remains responsible for the reviewed recipe and its installation. The rebuild identity covers `omasnap/PKGBUILD` (including pinned sources and inline patches) and `omasnap/build-omasnap`. The Hyprland `apply` script and separately delivered screenshot integration files are not package build inputs.
 
 ## Reserved and unbound
 

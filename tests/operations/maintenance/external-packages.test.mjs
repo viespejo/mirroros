@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { classifyPackages, makeDecisions } from '../../../operations/lib/maintenance/changes.mjs';
 import { readChrome } from '../../../operations/lib/maintenance/main.mjs';
+import { registryPath, resolveRegistry } from '../../../operations/lib/maintenance/registry.mjs';
+import { repository } from '../../../operations/lib/maintenance/revision.mjs';
 
 const digest = 'a'.repeat(64);
 const decision = {
@@ -28,6 +34,56 @@ test('only approved recipe changes and explicit drift repairs enter configure', 
   assert.deepEqual(plan.actions.find(action => action.kind === 'configure').packages, ['changed', 'drifted']);
   assert.deepEqual(packages.user_managed.map(entry => entry.name), ['user-only']);
   assert.equal(makeDecisions({ ...decision, packages, approvals: ['recipe-drift-drifted'] }).ready, true);
+});
+
+test('Omasnap rebuilds for build input changes, not Hyprland integration changes', t => {
+  const root = mkdtempSync(join(tmpdir(), 'mirroros-omasnap-registry-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  function write(path, content) {
+    mkdirSync(join(root, dirname(path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  }
+  function commit() {
+    git('add', '.');
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'Fixture');
+    return git('rev-parse', 'HEAD');
+  }
+  const registry = JSON.parse(readFileSync(new URL(`../../../${registryPath}`, import.meta.url), 'utf8'));
+  const entry = registry.packages.find(({ name }) => name === 'omasnap');
+  const recipeDir = dirname(entry.source);
+  const builder = `${recipeDir}/build-omasnap`;
+  const apply = `${entry.owner}/apply`;
+  assert.deepEqual(entry.identity, [builder]);
+  const writeRegistry = entry => write(registryPath, JSON.stringify({ schema_version: 1, packages: [entry] }));
+  writeRegistry({ ...entry, identity: [recipeDir, apply] });
+  write(entry.provenance, 'Provenance\n');
+  write(entry.source, 'pkgver=1.26.2\npkgrel=4.4\n');
+  write(builder, 'original builder\n');
+  write(apply, 'original integration\n');
+  const active = commit();
+  write(apply, 'new window management integration\n');
+  write(`${recipeDir}/screenshot-bindings.lua`, '-- new screenshot binding\n');
+  const legacyCandidate = commit();
+  writeRegistry(entry);
+  const candidate = commit();
+  write(builder, 'revised builder\n');
+  const builderChange = commit();
+  write(builder, 'original builder\n');
+  write(entry.source, 'pkgver=1.26.2\npkgrel=4.4\n# Revised recipe\n');
+  const recipeChange = commit();
+  const repo = repository(root);
+  const previous = resolveRegistry(repo, active);
+  const rebuilds = (revision, installed = [{ name: 'omasnap', version: '1.26.2-4.4' }]) => {
+    const packages = classify(previous, resolveRegistry(repo, revision), installed);
+    return makeDecisions({ ...decision, packages }).actions.find(action => action.kind === 'configure').packages;
+  };
+  assert.deepEqual(rebuilds(legacyCandidate), []);
+  assert.deepEqual(rebuilds(candidate), []);
+  assert.deepEqual(rebuilds(builderChange), ['omasnap']);
+  assert.deepEqual(rebuilds(recipeChange), ['omasnap']);
+  assert.deepEqual(rebuilds(candidate, []), ['omasnap']);
 });
 
 test('Chrome inspection uses only the signed channel and a version comparison', () => {

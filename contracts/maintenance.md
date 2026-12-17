@@ -41,7 +41,9 @@ For the attended Chrome action, make the three helpers executable in the tempora
 
 For the full Arch upgrade, compare installed versions and the resolved transaction against the reviewed targets before package installation. If refreshing the official sync databases reveals changed targets or versions, stop and replan; the databases may already have been refreshed, so do not install individual packages as a fallback. Do not run another package manager concurrently. Decline any package-manager prompt that would extend the approved scope.
 
-### Coordinated Hyprlock upgrade (review only)
+#For Omasnap, the build identity covers its `PKGBUILD` and builder, not the Hyprland configure script or separately delivered integration files. The planner compares the historical Omasnap registration using those same build inputs from its own revision. A runner installed before this change still uses the former comparison and may schedule a same-version rebuild on the update that delivers the corrected planner.
+
+## Coordinated Hyprlock upgrade (review only)
 
 `plan --hyprlock-set PATH` optionally reviews a maintainer-supplied directory of exact archives. The directory contains `hyprlock-set.json` with `schema_version: 1`, the full `candidate` commit, and a `hyprlock` object containing the archive basename `file`, `sha256`, `registry_identity`, and `build_image` (`sha256:<digest>`). Use the candidate's `packages.mirroros_managed` Hyprlock `identity` for `registry_identity`. The build image is recorded provenance, not attestation. Place the exact official archives alongside the local archive under the filenames in the temporary Arch databases. The reviewer stages scratch copies, checks the official hashes and detached signatures from those databases, and uses `pactrans --print-only` with the current pacman configuration and a temporary copy of its public keyring and trust database. Missing files, unreadable verification data, unresolved dependencies, or unrecognized output block the review. No system databases or trust settings are written.
 

@@ -33,13 +33,25 @@ export function validateRegistry(registry, hasPath) {
   return registry.packages;
 }
 
+function identityPaths(entry) {
+  const omasnap = 'capabilities/desktop/compositor/providers/hyprland/omasnap';
+  const paths = [...new Set([entry.source, ...entry.identity])].sort();
+  // Compare the historical Omasnap registration using its actual build inputs.
+  if (entry.name === 'omasnap' && entry.action === 'configure' && entry.source === `${omasnap}/PKGBUILD` &&
+      paths.length === 3 && paths[0] === 'capabilities/desktop/compositor/providers/hyprland/apply' &&
+      paths[1] === omasnap) {
+    return [entry.source, `${omasnap}/build-omasnap`];
+  }
+  return paths;
+}
+
 export function resolveRegistry(repo, commit, fallback, { required = false } = {}) {
   const exists = repo.has(commit, registryPath);
   if (required && !exists) throw new MaintenanceError('The candidate lacks a maintenance registry.');
   const registry = exists ? JSON.parse(repo.read('show', `${commit}:${registryPath}`)) : fallback;
   const entries = exists ? validateRegistry(registry, path => repo.has(commit, path)) : registry.packages;
   return entries.filter(entry => repo.has(commit, entry.source)).map(entry => {
-    const paths = [...new Set([entry.source, ...entry.identity])].sort();
+    const paths = identityPaths(entry);
     const tree = repo.read('ls-tree', '-z', commit, '--', ...paths);
     const recipe = entry.action === 'configure' ? repo.read('show', `${commit}:${entry.source}`) : '';
     const literal = key => recipe.match(new RegExp(`^${key}=['"]?([a-zA-Z0-9_.+]+)['"]?$`, 'm'))?.[1];
