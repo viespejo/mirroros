@@ -53,6 +53,34 @@ function fixture(t) {
   return { input, deps, intermediate, b, put, commit, root };
 }
 
+test('ordinary additions may bind an explicitly selected staged runner bridge', async t => {
+  const { input, deps } = fixture(t);
+  deps.arch.updates = [{ name: 'official', installed: '1', candidate: '2' }];
+  deps.arch.additions = [{ name: 'dependency', candidate: '1', repo: 'extra', required_by: ['official'] }];
+  deps.supports = () => false;
+  const sha = '3'.repeat(64);
+  const release = { schema_version: 1, plan_schema_version: 1, action: 'arch-upgrade-additions',
+    candidate: input.candidate, active_revision: deps.installation.active.revision };
+  const options = { ...input, 'runner-bridge': sha, 'accept-risk': ['external-compatibility'] };
+  const plan = await analyze(options, { ...deps, describeBridge: approved => {
+    assert.equal(approved, sha);
+    return release;
+  } });
+  assert.equal(plan.status, 0);
+  assert.equal(plan.output.actions[0].kind, 'arch-upgrade-additions');
+  assert.deepEqual(JSON.parse(readFileSync(plan.output.plan_path)).runner_bridge, { manifest_sha256: sha });
+  for (const invalid of [null, { ...release, candidate: '4'.repeat(40) }, { ...release, active_revision: '5'.repeat(40) }]) {
+    const blocked = await analyze(options, { ...deps, describeBridge: () => invalid });
+    assert.equal(blocked.status, 2);
+    assert.equal(blocked.output.plan_path, undefined);
+    assert.ok(blocked.output.blockers.some(blocker => blocker.id === 'runner-bridge-unavailable'));
+  }
+  deps.installation.state = { phase: 'failed', safe_retry: false, status: 2 };
+  const failed = await analyze(options, { ...deps, describeBridge: () => assert.fail('Failed state must block release selection.') });
+  assert.equal(failed.status, 2);
+  assert.equal(failed.output.plan_path, undefined);
+});
+
 test('inspect reads the full range without staging; plan stages exact binary bytes deterministically', async t => {
   const { input, deps, intermediate, b } = fixture(t);
   const inspection = await analyze({ ...input, mode: 'inspect' }, deps);
@@ -139,6 +167,7 @@ test('a Gradle metadata change requires a complete B-bound Limine set before app
   const a = commit('Add the initial Limine recipe');
   deps.installation.active = { revision: a, commit: a, exact: true, legacy: false };
   deps.inventory.installed = entries.map(({ name }) => ({ name, version: '1.0-1' }));
+  deps.readBootLayout = () => 'limine';
   const metadata = 'image/builder/aur/limine-mkinitcpio-hook.verification-metadata.xml';
   put(metadata, `${fromProject(metadata)}<!-- updated verification input -->\n`);
   const candidate = commit('Change only the Limine Gradle metadata');
@@ -146,6 +175,18 @@ test('a Gradle metadata change requires a complete B-bound Limine set before app
   assert.equal(pending.status, 2);
   assert.equal(pending.output.blockers[0].id, 'limine-set-required');
   assert.equal(existsSync(deps.cache), false);
+  for (const layout of ['ambiguous', 'unknown']) {
+    const blocked = await analyze({ ...input, candidate }, { ...deps, readBootLayout: () => layout });
+    assert.equal(blocked.status, 2);
+    assert.equal(blocked.output.plan_path, undefined);
+    assert.deepEqual(blocked.output.blockers.map(entry => entry.id), ['boot-layout-unconfirmed']);
+  }
+  const systemd = await analyze({ ...input, candidate }, { ...deps,
+    inventory: { installed: [], foreign: [] }, readBootLayout: () => 'systemd-boot' });
+  assert.equal(systemd.status, 0);
+  assert.equal(systemd.output.boot_layout, 'systemd-boot');
+  assert.equal(systemd.output.actions.some(entry => entry.kind === 'limine-update'), false);
+  assert.ok(systemd.output.packages.mirroros_managed.every(entry => entry.applicable === false && !entry.drifted));
   const directory = join(root, 'trusted local set');
   mkdirSync(directory);
   const recipe = JSON.parse(fromProject(source));
@@ -293,20 +334,47 @@ test('preflight isolates the temporary databases and handles empty, missing and 
   const calls = [];
   const successful = archPreflight((command, args, options) => {
     calls.push([command, args, options]);
-    return { status: 0, stdout: command === 'checkupdates' ? 'linux 1 -> 2\n' : '' };
+    return { status: 0, stdout: command === 'checkupdates' ? 'linux 1 -> 2\n' :
+      args[0] === '-Sup' ? 'core linux 2\n' : args[0] === '-Qq' ? 'linux\n' : '' };
   });
   assert.deepEqual(successful.updates, [{ name: 'linux', installed: '1', candidate: '2' }]);
   const database = calls[0][2].env.CHECKUPDATES_DB;
   assert.match(database, /mirroros-checkupdates-[^/]+\/db$/);
   assert.deepEqual(calls.map(([command, args]) => [command, args]), [
     ['checkupdates', []], ['pacman', ['-Dk']],
-    ['pacman', ['-Sup', '--dbpath', database, '--logfile', '/dev/null', '--noconfirm', '--print-format', '%n %v']],
+    ['pacman', ['-Sup', '--dbpath', database, '--logfile', '/dev/null', '--noconfirm', '--print-format', '%r %n %v %D']],
+    ['pacman', ['-Qq', '--dbpath', database, '--logfile', '/dev/null']],
   ]);
   assert.deepEqual(successful.blockers, []);
   assert.equal(existsSync(dirname(database)), false);
   assert.equal(archPreflight(command => ({ status: command === 'checkupdates' ? 2 : 0, stdout: '' })).updates.length, 0);
   assert.equal(archPreflight(() => ({ error: { code: 'ENOENT' } })).available, false);
   assert.throws(() => archPreflight(() => ({ status: 1 })), /temporary Arch databases/);
+});
+
+test('ordinary Arch additions are reviewed and require active runner support', async t => {
+  const { input, deps } = fixture(t);
+  const preflight = (resolved, installed = 'webkit2gtk-4.1\n') => archPreflight((command, args) => ({
+    status: 0, stdout: command === 'checkupdates' ? 'webkit2gtk-4.1 2.54.4-1 -> 2.54.5-1\n' :
+      args[0] === '-Sup' ? resolved : args[0] === '-Qq' ? installed : '',
+  }));
+  const upgrade = 'extra webkit2gtk-4.1 2.54.5-1 librice';
+  const targets = `extra librice 0.4.3-1 openssl\n${upgrade}\n`;
+  const arch = preflight(targets);
+  assert.deepEqual(arch.additions, [{ repo: 'extra', name: 'librice', candidate: '0.4.3-1', required_by: ['webkit2gtk-4.1'] }]);
+  for (const result of [preflight(`${targets}extra unreviewed 1\n`), preflight(targets.replace('extra librice', 'custom librice')),
+    preflight(targets, 'webkit2gtk-4.1\nlibrice\n'), preflight(targets.replace('2.54.5-1', '2.54.6-1'))]) {
+    assert.equal(result.blockers[0].id, 'arch-transaction-targets');
+  }
+  const blocked = await analyze(input, { ...deps, arch, supports: () => false });
+  assert.equal(blocked.status, 2);
+  assert.equal(blocked.output.blockers[0].id, 'arch-additions-runner-unsupported');
+  assert.equal(existsSync(deps.cache), false);
+  const result = await analyze({ ...input, 'accept-risk': ['external-compatibility'] }, {
+    ...deps, arch, supports: (_active, action) => action === 'arch-upgrade-additions',
+  });
+  assert.equal(result.status, 0);
+  assert.deepEqual(result.output.actions[0], { kind: 'arch-upgrade-additions', updates: arch.updates, additions: arch.additions });
 });
 
 test('a pacman soname conflict blocks planning before the candidate is staged', async t => {

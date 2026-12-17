@@ -8,12 +8,13 @@ import { classifyPackages, makeDecisions, reviewRetirements } from './changes.mj
 import { buildLimineSet, inspectLimineSet } from './limine.mjs';
 import { inspectHyprlockSet, reuseHyprlockLocker } from './hyprlock.mjs';
 import { inspectAndNotify } from './notify.mjs';
-import { registryPath, resolveRegistry } from './registry.mjs';
+import { packageScope, registryPath, resolveRegistry } from './registry.mjs';
 import { commitPattern, createRun, digest, execute, MaintenanceError, repository, revisionRange, stageCandidate, validateCandidate } from './revision.mjs';
 
 const base = '/usr/local/lib/mirroros';
 const defaultCache = () => join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'mirroros', 'maintenance');
 const installedRegistry = fileURLToPath(new URL(`../../../${registryPath}`, import.meta.url));
+const bootLayoutHelper = fileURLToPath(new URL('../maintenance-root.sh', import.meta.url));
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
 function optional(read, path) {
   try { return read(path); } catch (error) {
@@ -57,6 +58,27 @@ export function installedRunnerSupports(active, action, root = '/', run = execut
   } catch { return false; }
 }
 
+export function describeRunnerBridge(approved, root = '/', run = execute) {
+  if (!/^[0-9a-f]{64}$/.test(approved)) return null;
+  const launcher = join(root, base, 'runner-bridge/maintenance-runner-bridge');
+  try {
+    for (let path = launcher; ; path = dirname(path)) {
+      const info = lstatSync(path);
+      if (info.uid !== 0 || (info.mode & 0o022) !== 0 || (path === launcher ? !info.isFile() : !info.isDirectory())) return null;
+      if (path === '/') break;
+    }
+    const result = run(launcher, ['describe', '--release-sha256', approved]);
+    if (result.status !== 0 || result.stderr?.trim() || digest(result.stdout) !== approved) return null;
+    return JSON.parse(result.stdout);
+  } catch { return null; }
+}
+
+function installedBootLayout(run = execute) {
+  const result = run('/usr/bin/bash', ['-pc', 'source "$1" && maintenance_boot_layout "" plan', 'bash', bootLayoutHelper]);
+  const layout = result.stdout.trim();
+  return result.status === 0 && ['systemd-boot', 'limine', 'ambiguous'].includes(layout) ? layout : 'unknown';
+}
+
 function previewPacutils(run = execute) {
   const result = run('pacman', ['-Sp', '--needed', '--print-format', '%r/%n %v', '--', 'extra/pacutils']);
   if (result.status !== 0 || result.stderr?.trim()) return null;
@@ -75,7 +97,7 @@ function options(args) {
     ({ values } = parseArgs({ args: rest, options: {
       checkout: { type: 'string' }, candidate: { type: 'string' }, 'accept-risk': { type: 'string', multiple: true },
       'limine-set': { type: 'string' }, 'hyprlock-set': { type: 'string' }, 'reuse-set': { type: 'string' },
-      'reuse-from': { type: 'string' }, notify: { type: 'boolean' },
+      'reuse-from': { type: 'string' }, 'runner-bridge': { type: 'string' }, notify: { type: 'boolean' },
     } }));
   } catch (error) { throw new MaintenanceError(error.message); }
   if ((mode !== 'inspect' && (!values.checkout || !values.candidate)) || (values.candidate && !values.checkout)) {
@@ -83,6 +105,9 @@ function options(args) {
   }
   if (mode !== 'plan' && (values['accept-risk'] || values['limine-set'] !== undefined || values['hyprlock-set'] !== undefined)) {
     throw new MaintenanceError('Risk approvals and explicit package sets are only valid for plan.');
+  }
+  if (values['runner-bridge'] !== undefined && (mode !== 'plan' || !/^[0-9a-f]{64}$/.test(values['runner-bridge']) || values['hyprlock-set'] !== undefined)) {
+    throw new MaintenanceError('Use --runner-bridge with plan, an exact staged release SHA-256, and no Hyprlock set.');
   }
   if (values['reuse-set'] !== undefined && !['build-limine', 'prepare-hyprlock'].includes(mode)) {
     throw new MaintenanceError('Use --reuse-set only with build-limine or prepare-hyprlock.');
@@ -118,6 +143,7 @@ export async function analyze(input, {
   installation = installedIdentity(), inventory = readPackages(), arch, readArch = archPreflight, readNews = archNews,
   fallback = readJson(installedRegistry), checkChrome = readChrome, cache = defaultCache(),
   supports = installedRunnerSupports, reviewHyprlock = inspectHyprlockSet, readPacutils = previewPacutils,
+  describeBridge = describeRunnerBridge, readBootLayout = installedBootLayout,
 } = {}) {
   const planning = input.mode === 'plan';
   const { active, state } = installation;
@@ -132,11 +158,13 @@ export async function analyze(input, {
   const previous = repo && commitPattern.test(active.commit ?? '') && repo.has(active.commit)
     ? resolveRegistry(repo, active.commit, fallback) : existing;
   const next = candidate ? resolveRegistry(repo, candidate, fallback, { required: planning }) : previous;
-  const packages = classifyPackages(inventory, previous, next);
+  const bootLayout = next.some(entry => packageScope(entry) === 'boot-limine') ? readBootLayout() : undefined;
+  const packages = classifyPackages(inventory, previous, next, { bootLayout });
   const hyprlockSet = input['hyprlock-set'];
+  const bridgeDigest = input['runner-bridge'];
   const unresolved = state?.phase === 'running' || (state?.phase === 'failed' && state.safe_retry !== true && state.status !== 2);
   const additionsKind = 'arch-upgrade-hyprlock-additions';
-  const support = planning && !unresolved && hyprlockSet === undefined && candidate && supports(active, additionsKind);
+  const support = planning && !unresolved && bridgeDigest === undefined && hyprlockSet === undefined && candidate && supports(active, additionsKind);
   const missing = support?.missing ?? [];
   const automatic = Boolean(support && missing.length === 0);
   const recipe = next.find(entry => entry.name === 'hyprlock-mirroros');
@@ -164,10 +192,19 @@ export async function analyze(input, {
     !arch.hyprlock_review.action.packages.some(({ name }) => packages.user_managed.some(entry => entry.name === name));
   const coordinated = prepared ? arch.hyprlock_review.action : null;
   if (coordinated) arch = { ...arch, resolved_blocker: arch.blockers[0], blockers: [] };
+  const needsAdditionsRunner = planning && arch.additions?.length && !supports(active, 'arch-upgrade-additions');
+  const bridge = needsAdditionsRunner && bridgeDigest !== undefined && !active.legacy &&
+    (state === null || state.phase === 'success') && describeBridge(bridgeDigest);
+  const bridgeMatches = bridge?.schema_version === 1 && bridge.plan_schema_version === 1 &&
+    bridge.action === 'arch-upgrade-additions' && bridge.candidate === candidate && bridge.active_revision === active.revision;
+  if (needsAdditionsRunner && !bridgeMatches) {
+    arch = { ...arch, blockers: [...arch.blockers, { id: 'arch-additions-runner-unsupported',
+      detail: 'The full Arch upgrade needs new dependencies, but the active runner cannot apply an approved additions action.' }] };
+  }
   const retirements = range.complete ? reviewRetirements(repo, active.commit, candidate) : { files: [], packages: [], complete: false };
   const browser = packages.mirroros_managed.find(entry => entry.name === 'google-chrome' && entry.action === 'chrome');
-  const chrome = !input.notify && arch.available && browser?.installed ? checkChrome(browser.installed) : null;
-  const decisions = makeDecisions({ active, candidate, range, arch, news, packages, retirements, chrome,
+  const chrome = !input.notify && arch.available && browser?.applicable ? checkChrome(browser.installed) : null;
+  const decisions = makeDecisions({ active, candidate, range, arch, news, packages, retirements, chrome, bootLayout,
     approvals: input['accept-risk'] ?? [] });
   if (pacutils) {
     Object.assign(decisions, { mode: 'preparation', actions: [{ kind: 'prepare-pacutils', version: pacutils }],
@@ -197,6 +234,17 @@ export async function analyze(input, {
     decisions.actions = [];
     decisions.ready = false;
   }
+  let bridgeBinding;
+  if (bridgeDigest !== undefined) {
+    if (bridgeMatches && decisions.actions[0]?.kind === 'arch-upgrade-additions') {
+      bridgeBinding = { runner_bridge: { manifest_sha256: bridgeDigest } };
+    } else {
+      decisions.blockers.push({ id: 'runner-bridge-unavailable',
+        detail: 'The staged runner bridge does not authorize this ordinary additions plan and installed baseline.' });
+      decisions.actions = [];
+      decisions.ready = false;
+    }
+  }
   const limineAction = decisions.actions.find(action => action.kind === 'limine-update');
   if (limineAction) {
     const set = await inspectLimineSet(repo, candidate, input['limine-set']);
@@ -219,7 +267,8 @@ export async function analyze(input, {
     decisions.actions = [];
     decisions.ready = false;
   }
-  const report = { schema_version: 1, ...installation, candidate, refs, range, arch, news, packages, chrome, retirements, ...decisions };
+  const report = { schema_version: 1, ...installation, candidate, refs, range, arch, news, packages, chrome, retirements,
+    ...decisions, ...bridgeBinding, ...(arch.available && bootLayout ? { boot_layout: bootLayout } : {}) };
   if (!candidate && arch.available) {
     report.actions = [];
     report.ready = false;

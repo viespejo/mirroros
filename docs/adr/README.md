@@ -162,6 +162,10 @@ recovery point and separate approval of the attended command are still required.
 [ADR 0045: Exact-hash local recovery for one attempt](0045-exact-hash-local-recovery.md) is Accepted for
 one bound attempt and one attended command. It does not replace signed recovery delivery for other attempts.
 
+[ADR 0046: Attested maintenance runner bridge](0046-attested-maintenance-runner-bridge.md) is Proposed.
+It describes independent delivery for a fresh approved apply when the active runner lacks the required action.
+It does not authorize recovery, reuse of a failed plan, or operator deployment.
+
 ## Numbering and filenames
 
 Use four digits and a short descriptive title: `NNNN-short-title.md`. Allocate the next unused number when creating an ADR. Do not reuse a number, even if an ADR is later rejected or superseded.

@@ -1,0 +1,158 @@
+#!/usr/bin/bash -p
+
+# Qualification only. This launcher and its keyring are provisioned independently.
+bridge_trusted_path() {
+  local path="$1" attributes
+  while [[ -n "$path" ]]; do
+    [[ ! -L "$path" ]] || return 1
+    attributes=$(stat -c '%u %a' -- "$path") && [[ "$attributes" =~ ^0\ ([0-7]{3,4})$ ]] &&
+      (( (8#${BASH_REMATCH[1]} & 0022) == 0 )) || return 1
+    path="${path%/*}"
+  done
+}
+
+bridge_digest() {
+  local sum
+  sum=$(sha256sum < "$1") || return 1
+  printf '%s\n' "${sum%% *}"
+}
+
+bridge_verify_release() {
+  local directory="$1" keyring="$2" approved="$3" operator="$4" signature file entries
+  local manifest="$directory/manifest.json"
+  [[ -f "$keyring" ]] && bridge_trusted_path "$keyring" && bridge_trusted_path "$directory" || return 1
+  entries=$(set -o pipefail; find -P "$directory" -mindepth 1 -maxdepth 1 -printf '%y %f\n' | sort) || return 1
+  [[ "$entries" == $'f approved-input.sh\nf execution.sh\nf maintenance-root.sh\nf manifest.json\nf manifest.sig' ]] || return 1
+  for file in approved-input.sh execution.sh maintenance-root.sh manifest.json manifest.sig; do
+    bridge_trusted_path "$directory/$file" || return 1
+  done
+  [[ "$(bridge_digest "$manifest")" == "$approved" ]] &&
+    signature=$(gpgv --status-fd 1 --homedir "$directory" --keyring "$keyring" "$directory/manifest.sig" "$manifest") &&
+    awk '$1 == "[GNUPG:]" && $2 == "GOODSIG" { good++ }
+         $1 == "[GNUPG:]" && $2 == "VALIDSIG" { valid++ }
+         $1 == "[GNUPG:]" && $2 ~ /^(BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|KEYEXPIRED|SIGEXPIRED|NO_PUBKEY)$/ { bad++ }
+         END { exit !(good == 1 && valid == 1 && !bad) }' <<< "$signature" || return 1
+  jq -es --arg operator "$operator" '
+    def oid: type == "string" and test("\\A[0-9a-f]{40}\\z");
+    def digest: type == "string" and test("\\A[0-9a-f]{64}\\z");
+    length == 1 and (.[0] | type == "object" and
+      keys == ["action","active_revision","candidate","files","installed_runner_sha256","operator",
+               "plan_schema_version","schema_version","source_revision"] and
+      .schema_version == 1 and .plan_schema_version == 1 and .operator == $operator and
+      .action == "arch-upgrade-additions" and (.source_revision | oid) and (.candidate | oid) and
+      (.active_revision | type == "string" and test("\\A([0-9a-f]{40}|(installer|legacy)-[a-zA-Z0-9]{10})\\z")) and
+      (.installed_runner_sha256 | digest) and
+      (.files | keys == ["approved-input.sh","execution.sh","maintenance-root.sh"] and all(.[]; digest)))
+  ' -- "$manifest" >/dev/null || return 1
+  for file in approved-input.sh execution.sh maintenance-root.sh; do
+    [[ "$(bridge_digest "$directory/$file")" == "$(jq -er --arg file "$file" '.files[$file]' -- "$manifest")" ]] || return 1
+  done
+}
+
+bridge_import_release() {
+  local source="$1" directory="$2" operator="$3" file limit entries
+  entries=$(timeout 60 runuser -u "$operator" -- bash -pc '
+    set -o pipefail
+    [[ -d "$1" && ! -L "$1" ]] && find -P "$1" -mindepth 1 -maxdepth 1 -printf "%f\n" | sort
+  ' bash "$source") || return 1
+  [[ "$entries" == $'approved-input.sh\nexecution.sh\nmaintenance-root.sh\nmanifest.json\nmanifest.sig' ]] || return 1
+  for file in approved-input.sh execution.sh maintenance-root.sh manifest.json manifest.sig; do
+    case "$file" in
+      *.sh) limit=262144 ;;
+      *) limit=16384 ;;
+    esac
+    timeout 60 runuser -u "$operator" -- bash -pc '
+      [[ -f "$1" && ! -L "$1" ]] && head -c "$2" -- "$1"
+    ' bash "$source/$file" "$((limit + 1))" > "$directory/$file" &&
+      (( $(stat -c %s -- "$directory/$file") <= limit )) || return 1
+  done
+}
+
+bridge_check_approval() {
+  local plan="$1" copy="$2" hash="$3" release="$4" operator="$5"
+  timeout 60 runuser -u "$operator" -- head -c 8388609 -- "$plan" > "$copy" &&
+    (( $(stat -c %s -- "$copy") <= 8388608 )) && [[ "$(bridge_digest "$copy")" == "$hash" ]] &&
+    jq -es --arg release "$release" 'length == 1 and (.[0].runner_bridge == {manifest_sha256:$release})' \
+      -- "$copy" >/dev/null
+}
+
+bridge_runner() {
+  local base="$1" manifest="$2" revision runner
+  revision=$(jq -er .active_revision -- "$manifest") || return 1
+  [[ "$(readlink -- "$base/current")" == "revisions/$revision" ]] || return 1
+  runner="$base/revisions/$revision/operations/maintenance"
+  [[ -f "$runner" ]] && bridge_trusted_path "$runner" &&
+    [[ "$(bridge_digest "$runner")" == "$(jq -er .installed_runner_sha256 -- "$manifest")" ]] || return 1
+  printf '%s\n' "$runner"
+}
+
+bridge_main() (
+  export PATH=/usr/bin LC_ALL=C
+  umask 077
+  local base=/usr/local/lib/mirroros installed=/usr/local/lib/mirroros/runner-bridge/maintenance-runner-bridge
+  local keyring=/etc/mirroros/runner-bridge/maintainers.gpg store=/var/lib/mirroros/runner-bridge
+  local approved operator uid runner stage source plan plan_hash file status=0
+  [[ "$(realpath -e -- "$0")" == "$installed" ]] && bridge_trusted_path "$installed" || return 2
+  case "${1:-}:$#" in
+    describe:3)
+      [[ "$2" == --release-sha256 && "$3" =~ ^[0-9a-f]{64}$ ]] || return 2
+      operator=$(id -un) || return 2
+      stage="$store/$3"
+      bridge_verify_release "$stage" "$keyring" "$3" "$operator" 2>/dev/null &&
+        bridge_runner "$base" "$stage/manifest.json" >/dev/null || return 2
+      head -c 16385 -- "$stage/manifest.json"
+      return ;;
+    stage:5)
+      [[ "$2" == --release && "$3" == /* && "$4" == --release-sha256 ]] || return 2
+      source="$3" approved="$5" ;;
+    apply:7)
+      [[ "$2" == --release-sha256 && "$4" == --plan && "$5" == /* && "$6" == --sha256 && "$7" =~ ^[0-9a-f]{64}$ ]] || return 2
+      approved="$3" plan="$5" plan_hash="$7" ;;
+    *) printf '%s\n' 'Usage: maintenance-runner-bridge describe --release-sha256 DIGEST' \
+      '       sudo maintenance-runner-bridge stage --release DIRECTORY --release-sha256 DIGEST' \
+      '       sudo maintenance-runner-bridge apply --release-sha256 DIGEST --plan PATH --sha256 DIGEST' >&2; return 2 ;;
+  esac
+  operator="${SUDO_USER:-}" uid="${SUDO_UID:-}"
+  [[ $EUID == 0 && -t 0 && -t 1 && "$approved" =~ ^[0-9a-f]{64}$ &&
+    "$operator" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ && "$uid" =~ ^[1-9][0-9]*$ && "$(id -u -- "$operator")" == "$uid" ]] || return 2
+  case "$1" in
+    stage)
+      bridge_trusted_path /var/lib/mirroros || return 6
+      if [[ ! -e "$store" && ! -L "$store" ]]; then mkdir -m 0755 -- "$store" || return 6; fi
+      bridge_trusted_path "$store" && [[ -d "$store" ]] || return 6
+      stage=$(mktemp -d -- "$store/.stage.XXXXXXXXXX") || return 6 ;;
+    apply)
+      bridge_trusted_path /run || return 6
+      stage=$(mktemp -d -- /run/mirroros-runner-bridge.XXXXXXXXXX) || return 6 ;;
+  esac
+  trap 'rm -rf -- "$stage"' EXIT
+  trap 'exit 3' INT
+  trap 'exit 5' TERM HUP
+  if [[ "$1" == stage ]]; then
+    bridge_import_release "$source" "$stage" "$operator" || return 2
+  else
+    bridge_verify_release "$store/$approved" "$keyring" "$approved" "$operator" || return 2
+    for file in approved-input.sh execution.sh maintenance-root.sh manifest.json manifest.sig; do
+      cp -- "$store/$approved/$file" "$stage/$file" || return 6
+    done
+  fi
+  bridge_verify_release "$stage" "$keyring" "$approved" "$operator" || return 2
+  runner=$(bridge_runner "$base" "$stage/manifest.json") || return 2
+  if [[ "$1" == stage ]]; then
+    chmod 0755 -- "$stage" && chmod 0644 -- "$stage/"* &&
+      mv -T --update=none-fail -- "$stage" "$store/$approved" || return 2
+    printf '%s\n' "$approved"
+    return
+  fi
+  bridge_check_approval "$plan" "$stage/approved-plan.json" "$plan_hash" "$approved" "$operator" || return 2
+  env -i PATH=/usr/bin LC_ALL=C TERM="${TERM:-dumb}" SUDO_USER="$operator" SUDO_UID="$uid" \
+    /usr/bin/bash -pc '
+      cd / || exit 6
+      stage=$1
+      source "$stage/maintenance-root.sh" && source "$stage/approved-input.sh" && source "$stage/execution.sh" || exit 6
+      maintenance_apply "" false "$2" "$3" "$4" "$stage/manifest.json"
+    ' bash "$stage" "$plan" "$plan_hash" "$runner" || status=$?
+  return "$status"
+)
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then bridge_main "$@"; fi

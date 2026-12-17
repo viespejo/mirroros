@@ -7,6 +7,7 @@ case "${1:-}" in
   --help|-h|'')
     printf '%s\n' 'Usage: maintenance inspect [--checkout PATH] [--candidate COMMIT | --notify]' \
       '       maintenance plan --checkout PATH --candidate COMMIT [--limine-set PATH] [--hyprlock-set PATH] [--accept-risk ID]...' \
+      '       plan --runner-bridge SHA256 selects a staged bridge release for qualification only.' \
       '       maintenance build-limine --checkout PATH --candidate COMMIT [--reuse-set PATH]' \
       '       maintenance capabilities' \
       '       maintenance prepare-hyprlock --checkout PATH --candidate COMMIT --reuse-set PATH [--reuse-from COMMIT]' \
@@ -23,7 +24,7 @@ case "${1:-}" in
     for tool in pactrans pacman pacman-conf mount findmnt unshare gpg bsdtar jq; do
       command -v "$tool" >/dev/null || missing+="${missing:+,}\"$tool\""
     done
-    printf '{"schema_version":1,"actions":["arch-upgrade-hyprlock-additions","prepare-pacutils"],"missing_tools":[%s]}\n' "$missing"
+    printf '{"schema_version":1,"actions":["arch-upgrade-additions","arch-upgrade-hyprlock-additions","prepare-pacutils"],"missing_tools":[%s]}\n' "$missing"
     ;;
   inspect|plan|build-limine|prepare-hyprlock)
     if (( EUID == 0 )); then

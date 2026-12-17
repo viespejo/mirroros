@@ -91,6 +91,155 @@ apply() {
   maintenance_apply "$ROOT" false "$PLAN" "$(maintenance_digest "$PLAN")" "$CURRENT"
 }
 
+arch_additions_fixture() {
+  local plan_text
+  plan_text=$(jq '.arch.updates = [{name:"webkit2gtk-4.1",installed:"2.54.4-1",candidate:"2.54.5-1"}] |
+    .arch.additions = [{repo:"extra",name:"librice",candidate:"0.4.3-1",required_by:["webkit2gtk-4.1"]}] |
+    .actions[0] = ({kind:"arch-upgrade-additions"} + (.arch | {updates,additions}))' "$PLAN")
+  printf '%s\n' "$plan_text" > "$PLAN"
+  DB_FIXTURE="$BATS_TEST_TMPDIR/db"
+  INSTALLED="$BATS_TEST_TMPDIR/installed"
+  mkdir -p "$DB_FIXTURE"/{local,sync}
+  pacman-conf() {
+    if [[ ${1:-} == DBPath ]]; then printf '%s\n' "$DB_FIXTURE";
+    else printf '[options]\n[extra]\n'; fi
+  }
+  pacman() {
+    case "$1" in
+      -Sy) : ;;
+      -Qq|-Qqe) printf 'webkit2gtk-4.1\n' ;;
+      -Q)
+        case "$3" in
+          webkit2gtk-4.1)
+            if [[ -e "$INSTALLED" ]]; then printf 'webkit2gtk-4.1 2.54.5-1\n'; else printf 'webkit2gtk-4.1 2.54.4-1\n'; fi ;;
+          librice) [[ -e "$INSTALLED" ]] && printf 'librice 0.4.3-1\n' ;;
+        esac ;;
+      -Qqd) [[ -e "$INSTALLED" && "$3" == librice ]] && printf 'librice\n' ;;
+      -Sup) printf 'extra librice %s\nextra webkit2gtk-4.1 2.54.5-1\n' "${ADDITION_VERSION:-0.4.3-1}" ;;
+      --config)
+        local result=0 workspace=${2%/*}
+        touch "$DB_FIXTURE/db.lck"
+        printf 'librice\nwebkit2gtk-4.1\n%s' "${EXTRA_TARGET:-}" | bash "$workspace/check-transaction" || result=$?
+        rm -- "$DB_FIXTURE/db.lck"
+        (( result == 0 )) && touch "$INSTALLED" ;;
+      *) return 1 ;;
+    esac
+  }
+}
+
+runner_bridge_fixture() {
+  arch_additions_fixture
+  BRIDGE="$ROOT/run/mirroros-runner-bridge.abcdefghij/manifest.json"
+  mkdir -p "${BRIDGE%/*}"
+  printf 'installed runner\n' > "$CURRENT"
+  jq -n --arg a "$A" --arg b "$CANDIDATE" --arg runner "$(maintenance_digest "$CURRENT")" \
+    --arg operator "$SUDO_USER" --arg digest "$(printf '%064d' 0)" '
+      {schema_version:1,plan_schema_version:1,action:"arch-upgrade-additions",active_revision:$a,
+       candidate:$b,source_revision:$b,installed_runner_sha256:$runner,operator:$operator,
+       files:{"approved-input.sh":$digest,"execution.sh":$digest,"maintenance-root.sh":$digest}}' > "$BRIDGE"
+  bind_runner_bridge_fixture
+}
+
+bind_runner_bridge_fixture() {
+  jq --arg hash "$(maintenance_digest "$BRIDGE")" '.runner_bridge = {manifest_sha256:$hash}' "$PLAN" > "$PLAN.new"
+  mv -- "$PLAN.new" "$PLAN"
+}
+
+apply_runner_bridge_fixture() {
+  maintenance_apply "$ROOT" false "$PLAN" "$(maintenance_digest "$PLAN")" "$CURRENT" "$BRIDGE"
+}
+
+@test "apply stops before Pacman when the bound boot layout is ambiguous" {
+  mkdir -p "$ROOT/boot/loader" "$ROOT/etc/default"
+  touch "$ROOT/boot/loader/loader.conf" "$ROOT/boot/limine.conf" "$ROOT/etc/default/limine"
+  mountpoint() { [[ "$*" == "-q -- $ROOT/boot" ]]; }
+  jq '.boot_layout = "systemd-boot"' "$PLAN" > "$PLAN.new" && mv -- "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'expected systemd-boot, observed ambiguous'* ]]
+  [ ! -e "$CALLS" ]
+  [ ! -e "$SUMMARY" ]
+  rm -- "$ROOT/boot/limine.conf" "$ROOT/etc/default/limine"
+  run apply
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+}
+
+@test "runner bridge plan cannot run through ordinary apply" {
+  runner_bridge_fixture
+  maintenance_plan_valid "$PLAN"
+  run apply
+  [ "$status" -eq 2 ]
+  [ ! -e "$INSTALLED" ]
+  [ ! -e "$SUMMARY" ]
+}
+
+@test "authenticated runner bridge handoff uses ordinary apply and records the release" {
+  runner_bridge_fixture
+  run apply_runner_bridge_fixture
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  [ -f "$INSTALLED" ]
+  cmp -s -- "$BRIDGE" "${SUMMARY%/*}/private/runner-bridge.json"
+  jq -e --arg b "$CANDIDATE" '.active_revision == $b and .completed[0] == "arch-upgrade-additions"' "$STATE"
+  run apply_runner_bridge_fixture
+  [ "$status" -eq 2 ]
+}
+
+@test "runner bridge handoff stops on missing binding or different installed runner" {
+  runner_bridge_fixture
+  printf 'changed runner\n' > "$CURRENT"
+  run apply_runner_bridge_fixture
+  [ "$status" -eq 2 ]
+  printf 'installed runner\n' > "$CURRENT"
+  jq 'del(.runner_bridge)' "$PLAN" > "$PLAN.new" && mv -- "$PLAN.new" "$PLAN"
+  run apply_runner_bridge_fixture
+  [ "$status" -eq 2 ]
+  [ ! -e "$INSTALLED" ]
+  [ ! -e "$SUMMARY" ]
+}
+
+@test "runner bridge does not bypass a failed maintenance attempt" {
+  runner_bridge_fixture
+  mkdir -p "${STATE%/*}"
+  printf '%s\n' '{"phase":"failed","status":2,"safe_retry":false,"iso":null}' > "$STATE"
+  jq --slurpfile state "$STATE" '.state = $state[0]' "$PLAN" > "$PLAN.new" && mv -- "$PLAN.new" "$PLAN"
+  run apply_runner_bridge_fixture
+  [ "$status" -eq 2 ]
+  [ ! -e "$INSTALLED" ]
+  [ ! -e "$SUMMARY" ]
+}
+
+@test "runner bridge does not bypass an interrupted handoff without published state" {
+  runner_bridge_fixture
+  local attempt="${SUMMARY%/*}" previous
+  previous="${attempt%/*}/22345678-1234-1234-1234-123456789012/private"
+  mkdir -p -- "$previous"
+  cp -- "$BRIDGE" "$previous/runner-bridge.json"
+  run apply_runner_bridge_fixture
+  [ "$status" -eq 2 ]
+  [ ! -e "$INSTALLED" ]
+  [ ! -e "$attempt" ]
+}
+
+@test "ordinary Arch upgrade installs an approved new dependency with the guarded full transaction" {
+  arch_additions_fixture
+  run apply
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  [ -f "$INSTALLED" ]
+  jq -e '.completed[0] == "arch-upgrade-additions"' "$STATE"
+}
+
+@test "ordinary Arch upgrade stops on changed versions or unexpected locked targets" {
+  arch_additions_fixture
+  ADDITION_VERSION=0.4.4-1 run apply
+  [ "$status" -eq 2 ] || { printf '%s\n' "$output"; return 1; }
+  [ ! -e "$INSTALLED" ]
+  plan="$PLAN" private="$BATS_TEST_TMPDIR/direct"
+  mkdir "$private"
+  EXTRA_TARGET=$'unexpected\n' run maintenance_arch_additions
+  [ "$status" -eq 5 ]
+  [ ! -e "$INSTALLED" ]
+}
+
 @test "approved Git tree is verified before Arch, configured before activation, and published safely" {
   run apply
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }

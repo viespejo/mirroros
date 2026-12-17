@@ -36,6 +36,18 @@ test('only approved recipe changes and explicit drift repairs enter configure', 
   assert.equal(makeDecisions({ ...decision, packages, approvals: ['recipe-drift-drifted'] }).ready, true);
 });
 
+test('an installed-only recipe never becomes an installation when its recipe changes', () => {
+  const previous = [{ name: 'optional', action: 'configure', scope: 'installed', identity: 'A', version: '1' }];
+  const next = [{ ...previous[0], identity: 'B', version: '2' }];
+  const absent = classify(previous, next, []);
+  assert.equal(absent.mirroros_managed[0].applicable, false);
+  assert.equal(absent.mirroros_managed[0].drifted, false);
+  assert.deepEqual(makeDecisions({ ...decision, packages: absent }).actions.find(action => action.kind === 'configure').packages, []);
+  const installed = classify(previous, next, [{ name: 'optional', version: '1' }]);
+  assert.equal(installed.mirroros_managed[0].applicable, true);
+  assert.deepEqual(makeDecisions({ ...decision, packages: installed }).actions.find(action => action.kind === 'configure').packages, ['optional']);
+});
+
 test('Omasnap rebuilds for build input changes, not Hyprland integration changes', t => {
   const root = mkdtempSync(join(tmpdir(), 'mirroros-omasnap-registry-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
