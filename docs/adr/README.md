@@ -166,6 +166,10 @@ one bound attempt and one attended command. It does not replace signed recovery 
 It describes independent delivery for a fresh approved apply when the active runner lacks the required action.
 It does not authorize recovery, reuse of a failed plan, or operator deployment.
 
+[ADR 0047: Exact-hash local maintenance transition for one workstation](0047-exact-hash-local-maintenance-transition.md)
+is Proposed. It describes a one-time local alternative for a fresh plan after a proven pre-install refusal.
+It does not authorize a workstation command or replace ADR 0046's proposed signed delivery channel.
+
 ## Numbering and filenames
 
 Use four digits and a short descriptive title: `NNNN-short-title.md`. Allocate the next unused number when creating an ADR. Do not reuse a number, even if an ADR is later rejected or superseded.
