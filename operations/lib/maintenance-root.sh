@@ -1,5 +1,36 @@
 #!/usr/bin/bash
 
+# Read the shipped boot layout without parsing or changing its configuration.
+maintenance_boot_layout() {
+  local root="$1" mode="$2" systemd_boot=false limine=false marker loader_status
+  for marker in /boot/loader/loader.conf /boot/loader/entries/mirroros.conf; do
+    if [[ -e "$root$marker" || -L "$root$marker" ]]; then systemd_boot=true; fi
+  done
+  for marker in /etc/default/limine /boot/limine.conf; do
+    if [[ -e "$root$marker" || -L "$root$marker" ]]; then limine=true; fi
+  done
+  if [[ "$mode" == plan && "$systemd_boot" == false && -z "$root" ]]; then
+    loader_status=$(LC_ALL=C bootctl status --no-pager 2>/dev/null) || :
+    if awk '
+      /^Current Boot Loader:/ { current=1; next }
+      current && NF == 0 { current=0 }
+      current && $1 == "Product:" && $2 == "systemd-boot" { found=1 }
+      END { exit !found }' <<< "$loader_status"; then systemd_boot=true; fi
+  fi
+  if [[ "$systemd_boot" == true && "$limine" == true ]]; then printf '%s\n' ambiguous; return; fi
+  if [[ "$mode" == apply ]] && ! mountpoint -q -- "$root/boot"; then printf '%s\n' unknown; return; fi
+  if [[ "$systemd_boot" == true ]]; then
+    if [[ "$mode" == plan ]] || { [[ -f "$root/boot/loader/loader.conf" ]] &&
+      maintenance_trusted_path "$root/boot/loader/loader.conf"; }; then printf '%s\n' systemd-boot; return; fi
+  elif [[ "$limine" == true && -f "$root/etc/default/limine" && ! -L "$root/etc/default/limine" ]]; then
+    if [[ "$mode" == plan ]] || { [[ -f "$root/boot/limine.conf" ]] &&
+      maintenance_trusted_path "$root/etc/default/limine" && maintenance_trusted_path "$root/boot/limine.conf"; }; then
+      printf '%s\n' limine; return
+    fi
+  fi
+  printf '%s\n' unknown
+}
+
 # Callers supply a trusted installation root and serialize revision changes.
 maintenance_valid_revision() {
   [[ "$1" =~ ^([0-9a-f]{40}|(legacy|installer)-[a-zA-Z0-9]{10})$ ]]

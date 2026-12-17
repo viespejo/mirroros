@@ -91,6 +91,87 @@ apply() {
   maintenance_apply "$ROOT" false "$PLAN" "$(maintenance_digest "$PLAN")" "$CURRENT"
 }
 
+arch_additions_fixture() {
+  local plan_text
+  plan_text=$(jq '.arch.updates = [{name:"webkit2gtk-4.1",installed:"2.54.4-1",candidate:"2.54.5-1"}] |
+    .arch.additions = [{repo:"extra",name:"librice",candidate:"0.4.3-1",required_by:["webkit2gtk-4.1"]}] |
+    .actions[0] = ({kind:"arch-upgrade-additions"} + (.arch | {updates,additions}))' "$PLAN")
+  printf '%s\n' "$plan_text" > "$PLAN"
+  DB_FIXTURE="$BATS_TEST_TMPDIR/db"
+  INSTALLED="$BATS_TEST_TMPDIR/installed"
+  mkdir -p "$DB_FIXTURE"/{local,sync}
+  pacman-conf() {
+    if [[ ${1:-} == DBPath ]]; then printf '%s\n' "$DB_FIXTURE";
+    else printf '[options]\n[extra]\n'; fi
+  }
+  pacman() {
+    case "$1" in
+      -Sy) : ;;
+      -Qq|-Qqe) printf 'webkit2gtk-4.1\n' ;;
+      -Q)
+        case "$3" in
+          webkit2gtk-4.1)
+            if [[ -e "$INSTALLED" ]]; then printf 'webkit2gtk-4.1 2.54.5-1\n'; else printf 'webkit2gtk-4.1 2.54.4-1\n'; fi ;;
+          librice) [[ -e "$INSTALLED" ]] && printf 'librice 0.4.3-1\n' ;;
+        esac ;;
+      -Qqd) [[ -e "$INSTALLED" && "$3" == librice ]] && printf 'librice\n' ;;
+      -Sup) printf 'extra librice %s\nextra webkit2gtk-4.1 2.54.5-1\n' "${ADDITION_VERSION:-0.4.3-1}" ;;
+      --config)
+        local result=0 workspace=${2%/*}
+        touch "$DB_FIXTURE/db.lck"
+        printf 'librice\nwebkit2gtk-4.1\n%s' "${EXTRA_TARGET:-}" | bash "$workspace/check-transaction" || result=$?
+        rm -- "$DB_FIXTURE/db.lck"
+        (( result == 0 )) && touch "$INSTALLED" ;;
+      *) return 1 ;;
+    esac
+  }
+}
+
+@test "apply stops before Pacman when the bound boot layout is ambiguous" {
+  mkdir -p "$ROOT/boot/loader" "$ROOT/etc/default"
+  touch "$ROOT/boot/loader/loader.conf" "$ROOT/boot/limine.conf" "$ROOT/etc/default/limine"
+  mountpoint() { [[ "$*" == "-q -- $ROOT/boot" ]]; }
+  jq '.boot_layout = "systemd-boot"' "$PLAN" > "$PLAN.new" && mv -- "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'expected systemd-boot, observed ambiguous'* ]]
+  [ ! -e "$CALLS" ]
+  [ ! -e "$SUMMARY" ]
+  rm -- "$ROOT/boot/limine.conf" "$ROOT/etc/default/limine"
+  run apply
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+}
+
+@test "runner bridge plan cannot run through ordinary apply" {
+  arch_additions_fixture
+  maintenance_plan_valid "$PLAN"
+  jq '.runner_bridge = {manifest_sha256:("a" * 64)}' "$PLAN" > "$PLAN.new" && mv -- "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 2 ]
+  [ ! -e "$INSTALLED" ]
+  [ ! -e "$SUMMARY" ]
+}
+
+@test "ordinary Arch upgrade installs an approved new dependency with the guarded full transaction" {
+  arch_additions_fixture
+  run apply
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  [ -f "$INSTALLED" ]
+  jq -e '.completed[0] == "arch-upgrade-additions"' "$STATE"
+}
+
+@test "ordinary Arch upgrade stops on changed versions or unexpected locked targets" {
+  arch_additions_fixture
+  ADDITION_VERSION=0.4.4-1 run apply
+  [ "$status" -eq 2 ] || { printf '%s\n' "$output"; return 1; }
+  [ ! -e "$INSTALLED" ]
+  plan="$PLAN" private="$BATS_TEST_TMPDIR/direct"
+  mkdir "$private"
+  EXTRA_TARGET=$'unexpected\n' run maintenance_arch_additions
+  [ "$status" -eq 5 ]
+  [ ! -e "$INSTALLED" ]
+}
+
 @test "approved Git tree is verified before Arch, configured before activation, and published safely" {
   run apply
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }

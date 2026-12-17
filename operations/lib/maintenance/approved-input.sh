@@ -23,11 +23,15 @@ maintenance_plan_valid() {
     def absolute: type == "string" and startswith("/") and (test("[[:cntrl:]]") | not);
     def named: type == "array" and all(.[]; token) and length == (unique | length);
     def update: keys == ["candidate","installed","name"] and (.name | token) and (.installed | token) and (.candidate | token);
+    def addition: keys == ["candidate","name","repo","required_by"] and (.name | token) and (.candidate | token) and
+      (.repo | IN("core","extra","multilib")) and (.required_by | named and length > 0);
     length == 1 and (.[0] |
       .schema_version == 1 and .ready == true and .blockers == [] and
       (.risks | type == "array" and all(.[]; .accepted == true)) and
       (.run_id | type == "string" and test("\\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\z")) and
       (.candidate | oid) and (.active.exact | type == "boolean") and (.active.legacy | type == "boolean") and
+      (if has("boot_layout") then .mode == "maintenance" and (.boot_layout | IN("systemd-boot","limine")) else true end) and
+      (has("runner_bridge") | not) and
       (if .mode == "preparation" then
         .staged == null and .restart == "none" and
         (if .arch.available == false then .actions == [{kind:"prepare-pacman-contrib"}]
@@ -42,15 +46,24 @@ maintenance_plan_valid() {
           (.updates | type == "array" and all(.[]; update) and length == (map(.name) | unique | length))) and
         (.packages.user_managed | type == "array" and all(.[]; (.name | token))) and
         (([.arch.updates[].name] - [.packages.user_managed[].name]) | length == ($p.arch.updates | length)) and
+        (if .arch | has("additions") then
+          (.arch.additions | type == "array" and length > 0 and all(.[]; addition)) and
+          ([$p.arch.updates[].name, $p.arch.additions[].name] | named) and
+          ([$p.arch.additions[].name] - [$p.packages.user_managed[].name] == [$p.arch.additions[].name]) and
+          all(.arch.additions[]; (.required_by - [$p.arch.updates[].name, $p.arch.additions[].name]) == [])
+        else true end) and
         (.restart | IN("none","reboot-required","reboot-recommended","graphical-session-review","service-restart-review")) and
         (.actions | type == "array" and
           (map(.kind) == ((if $p.active.legacy then ["migrate-legacy-configure"] else [] end) +
             (if any(.[]; .kind == "arch-upgrade-hyprlock-additions") then ["arch-upgrade-hyprlock-additions"]
-             elif any(.[]; .kind == "arch-upgrade-hyprlock") then ["arch-upgrade-hyprlock"] else ["arch-upgrade"] end) +
+             elif any(.[]; .kind == "arch-upgrade-hyprlock") then ["arch-upgrade-hyprlock"]
+             elif $p.arch | has("additions") then ["arch-upgrade-additions"] else ["arch-upgrade"] end) +
             (if any(.[]; .kind == "chrome-update") then ["chrome-update"] else [] end) +
             (if any(.[]; .kind == "limine-update") then ["limine-update"] else [] end) +
             ["configure","activate","verify"])) and
           all(.[]; if .kind == "arch-upgrade" then . == {kind:"arch-upgrade",updates:$p.arch.updates}
+            elif .kind == "arch-upgrade-additions" then ($p.active.legacy == false) and
+              ($p.arch.updates | length > 0) and . == {kind:"arch-upgrade-additions",updates:$p.arch.updates,additions:$p.arch.additions}
             elif .kind == "arch-upgrade-hyprlock" then
               keys == ["directory","kind","manifest_sha256","packages"] and (.directory | absolute) and
               (.manifest_sha256 | type == "string" and test("\\A[0-9a-f]{64}\\z")) and
@@ -73,7 +86,7 @@ maintenance_plan_valid() {
               ([$p.packages.user_managed[].name] | index("google-chrome") == null) and
               . == ($p.chrome | {kind:"chrome-update",installed,version,sha256}) and $p.chrome.state == "update"
             elif .kind == "limine-update" then keys == ["directory","kind","manifest_sha256","packages","recipe_sha256"] and
-              (.directory | absolute) and $p.restart == "reboot-required" and
+              (($p.boot_layout // "limine") == "limine") and (.directory | absolute) and $p.restart == "reboot-required" and
               all(.manifest_sha256,.recipe_sha256; type == "string" and test("\\A[0-9a-f]{64}\\z")) and
               (.packages | type == "array" and all(.[]; keys == ["name","version"] and (.version | token))) and
               ([.packages[].name] == ["limine-mkinitcpio-hook","limine-snapper-sync"]) and

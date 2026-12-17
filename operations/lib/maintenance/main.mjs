@@ -8,12 +8,13 @@ import { classifyPackages, makeDecisions, reviewRetirements } from './changes.mj
 import { buildLimineSet, inspectLimineSet } from './limine.mjs';
 import { inspectHyprlockSet, reuseHyprlockLocker } from './hyprlock.mjs';
 import { inspectAndNotify } from './notify.mjs';
-import { registryPath, resolveRegistry } from './registry.mjs';
+import { packageScope, registryPath, resolveRegistry } from './registry.mjs';
 import { commitPattern, createRun, digest, execute, MaintenanceError, repository, revisionRange, stageCandidate, validateCandidate } from './revision.mjs';
 
 const base = '/usr/local/lib/mirroros';
 const defaultCache = () => join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'mirroros', 'maintenance');
 const installedRegistry = fileURLToPath(new URL(`../../../${registryPath}`, import.meta.url));
+const bootLayoutHelper = fileURLToPath(new URL('../maintenance-root.sh', import.meta.url));
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
 function optional(read, path) {
   try { return read(path); } catch (error) {
@@ -55,6 +56,12 @@ export function installedRunnerSupports(active, action, root = '/', run = execut
         readlinkSync(join(installation, 'current')) !== `revisions/${active.revision}`) return false;
     return { missing, preparePacutils: advertised.actions.includes('prepare-pacutils') };
   } catch { return false; }
+}
+
+function installedBootLayout(run = execute) {
+  const result = run('/usr/bin/bash', ['-pc', 'source "$1" && maintenance_boot_layout "" plan', 'bash', bootLayoutHelper]);
+  const layout = result.stdout.trim();
+  return result.status === 0 && ['systemd-boot', 'limine', 'ambiguous'].includes(layout) ? layout : 'unknown';
 }
 
 function previewPacutils(run = execute) {
@@ -118,6 +125,7 @@ export async function analyze(input, {
   installation = installedIdentity(), inventory = readPackages(), arch, readArch = archPreflight, readNews = archNews,
   fallback = readJson(installedRegistry), checkChrome = readChrome, cache = defaultCache(),
   supports = installedRunnerSupports, reviewHyprlock = inspectHyprlockSet, readPacutils = previewPacutils,
+  readBootLayout = installedBootLayout,
 } = {}) {
   const planning = input.mode === 'plan';
   const { active, state } = installation;
@@ -132,7 +140,8 @@ export async function analyze(input, {
   const previous = repo && commitPattern.test(active.commit ?? '') && repo.has(active.commit)
     ? resolveRegistry(repo, active.commit, fallback) : existing;
   const next = candidate ? resolveRegistry(repo, candidate, fallback, { required: planning }) : previous;
-  const packages = classifyPackages(inventory, previous, next);
+  const bootLayout = next.some(entry => packageScope(entry) === 'boot-limine') ? readBootLayout() : undefined;
+  const packages = classifyPackages(inventory, previous, next, { bootLayout });
   const hyprlockSet = input['hyprlock-set'];
   const unresolved = state?.phase === 'running' || (state?.phase === 'failed' && state.safe_retry !== true && state.status !== 2);
   const additionsKind = 'arch-upgrade-hyprlock-additions';
@@ -164,10 +173,14 @@ export async function analyze(input, {
     !arch.hyprlock_review.action.packages.some(({ name }) => packages.user_managed.some(entry => entry.name === name));
   const coordinated = prepared ? arch.hyprlock_review.action : null;
   if (coordinated) arch = { ...arch, resolved_blocker: arch.blockers[0], blockers: [] };
+  if (planning && arch.additions?.length && !supports(active, 'arch-upgrade-additions')) {
+    arch = { ...arch, blockers: [...arch.blockers, { id: 'arch-additions-runner-unsupported',
+      detail: 'The full Arch upgrade needs new dependencies, but the active runner cannot apply an approved additions action.' }] };
+  }
   const retirements = range.complete ? reviewRetirements(repo, active.commit, candidate) : { files: [], packages: [], complete: false };
   const browser = packages.mirroros_managed.find(entry => entry.name === 'google-chrome' && entry.action === 'chrome');
-  const chrome = !input.notify && arch.available && browser?.installed ? checkChrome(browser.installed) : null;
-  const decisions = makeDecisions({ active, candidate, range, arch, news, packages, retirements, chrome,
+  const chrome = !input.notify && arch.available && browser?.applicable ? checkChrome(browser.installed) : null;
+  const decisions = makeDecisions({ active, candidate, range, arch, news, packages, retirements, chrome, bootLayout,
     approvals: input['accept-risk'] ?? [] });
   if (pacutils) {
     Object.assign(decisions, { mode: 'preparation', actions: [{ kind: 'prepare-pacutils', version: pacutils }],
@@ -219,7 +232,8 @@ export async function analyze(input, {
     decisions.actions = [];
     decisions.ready = false;
   }
-  const report = { schema_version: 1, ...installation, candidate, refs, range, arch, news, packages, chrome, retirements, ...decisions };
+  const report = { schema_version: 1, ...installation, candidate, refs, range, arch, news, packages, chrome, retirements,
+    ...decisions, ...(arch.available && bootLayout ? { boot_layout: bootLayout } : {}) };
   if (!candidate && arch.available) {
     report.actions = [];
     report.ready = false;
