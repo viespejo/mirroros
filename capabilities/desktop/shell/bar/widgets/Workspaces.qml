@@ -128,10 +128,10 @@ BarWidget {
   property bool modeStale: false
 
   function modeGlyph(mode) {
-    if (mode === "scrolling") return "󰝦"
-    if (mode === "master") return "󰔷"
-    if (mode === "monocle") return "󰜌"
-    return "󰝣"
+    if (mode === "scrolling") return "󰝥"
+    if (mode === "master") return "󰔶"
+    if (mode === "monocle") return "󰜋"
+    return "󱓻"
   }
 
   // A layout only changes through the layout commands, which ask for a refresh,
@@ -278,6 +278,8 @@ BarWidget {
         text: shown ? root.modeGlyph(root.activeMode) : (slot === root.slots ? "0" : String(slot))
         opacity: occupied || shown ? 1 : 0.5
         centerFigures: !shown
+        opticalIcons: shown
+        opticalIconSize: Style.bar.iconSize * 0.8
         horizontalMargin: 6
         verticalPadding: 6
         fixedWidth: root.vertical ? root.barSize : Style.space(20)

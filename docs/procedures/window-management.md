@@ -15,8 +15,9 @@ The [provider](../../capabilities/desktop/compositor/providers/hyprland/UPSTREAM
 Each numbered workspace defaults to dwindle. Press `Super+L` or click the currently shown workspace on the
 bar to cycle **dwindle → scrolling → master → monocle → dwindle**. Press `Super+Shift+L` to cycle in
 reverse. A click on a bar on another monitor focuses that monitor before cycling. The shared notification sender replaces the previous layout notice.
-The indicator shows an outline square for dwindle or an unknown layout, circle for scrolling, triangle for
-master, and rhombus for monocle. The `workspaces` IPC target refreshes the widget on every bar.
+The indicator uses filled shapes: a square for dwindle or an unknown layout, a circle for scrolling,
+a triangle for master, and a rhombus for monocle. The bar centers each glyph by its painted bounds in a fixed
+workspace slot and draws it at 80% of the standard bar icon size. The `workspaces` IPC target refreshes the widget on every bar.
 
 The provider writes non-default layouts to `$XDG_RUNTIME_DIR/mirroros/workspace-layouts/<id>.lua` and
 removes the record on return to dwindle. Reloading Hyprland restores valid records; a missing, invalid, or

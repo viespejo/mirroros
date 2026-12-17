@@ -28,6 +28,7 @@ Item {
   // Kept for upstream callers; it has no effect, since labels are not offset.
   property bool centerFigures: true
   property bool opticalIcons: false
+  property real opticalIconSize: Style.bar.iconSize
   property bool hasVisualContent: text !== ""
   property var revealHost: bar
   property string tooltipText: ""
@@ -128,7 +129,7 @@ Item {
         text: root.text
         fontFamily: root.fontFamily
         fontSize: root.fontSize
-        paintedSize: Style.bar.iconSize
+        paintedSize: root.opticalIconSize
         color: root.active && root.useActiveColor ? root.activeColor : root.foreground
         rotation: root.textRotation
       }
