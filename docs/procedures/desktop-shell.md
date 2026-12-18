@@ -430,10 +430,13 @@ keys are ignored. Theme and personal files are never written or watched, and thi
 theme compatibility. With a valid product palette, tooltip background alpha is 0.97 and menu selected-border alpha
 is 0.25; otherwise the previous built-in values 1.0 and 0.0 apply unless personally overridden.
 
-## Wallpaper interface (deployment validation pending)
+## Wallpaper interface
 
-[ADR 0020](../adr/0020-wallpaper-selection.md) extends the shell with bounded wallpaper display and selection.
-The aligned source is not permanently deployed or visually qualified. After deliberate publication and loading:
+Configure delivers the shell's bounded wallpaper display and selection under [ADR 0020](../adr/0020-wallpaper-selection.md).
+The attended single-output smoke test on the reference VM covered opening the picker by chord and desktop
+double-click, selecting and cancelling, and keeping the saved background across a shell restart and a VM reboot.
+IPC and the folder-opening menu action were also checked; the current default file manager is Strata. The test
+and its limits are recorded below. In a running session:
 
 ```bash
 qs ipc -p /usr/share/mirroros/shell call wallpaper open
@@ -514,6 +517,23 @@ Qt startup is a plausible, unproven explanation; dialogs and the shell's own por
 No provider change or warning suppression was applied. Product backup and rollback material are retained; rollback has not been tested.
 See the [research checkpoint](../technical-interviews/wallpaper-selection-research.md#installed-session-and-attended-validation-checkpoint)
 for evidence and limits.
+
+**Multi-output qualification (DEC-012):** Pending target-laptop availability. The attended checkpoint used
+only the reference VM, with no external monitor attached. On the laptop, connect and disconnect an external
+monitor, verify that `open` places the picker on the focused output, and confirm the correct background on each
+active output. The single-output VM smoke test does not cover this check.
+
+## Theme selection
+
+Press `SUPER + CTRL + SHIFT + SPACE` or open **Style → Theme** to choose a published palette. The
+picker uses the theme preview or first background. Returning to a theme restores its previously selected
+background. New Foot terminals use the active palette; open terminals retain their colors. The Chrome
+color step can prompt in Foot; if it fails or is cancelled, the desktop keeps the new theme and a
+notification stays visible until dismissed.
+
+The attended reference VM check confirmed both picker routes, live shell and Hyprland colors, background
+restoration and the Chrome cancellation notice. The Settings portal reported the selected GTK and icon themes.
+This check used one output; the multi-output qualification above remains pending.
 
 ## Defaults, preferences and private state
 

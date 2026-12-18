@@ -98,7 +98,10 @@ test('routing: ids and aliases, unknown falls through', () => {
   assert.equal(MenuModel.resolveRoute(items, itemOrder, 'wallpaper'), 'style.background');
   assert.equal(items['style.background'].action, 'wallpaper:open');
   assert.equal(items['install.style.background'].action, 'wallpaper:install');
-  assert.deepEqual(itemOrder.filter(id => items[id].parent === 'style'), ['style.background']);
+  assert.equal(items['style.theme'].icon, '\u{F03D8}');
+  assert.equal(items['style.theme'].label, 'Theme');
+  assert.equal(items['style.theme'].action, 'theme:open');
+  assert.deepEqual(itemOrder.filter(id => items[id].parent === 'style'), ['style.background', 'style.theme']);
   assert.deepEqual(itemOrder.filter(id => items[id].parent === 'install'), ['install.style']);
   assert.equal(MenuModel.resolveRoute(items, itemOrder, ''), 'root');
   assert.equal(MenuModel.resolveRoute(items, itemOrder, 'nope'), 'nope');

@@ -15,6 +15,7 @@ teardown() { cfg_test_teardown; }
   local dest="$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/themes/default"
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/colors.toml" "$dest/colors.toml"
   [ -f "$dest/LICENSE.omarchy" ]
+  diff -r --exclude=.mirroros-manifest "$CFG_TEST_DIR/code/capabilities/visual/theme/tokyo-night" "${dest%/default}/tokyo-night"
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/gtk-4.0.css" "$dest/gtk-4.0.css"
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/heidisql.colors" "$dest/heidisql.colors"
   [ ! -e "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/gtk4" ]
@@ -24,6 +25,8 @@ teardown() { cfg_test_teardown; }
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/hyprlock.conf" "$dest/hyprlock.conf"
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/resolve-current" "${dest%/default}/resolve-current"
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/check-trusted-path" "${dest%/default}/check-trusted-path"
+  cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/theme-set" "${dest%/default}/theme-set"
+  [ "$(stat -c %a "${dest%/default}/theme-set")" = 755 ]
   [ "$(readlink "$CFG_TEST_HOME/.local/state/mirroros/current/theme")" = /usr/share/mirroros/themes/default ]
   run "$CFG_TEST_ENTRY"
   [ "$status" -eq 0 ]
@@ -65,11 +68,38 @@ teardown() { cfg_test_teardown; }
     "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/themes/default/gtk-4.0.css"
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/heidisql.colors" \
     "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/themes/default/heidisql.colors"
+  diff -r --exclude=.mirroros-manifest "$CFG_TEST_DIR/code/capabilities/visual/theme/tokyo-night" \
+    "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/themes/tokyo-night"
   [ ! -e "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/gtk4" ]
   [ "$(readlink "$CFG_TEST_HOME/.local/state/mirroros/current/theme")" = /usr/share/mirroros/themes/default ]
   run "$CFG_TEST_ENTRY" --target-root "$CFG_TEST_TARGET_ROOT" --user alice
   [ "$status" -eq 0 ]
   [[ "$output" == *'visual/theme: unchanged'* ]]
+}
+
+@test "an incomplete or invalid source fails before publishing other pending theme updates" {
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&3; return 1; }
+  local source="$CFG_TEST_DIR/code/capabilities/visual/theme"
+  local published="$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/themes"
+  cp -a "$published/default" "$CFG_TEST_DIR/previous-default"
+  cp -a "$published/tokyo-night" "$CFG_TEST_DIR/previous-tokyo-night"
+  printf '# pending update\n' >> "$source/default/colors.toml"
+
+  mv "$source/tokyo-night/gtk-3.0.css" "$CFG_TEST_DIR/palette.css"
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/incomplete"
+  [ "$status" -eq 4 ]
+  grep -qF 'missing or invalid gtk-3.0.css' "$CFG_TEST_DIR/incomplete/configure.log"
+  diff -r "$CFG_TEST_DIR/previous-default" "$published/default"
+  diff -r "$CFG_TEST_DIR/previous-tokyo-night" "$published/tokyo-night"
+
+  mv "$CFG_TEST_DIR/palette.css" "$source/tokyo-night/gtk-3.0.css"
+  ln -s colors.toml "$source/tokyo-night/extra"
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/invalid"
+  [ "$status" -eq 4 ]
+  grep -qF 'unsupported entry: extra' "$CFG_TEST_DIR/invalid/configure.log"
+  diff -r "$CFG_TEST_DIR/previous-default" "$published/default"
+  diff -r "$CFG_TEST_DIR/previous-tokyo-night" "$published/tokyo-night"
 }
 
 @test "configure preserves a modified selection helper" {
@@ -80,6 +110,20 @@ teardown() { cfg_test_teardown; }
   run "$CFG_TEST_ENTRY"
   [ "$status" -eq 4 ]
   grep -qF '# local change' "$helper"
+}
+
+@test "configure preserves a published non-default selection and reports no change" {
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 0 ]
+  local current="$CFG_TEST_HOME/.local/state/mirroros/current"
+  local selected=/usr/share/mirroros/themes/tokyo-night
+  ln -sfn "$selected" "$current/theme"
+  ln -sfn "$selected/backgrounds/1-mirroros-tokyo-night.png" "$current/background"
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&3; return 1; }
+  [[ "$output" == *'visual/theme: unchanged'* ]]
+  [ "$(readlink "$current/theme")" = "$selected" ]
+  [ "$(readlink "$current/background")" = "$selected/backgrounds/1-mirroros-tokyo-night.png" ]
 }
 
 @test "configure preserves a conflicting user theme link" {

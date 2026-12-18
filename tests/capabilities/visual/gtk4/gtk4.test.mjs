@@ -95,7 +95,7 @@ test('the runtime has no launcher, application icon overlay or palette identity'
 
 test('each native entry MirrorOS-<theme> imports its published theme palette and the same installed GTK4 layers', () => {
   const names = readdirSync(join(runtime, 'entries'));
-  assert.deepEqual(names, ['default']);
+  assert.deepEqual(names, ['default', 'tokyo-night']);
   for (const name of names) {
     assert.match(name, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     assert.deepEqual(readdirSync(join(runtime, 'entries', name)).sort(), ['gtk-dark.css', 'gtk.css']);
@@ -111,7 +111,7 @@ test('each native entry MirrorOS-<theme> imports its published theme palette and
 test('each native icon theme MirrorOS-<theme> holds the neutral check and exactly the generated icons over Adwaita', async () => {
   const generator = await import(join(runtime, 'icon-sources/generate.mjs'));
   const names = readdirSync(join(runtime, 'icons'));
-  assert.deepEqual(names, ['default']);
+  assert.deepEqual(names, ['default', 'tokyo-night']);
   const check = ['16x16/status/emblem-default.svg', 'scalable/status/emblem-default.svg',
     'symbolic/status/emblem-default-symbolic.svg'];
   for (const name of names) {

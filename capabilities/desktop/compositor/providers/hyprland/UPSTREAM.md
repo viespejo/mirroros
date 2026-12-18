@@ -33,6 +33,20 @@ same upstream bindings file, registering them through MirrorOSKeys and dispatchi
 QR is menu-only. Existing screenshot bindings and layer rules are unchanged.
 See [MIT notice](capture-extras/LICENSE.omarchy) and [capture command sources](../../../screenshot/sources.md).
 
+## Cursor defaults (Story 4.8)
+
+`defaults.lua` adapts the size 24 variables from `default/hypr/envs.lua` and the `cursor` block from
+`default/hypr/looknfeel.lua` at Omarchy [`2ddeb691a`](https://github.com/omacom/omarchy/tree/2ddeb691a80461c233759516d9ae3ecc971b6d36) (MIT).
+GSettings sync stays disabled to avoid synchronous D-Bus activation of gvfs and dconf services at compositor
+startup. Unlike Omarchy, MirrorOS sets `XCURSOR_THEME=Adwaita` and a matching overridable dconf default so neither
+choice depends on the system cursor alias (DEC-002). The display helper's mirror-time handling is unchanged.
+
+The provider explicitly requires `adwaita-cursors` ([Arch Extra, 51.0-1](https://archlinux.org/packages/extra/any/adwaita-cursors/)).
+The [portal cursor record](../../../portal/sources.md#cursor-default) holds the maintainer-authorized TODO-001
+host observation, including the dependency and cursor alias, and the attended SDDM and dconf results.
+After a new login on the reference VM, the maintainer confirmed the Adwaita environment settings at size 24,
+normal pointer behavior in Foot and at Hyprland window borders, and pointer hiding on key press.
+
 ## Origin and scope
 
 - **Project:** [Omarchy](https://github.com/omacom/omarchy).
@@ -59,8 +73,10 @@ See [MIT notice](capture-extras/LICENSE.omarchy) and [capture command sources](.
 reviewed fixed theme accent `#509475`; the inactive border uses Hyprland's native `rgba(595959aa)` default.
 The provider retains those literals as fallback and optionally resolves the reviewed product theme, loads its
 Lua as text with an empty global environment, and validates both border values before applying them. A missing,
-untrusted or invalid theme leaves the fallback. Checks are point-in-time and cannot protect against concurrent
-privileged changes; an empty environment is not a resource sandbox. Configure
+untrusted or invalid theme leaves the fallback. The adapter checks a success marker emitted only after the trusted
+resolver exits successfully: Hyprland can reap child processes before Lua collects their exit status (see
+[Omarchy #6939](https://github.com/basecamp/omarchy/pull/6939)). Checks are point-in-time and cannot protect
+against concurrent privileged changes; an empty environment is not a resource sandbox. Configure
 migrates only allowlisted, byte-for-byte previous `hyprland.lua` deliveries. The pre-Story 4.8 entry point with
 screenshot bindings is allowlisted so existing managed sessions load the new layout and console modules. A managed
 header alone does not permit replacement; modified files and links are preserved.
@@ -73,7 +89,11 @@ The maintainer approved `SUPER+Ctrl+Space` ("Background switcher") for `wallpape
 Story 4.3 exclusion when backgrounds were not in the menu model. The source is installed Omarchy `4.0.6-1`
 `default/hypr/bindings/utilities.lua:17`, SHA-256
 `60b4ad67084d71222f04b118d6b5df0da7bc7b48169655674b84ae6d2f36b5ff`. This newer installed reference is not assigned
-the global Git revision above. No default `next` or theme-switcher chord is added.
+the global Git revision above. No default `next` chord is added.
+
+Story 4.8 adds `SUPER + CTRL + SHIFT + SPACE` as `style.theme` ("Theme switcher"), referencing Omarchy
+`2ddeb691a:default/hypr/bindings/utilities.lua`. It opens the shell's `theme open` IPC and appears in shortcut
+help. The alternate `SUPER + CTRL + T` binding is not adopted.
 
 `defaults.lua` also adopts `disable_hyprland_logo = true` and `disable_splash_rendering = true` from installed
 Omarchy `4.0.6-1` `default/hypr/looknfeel.lua:106-107`, SHA-256

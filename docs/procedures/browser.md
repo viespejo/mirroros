@@ -64,12 +64,16 @@ before any flags from `${XDG_CONFIG_HOME:-$HOME/.config}/chrome-flags.conf`. Lea
 the `login` keyring unlocked by the [packaged SDDM PAM integration](portals-and-files.md#keyring). Configure manages
 neither the flags file nor the Chrome profile. No password values or secret-tool output belong in evidence.
 
-For Story 4.8, after changing the theme selection, invoke `/usr/share/mirroros/browser/browser-theme-color --user <login>`
-through a separately reviewed sudo or pkexec integration. Derive `<login>` from `SUDO_USER` for sudo, or resolve
-`PKEXEC_UID` to its account for pkexec; do not accept an arbitrary session-supplied login. No authorization grant
-is shipped here. The helper resolves and validates the product theme's `chromium.theme` (`R,G,B`), then replaces
-the system-wide `color.json` atomically. If Chrome is running for that user, it asks the user session to refresh
-platform policy. Because this is a system policy, the last applied color applies across users.
+When Chrome is installed and the theme color policy differs, `theme-set` invokes
+`sudo /usr/share/mirroros/browser/browser-theme-color --user <login>` in the invoking terminal, or opens an
+interactive Foot terminal through UWSM when there is no TTY. The login is the invoking account and the helper
+checks it against `SUDO_USER`; `theme-set` does not accept a login argument. No authorization grant is shipped.
+If the Chrome step fails or is cancelled, the desktop keeps the new theme. `theme-set` reports the failed step,
+exits non-zero, and sends a notification that stays visible until dismissed.
+The helper resolves and validates the product theme's `chromium.theme` (`R,G,B`), then replaces the system-wide
+`color.json` atomically. If Chrome is running for that user, it asks the user session to refresh platform policy.
+A cancelled prompt, denied authorization or helper failure is reported without reverting the session theme.
+Because this is a system policy, the last applied color applies across users.
 
 ## Optional migration from Chromium
 

@@ -3,7 +3,8 @@
 set -Eeuo pipefail
 umask 022
 
-if [[ "${1:-}" == --session && $# == 1 ]]; then
+if [[ "${1:-}" == --session ]]; then
+  shift
   # The administrator's environment is not evidence of the target user's session.
   state=''
   runtime="/run/user/$(id -u)"
@@ -16,12 +17,13 @@ if [[ "${1:-}" == --session && $# == 1 ]]; then
     done <<< "$environment"
   fi
   state="${state:-$HOME/.local/state}"
-elif [[ "${1:-}" == --default && $# == 1 ]]; then
+elif [[ "${1:-}" == --default ]]; then
+  shift
   state="$HOME/.local/state"
 elif (( $# == 0 )); then
   state="${XDG_STATE_HOME:-$HOME/.local/state}"
 else
-  printf 'Usage: prepare-current [--session|--default]\n' >&2
+  printf 'Usage: prepare-current [--session|--default [published-slug ...]]\n' >&2
   exit 6
 fi
 if [[ "$state" != /* ]]; then
@@ -31,7 +33,18 @@ fi
 dest="$state/mirroros/current/theme"
 want=/usr/share/mirroros/themes/default
 result=unchanged
-if [[ ! -L "$dest" || "$(readlink -- "$dest")" != "$want" ]]; then
+selected=''
+if [[ -L "$dest" ]]; then
+  selected=$(readlink -- "$dest")
+fi
+# Configure supplies the catalog slugs only after validating their published trees.
+for slug in "$@"; do
+  [[ "$slug" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || exit 4
+  if [[ "$selected" == "/usr/share/mirroros/themes/$slug" ]]; then
+    want="$selected"
+  fi
+done
+if [[ "$selected" != "$want" ]]; then
   if [[ -e "$dest" || -L "$dest" ]]; then
     printf 'Conflict: %s already exists; leave it untouched and resolve it manually.\n' "$dest" >&2
     exit 4
@@ -43,10 +56,10 @@ if [[ ! -L "$dest" || "$(readlink -- "$dest")" != "$want" ]]; then
   fi
   result=changed
 fi
-# Select the approved logo background, but only when no selection exists:
-# any existing link or path is the user's selection and stays untouched.
+# Initialize the approved default background only for the default theme.
+# An existing background link or path is the user's selection and stays untouched.
 background="$state/mirroros/current/background"
-if [[ ! -e "$background" && ! -L "$background" ]]; then
+if [[ "$want" == /usr/share/mirroros/themes/default && ! -e "$background" && ! -L "$background" ]]; then
   ln -sT -- "$want/backgrounds/2-mirroros-jade.png" "$background" 2>/dev/null && result=changed
 fi
 printf '%s\n' "$result"

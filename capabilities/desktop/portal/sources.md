@@ -86,22 +86,47 @@ missing. `cfg_run` uses umask `022` even during guided installation. Configure c
 an owned regular file, not a symlink, and repairs its mode to `0644` when needed without rebuilding it. On
 `mirroros-ref`, the clean guided installation had left this database at `0600`; restoring read access made both
 GTK and icon preferences resolve to `MirrorOS-default` for the session user. Configure never writes user dconf
-or GSettings. GTK3 and Qt dark preferences and a theme-derived `color-scheme` belong to Story 4.8.
+or GSettings. Story 4.8's session `theme-set` command derives `color-scheme` from the published theme's `mode`
+without replacing a personal setting.
 
 The same key file sets `gtk-theme='MirrorOS-default'`, so native GTK3 and GTK4 applications use the MirrorOS theme
 without a global `GTK_THEME` or per-application launcher. The value names the native lookup entry
 `/usr/share/themes/MirrorOS-<theme>` that `visual/gtk4` and `visual/gtk3` publish for each theme, named after the
 theme directory that `current/theme` and the theme resolver use ([theme sources](../../visual/theme/sources.md)).
-This file remains the single dconf owner; a user `gtk-theme` value takes precedence. Story 4.8 theme selection must
-change the `current/theme` link and the user's `gtk-theme` together; GTK reloads running applications when that key
-changes. Configure checks the compiled value without a bus. `portal-check` does not yet check the Settings
-`gtk-theme` answer, and libadwaita applications follow their own stylesheet rather than this key.
+This file remains the single dconf owner; a user `gtk-theme` value takes precedence. `theme-set` changes
+`current/theme` and updates the setting if unset or MirrorOS-owned. GTK reloads running applications when that key
+changes; libadwaita applications follow their own stylesheet rather than this key. Configure checks the compiled
+value without a bus.
 
 It also sets `icon-theme='MirrorOS-default'`, the native icon theme `/usr/share/icons/MirrorOS-<theme>` published by
 `visual/gtk4`: the neutral default-device check and palette-colored folder, file-type and device icons over
-Adwaita, every other icon unchanged ([GTK4 sources](../../visual/gtk4/sources.md#native-icon-theme)). A user `icon-theme` value takes precedence, and Story
-4.8 theme selection changes it together with `gtk-theme`. Configure checks the compiled value without a bus;
-`portal-check` does not yet check the Settings `icon-theme` answer.
+Adwaita, every other icon unchanged ([GTK4 sources](../../visual/gtk4/sources.md#native-icon-theme)). A personal
+`icon-theme` value is preserved; `theme-set` otherwise changes it together with `gtk-theme`. Configure checks the
+compiled value without a bus.
+
+### Cursor default
+
+The same dconf key file sets `cursor-theme='Adwaita'` as an unlocked system default; a user value takes precedence.
+Story 4.8 (DEC-002) names Adwaita explicitly here and in `XCURSOR_THEME` rather than relying on the system cursor
+alias. Omarchy `2ddeb691a`, `default/hypr/envs.lua` and `default/hypr/looknfeel.lua`, supplies the size and cursor
+behavior, not this dconf key; see the [Hyprland cursor provenance](../compositor/providers/hyprland/UPSTREAM.md#cursor-defaults-story-48).
+
+[Arch Extra](https://archlinux.org/packages/extra/any/adwaita-cursors/) lists `adwaita-cursors 51.0-1` as a split
+package of `adwaita-icon-theme`. The [maintainer-authorized TODO-001 observation](../../../docs/technical-interviews/story-4-8-visual-coherence_log.md#todo-001)
+records that this version was installed as a dependency of `adwaita-icon-theme` on the MirrorOS development host
+and that `/usr/share/icons/default/index.theme` contained `Inherits=Adwaita`. MirrorOS does not write that file.
+On the reference VM (`mirroros-ref`, candidate `9a93f923`), the first running-system configure pass changed six
+steps with all postconditions passing; the immediate rerun passed with all 42 steps unchanged. The VM had
+`adwaita-cursors 51.0-1` installed. In the new session, `dconf read -d` returned `'Adwaita'` for `cursor-theme`,
+while the effective value remained `'default'`. This confirms that the system default is overridable; the
+initial session did not test GTK with an effective value of `'Adwaita'`. The maintainer reported no visible cursor
+change at the SDDM greeter. Its configuration was not changed.
+
+The Story 4.8 follow-up found `'default'` explicitly in the VM's user dconf database. The source for the installed
+`hyprland 0.57.2-5` ([upstream commit `11cbc6c5`](https://github.com/hyprwm/Hyprland/blob/11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947/src/managers/XCursorManager.cpp))
+can write that value when cursor synchronization is enabled; the exact writer was not recorded. With synchronization
+now disabled, the maintainer authorized resetting only the VM's user cursor key. The effective GSettings value and
+the Settings portal both then returned `Adwaita`. MirrorOS does not migrate or clear user cursor values.
 
 ## portal-check
 
@@ -109,9 +134,14 @@ Adwaita, every other icon unchanged ([GTK4 sources](../../visual/gtk4/sources.md
 after a new login (DEC-019). It checks the uwsm-exported activation environment; the effective preference file in
 the frontend's search order (`~/.config`, `/etc/xdg`, `/usr/share`; `<desktop>-portals.conf` before `portals.conf`,
 the first file found winning whole); for FileChooser, Screenshot, ScreenCast, Settings and Secret, the routed
-backend's `.portal` declaration and its owned or activatable bus name; the Settings `color-scheme` answer `1`;
+backend's `.portal` declaration and its owned or activatable bus name; the appearance answers described below;
 `org.freedesktop.secrets` owned by `gnome-keyring-daemon` with the `login` collection's `Locked` property false; and
 the `org.freedesktop.FileManager1` owner or single activatable service being Strata. User-level preference files,
 `.portal` files, FileManager1 services and `inode/directory` choices are notices on stdout. It exits 0 on pass and 1
 on failure, naming the element and the expected owner, and it never prints secret values, item labels or attributes.
 Epic 5 independent verification may reuse it.
+
+Story 4.8 DEC-015 compares the Settings `gtk-theme` and `icon-theme` replies with `MirrorOS-<slug>` from the
+existing trusted theme resolver. Another `MirrorOS-*` value fails as out of sync. `cursor-theme` is expected to
+be `Adwaita`; `color-scheme` is expected to be `1` for the published dark mode. Valid personal alternatives are
+notices, while missing or malformed answers fail.

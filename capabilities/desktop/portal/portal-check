@@ -1,7 +1,8 @@
 #!/usr/bin/bash
 # managed by MirrorOS configure
 # Read-only check of the effective desktop portal session (Story 4.5, DEC-019). Run it as the session user after a
-# new login. It queries the user manager and the session bus only: it never starts, restarts or reloads a service
+# new login. It reads configuration and queries the user manager and session bus: it never explicitly starts,
+# restarts or reloads a service
 # and never prints secret values, item labels or attributes. User-level overrides are notices on stdout; a missing
 # or wrong element is a failure naming the element and the expected owner. Exit 0 on pass, 1 on failure.
 # MIRROROS_PORTAL_CHECK_ROOT prefixes the system paths read here; it is empty outside tests.
@@ -94,13 +95,49 @@ for interface in FileChooser Screenshot ScreenCast Settings Secret; do
   fi
 done
 
-# 4. Settings answers dark (1) for org.freedesktop.appearance color-scheme.
-answer="$(busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop \
-  org.freedesktop.portal.Settings ReadOne ss org.freedesktop.appearance color-scheme 2>/dev/null)" ||
-  answer="$(busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop \
-    org.freedesktop.portal.Settings Read ss org.freedesktop.appearance color-scheme 2>/dev/null)" || answer=''
-if [[ "${answer##* }" == 1 && -n "$answer" ]]; then ok 'Settings: color-scheme answers 1 (dark)'
-else fail "Settings: color-scheme answers '${answer:-no reply}'; expected 1 (dark) from gtk through the dconf default"; fi
+# 4. Settings must agree with the resolved theme unless the user has a personal preference.
+read_setting() {
+  busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop \
+    org.freedesktop.portal.Settings ReadOne ss "$1" "$2" 2>/dev/null ||
+  busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop \
+    org.freedesktop.portal.Settings Read ss "$1" "$2" 2>/dev/null
+}
+
+check_theme_name() {
+  local key="$1" wanted="$2" answer name
+  local string_reply='^v (v )?s "(.+)"$'
+  answer="$(read_setting org.gnome.desktop.interface "$key")" || answer=''
+  if [[ ! "$answer" =~ $string_reply ]]; then
+    fail "Settings: $key answers '${answer:-no reply}'; expected $wanted"
+    return
+  fi
+  name="${BASH_REMATCH[2]}"
+  if [[ "$name" == "$wanted" ]]; then ok "Settings: $key answers $wanted"
+  elif [[ "$key" != cursor-theme && "$name" == MirrorOS-* ]]; then fail "Settings: $key answers $name; expected $wanted"
+  else notice "Settings: $key answers $name (personal preference); expected $wanted"; fi
+}
+
+state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
+theme_owner=0
+[[ -z "$root" ]] || theme_owner="$EUID"
+if resolved="$(bash "$root/usr/share/mirroros/themes/resolve-current" "${root:-/}" "$state_home" "$theme_owner")"; then
+  selected="${resolved%%$'\n'*}"
+  check_theme_name gtk-theme "MirrorOS-${selected##*/}"
+  check_theme_name icon-theme "MirrorOS-${selected##*/}"
+  dark_mode='^[[:space:]]*mode[[:space:]]*=[[:space:]]*"dark"[[:space:]]*(#.*)?$'
+  if grep -Eq "$dark_mode" "$root$selected/colors.toml"; then
+    answer="$(read_setting org.freedesktop.appearance color-scheme)" || answer=''
+    if [[ "$answer" =~ ^v\ (v\ )?u\ 1$ ]]; then ok 'Settings: color-scheme answers 1 (dark)'
+    elif [[ "$answer" =~ ^v\ (v\ )?u\ [02]$ ]]; then
+      notice "Settings: color-scheme answers ${answer##* } (personal preference); expected 1 (dark)"
+    else fail "Settings: color-scheme answers '${answer:-no reply}'; expected 1 (dark)"; fi
+  else
+    fail "Settings: ${selected##*/} theme has no supported mode; expected dark"
+  fi
+else
+  fail 'Settings: cannot resolve the current published theme'
+fi
+check_theme_name cursor-theme Adwaita
 
 # 5. Secret service: owned by gnome-keyring-daemon with the login collection unlocked. Only the Locked flag is read.
 owner="$(busctl --user status org.freedesktop.secrets 2>/dev/null | sed -n 's/^Exe=//p')"

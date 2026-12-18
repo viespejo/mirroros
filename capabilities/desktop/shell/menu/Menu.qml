@@ -32,6 +32,7 @@ Item {
   property var sessionActions: null
   property var keybindingHelp: null
   property var wallpaperActions: null
+  property var themePicker: null
 
   // Lifecycle entry points kept from the plugin. open(payloadJson) is reached
   // through the native IPC below instead of `omarchy-shell shell summon`.
@@ -190,6 +191,8 @@ Item {
       root.openKeybindings()
     } else if (command === "wallpaper:open" && root.wallpaperActions) {
       root.wallpaperActions.openPicker(null)
+    } else if (command === "theme:open" && root.themePicker) {
+      root.themePicker.open()
     } else if (command === "wallpaper:install" && root.wallpaperActions) {
       root.wallpaperActions.install()
     } else if (command.indexOf("session:") === 0 && root.sessionActions) {

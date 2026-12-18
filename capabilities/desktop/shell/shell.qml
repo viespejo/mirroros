@@ -59,6 +59,8 @@ ShellRoot {
     onSelected: function(path) { desktopShell.wallpaperActions.selectPath(path) }
   }
 
+  property ThemePicker themePicker: ThemePicker { }
+
   property Bar bar: Bar {
     shell: desktopShell
     barConfig: desktopShell.shellConfigStore.barConfig
@@ -171,6 +173,7 @@ ShellRoot {
     sessionActions: desktopShell.sessionActions
     keybindingHelp: desktopShell.keybindingHelp
     wallpaperActions: desktopShell.wallpaperActions
+    themePicker: desktopShell.themePicker
   }
 
   ReminderFlow {
@@ -207,6 +210,22 @@ ShellRoot {
     function toggle(): string {
       desktopShell.emojiPicker.toggle()
       return "ok"
+    }
+  }
+
+  IpcHandler {
+    target: "theme"
+
+    function open(): string {
+      return desktopShell.themePicker.open() ? "ok" : "error: theme picker unavailable"
+    }
+
+    function refresh(): string {
+      if (desktopShell.wallpaperActions.busy || desktopShell.wallpaperLibrary.busy)
+        return "error: wallpaper operation in progress"
+      if (!Color.refreshTheme()) return "error: theme resolution in progress"
+      desktopShell.wallpaperLibrary.refresh(desktopShell.wallpaperPicker.opened)
+      return "accepted"
     }
   }
 

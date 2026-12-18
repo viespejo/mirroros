@@ -62,9 +62,10 @@ selected separately, as described under [Native lookup entry](#native-lookup-ent
 and the installed `base.css`, `typography.css` and `apps/pavucontrol.css`.
 Its `gtk-dark.css` imports `gtk.css`: with the dark `color-scheme` default GTK 4.24 loads that variant and,
 without it, falls back to Adwaita's dark stylesheet (observed on the VM; the former launcher's `GTK_THEME` hid this).
-Only `MirrorOS-default` exists. `desktop/portal` selects it as the system dconf `gtk-theme` default, so native
-GTK4 applications use it without `GTK_THEME`; a user `gtk-theme` value takes precedence. Modified, unknown or linked
-entries are conflicts. The naming rule is recorded in [theme sources](../theme/sources.md).
+`MirrorOS-default` and `MirrorOS-tokyo-night` are published. `desktop/portal` selects `MirrorOS-default` as the
+system dconf `gtk-theme` default, so native GTK4 applications use it without `GTK_THEME`; a user `gtk-theme`
+value takes precedence. Modified, unknown or linked entries are conflicts. The naming rule and generation
+of Tokyo Night's GTK palette are recorded in [theme sources](../theme/sources.md).
 
 ## Native icon theme
 
@@ -81,9 +82,10 @@ entries are conflicts. The naming rule is recorded in [theme sources](../theme/s
 
 Every other name, including other symbolic icons and emblems other than the check, resolves
 through Adwaita exactly as before. No packaged file or Adwaita index is copied or overwritten, and no application
-icon alias is shared globally. Only `MirrorOS-default` exists. `desktop/portal` selects it as the system dconf
-`icon-theme` default; a user `icon-theme` value takes precedence and then drops all of these icons. Modified,
-unknown or linked trees are conflicts.
+icon alias is shared globally. `MirrorOS-tokyo-night` is generated from the Tokyo Night palette with the same
+pinned sources, neutral check and notices as `MirrorOS-default`. `desktop/portal` selects `MirrorOS-default`
+as the system dconf `icon-theme` default; a user `icon-theme` value takes precedence. Modified, unknown or linked
+trees are conflicts.
 
 ## Application icons
 

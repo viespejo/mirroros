@@ -1,6 +1,9 @@
 -- managed by MirrorOS configure
 -- MirrorOS Hyprland provider defaults.
 hl.env("GDK_SCALE", "1")
+hl.env("XCURSOR_THEME", "Adwaita")
+hl.env("XCURSOR_SIZE", "24")
+hl.env("HYPRCURSOR_SIZE", "24")
 dofile("/usr/share/mirroros/hypr/monitors.lua")
 local borders = { active_border = "rgba(509475ff)", inactive_border = "rgba(595959aa)" }
 local runtime_ok, runtime = pcall(dofile, "/usr/share/mirroros/hypr/theme-runtime.lua")
@@ -19,6 +22,7 @@ if runtime_dir and runtime_dir ~= "" and instance and instance ~= "" then
 end
 hl.config({
     input = { kb_layout = require("/usr/share/mirroros/hypr/layouts.lua"), kb_options = "compose:ralt", repeat_delay = 230, repeat_rate = 62 },
+    cursor = { hide_on_key_press = true, warp_on_change_workspace = 1, sync_gsettings_theme = false },
     ecosystem = { no_update_news = true, no_donation_nag = true },
     dwindle = { preserve_split = true, force_split = 2 },
     scrolling = { column_width = 0.49 },

@@ -1,4 +1,6 @@
 hyprland extra
+# Explicit dependency for the provider's Adwaita cursor default.
+adwaita-cursors extra
 # Screenshot and ScreenCast portal backend with the share picker; preferences in hyprland-portals.conf.
 xdg-desktop-portal-hyprland extra
 # Required by xdg-desktop-portal-hyprland for the Screenshot portal to function; not a capture tool.

@@ -50,13 +50,14 @@ var ITEMS = [
 
   ["learn.keybindings", { icon: "\uF11C", label: "Keybindings", action: "help:keybindings" }],
   ["style.background", { icon: "\uF03E", label: "Background", aliases: ["background", "wallpaper"], action: "wallpaper:open" }],
+  ["style.theme", { icon: "\u{F03D8}", label: "Theme", action: "theme:open" }],
   ["install.style", { icon: "\uEBCF", label: "Style" }],
   ["install.style.background", { icon: "\uF03E", label: "Background", action: "wallpaper:install" }]
 ]
 
 // Closed action table: the only values an item's `action` may hold.
 var ACTIONS = ["session:lock", "session:suspend", "session:hibernate", "session:logout",
-  "session:reboot", "session:shutdown", "help:keybindings", "wallpaper:open", "wallpaper:install",
+  "session:reboot", "session:shutdown", "help:keybindings", "wallpaper:open", "wallpaper:install", "theme:open",
   "fingerprint:setup", "git:setup", "screenshot:capture", "screenshot:edit", "screenshot:ocr", "screenshot:qr", "screenshot:color"]
 
 // Closed guard table: the only values an item's `when` may hold.

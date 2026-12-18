@@ -56,6 +56,7 @@ portal_strata_entry() {
   grep -qx "color-scheme='prefer-dark'" "$root/etc/dconf/db/local"
   grep -qx "gtk-theme='MirrorOS-default'" "$root/etc/dconf/db/local"
   grep -qx "icon-theme='MirrorOS-default'" "$root/etc/dconf/db/local"
+  grep -qx "cursor-theme='Adwaita'" "$root/etc/dconf/db/local"
   [ "$(grep -c '^dconf update$' "$CFG_TEST_CALLS")" -eq 1 ]
   grep -qF 'portal changes take effect at the next login' "$CFG_TEST_DIR/first/configure.log"
   grep -qF 'unavailable: inode/directory default check; io.github.lgse.Strata.desktop is not installed yet' \
@@ -227,6 +228,7 @@ EOF
   grep -qx "color-scheme='prefer-dark'" "$CFG_TEST_TARGET_ROOT/etc/dconf/db/local"
   grep -qx "gtk-theme='MirrorOS-default'" "$CFG_TEST_TARGET_ROOT/etc/dconf/db/local"
   grep -qx "icon-theme='MirrorOS-default'" "$CFG_TEST_TARGET_ROOT/etc/dconf/db/local"
+  grep -qx "cursor-theme='Adwaita'" "$CFG_TEST_TARGET_ROOT/etc/dconf/db/local"
   [ -x "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/portal/portal-check" ]
   refute grep -qE '(^| )(systemctl|busctl|xdg-mime|gsettings) ' "$CFG_TEST_CALLS"
 }

@@ -26,6 +26,12 @@ QtObject {
     var xdg = Quickshell.env("XDG_STATE_HOME") || ""
     return xdg.charAt(0) === "/" ? xdg : Quickshell.env("HOME") + "/.local/state"
   }
+  function refreshTheme(): bool {
+    if (root.themeResolver.running) return false
+    root.themeResolver.running = true
+    return true
+  }
+
   property string palettePath: ""
   property bool trustedThemeSurfaces: false
   property Process themeResolver: Process {
@@ -39,9 +45,20 @@ QtObject {
       var lines = themeOutput.text.trim().split("\n")
       if (code === 0 && /^\/usr\/share\/mirroros\/themes\/[a-z0-9]+(-[a-z0-9]+)*$/.test(lines[0]) &&
           (lines.length === 1 || (lines.length === 2 && lines[1] === "shell.toml"))) {
-        root.trustedThemeSurfaces = lines.length === 2
+        var samePath = root.palettePath === lines[0] + "/colors.toml"
+        if (!samePath) root.trustedThemeSurfaces = false
+        if (!samePath || lines.length !== 2) root.clearThemeSurfaces()
         root.palettePath = lines[0] + "/colors.toml"
+        root.trustedThemeSurfaces = lines.length === 2
+        if (samePath) {
+          root.paletteFile.reload()
+          if (root.themeSurfaceFile.path.toString()) root.themeSurfaceFile.reload()
+        }
       } else {
+        root.trustedThemeSurfaces = false
+        root.palettePath = ""
+        root.palette = null
+        root.clearThemeSurfaces()
         console.warn("Cannot resolve MirrorOS shell theme; using defaults")
       }
     }
@@ -53,10 +70,14 @@ QtObject {
     printErrors: false
     onLoaded: {
       root.palette = ThemePalette.parse(text())
-      if (!root.palette) console.warn("Invalid MirrorOS shell palette; using defaults")
+      if (!root.palette) {
+        root.clearThemeSurfaces()
+        console.warn("Invalid MirrorOS shell palette; using defaults")
+      }
     }
     onLoadFailed: function(error) {
       root.palette = null
+      root.clearThemeSurfaces()
       console.warn("Cannot read MirrorOS shell palette; using defaults")
     }
   }
@@ -69,6 +90,12 @@ QtObject {
   readonly property string configHome: {
     var xdg = Quickshell.env("XDG_CONFIG_HOME") || ""
     return xdg.charAt(0) === "/" ? xdg : Quickshell.env("HOME") + "/.config"
+  }
+
+  function clearThemeSurfaces() {
+    if (!root.themeSurfaceText) return
+    root.themeSurfaceText = ""
+    root.refreshSurfaces()
   }
 
   function refreshSurfaces() {

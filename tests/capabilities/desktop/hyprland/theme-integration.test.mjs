@@ -35,7 +35,7 @@ for (const scenario of ['valid', 'invalid', 'missing-runtime']) {
     for (const name of ['monitors.lua', 'shell-bindings.lua', 'window-bindings.lua', 'theme-runtime.lua', 'animations.lua']) {
       source = source.replace(`/usr/share/mirroros/hypr/${name}`, modulePath(name));
     }
-    const prelude = `package.preload['/usr/share/mirroros/hypr/layouts.lua'] = function() return 'us' end\nio.popen = function() return { read = function() return '/usr/share/mirroros/themes/default/hyprland.lua\\n' end, close = function() return true end } end\n`;
+    const prelude = `package.preload['/usr/share/mirroros/hypr/layouts.lua'] = function() return 'us' end\nio.popen = function() return { read = function() return '/usr/share/mirroros/themes/default/hyprland.lua\\nresolved\\n' end, close = function() return nil, 'No child processes', 10 end } end\n`;
     const probe = `\nprint('ACTIVE ' .. hl.get_config('general:col.active_border').colors[1])\nprint('INACTIVE ' .. hl.get_config('general:col.inactive_border').colors[1])\n`;
     const entry = join(dir, 'entry.lua');
     writeFileSync(entry, prelude + source + probe);

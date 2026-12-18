@@ -1,5 +1,18 @@
 # Desktop shell sources and configuration ownership
 
+## Live theme refresh
+
+[ADR 0046](../../../docs/adr/0046-theme-switching.md) and Story 4.8 DEC-007 govern the MirrorOS-owned
+`theme refresh` IPC. It starts the existing `resolve-current` process again and refreshes the wallpaper
+catalog, including thumbnails if the wallpaper picker is open. It accepts no path or palette from the caller
+and does not watch the selection link. The palette and product `shell.toml` keep their existing validation;
+failed resolution falls back to built-in colors without discarding personal surface settings. An `accepted`
+reply confirms that the asynchronous refresh started, not that its reads succeeded.
+
+The attended Story 4.8 session confirmed shortcut and Style menu entry points, the palette glyph, live shell
+refresh, and background restoration when returning to Osaka Jade. Cancelling Chrome's terminal prompt left the
+new desktop theme active and displayed the shared sender's critical notice until dismissed.
+
 ## Quattro notification engine
 
 Plan 02-42 integrates the reviewed Quattro notification candidate. The plan records the candidate source
@@ -233,6 +246,9 @@ only when absent. `services/wallpaper-set`, adapted from Omarchy, resolves any e
 reported. There is no JSON schema, lock, exact-read conflict check, atomic replacement, all-output save barrier,
 rollback or automatic fallback. Concurrent writers and external edits are not detected. Obsolete prototype JSON
 state is neither read, migrated nor removed. Images are never copied, changed or deleted by selection.
+The [session theme command](../../visual/theme/sources.md#session-switching) uses the same setter directly so
+it can observe persistence failures, then calls `wallpaper refresh` to display the saved path. Its switch lock
+serializes theme switches, not independent wallpaper operations.
 
 `WallpaperLibrary.qml` resolves `current/theme` on each request. Theme images come from its `backgrounds/`;
 personal images come from `$XDG_CONFIG_HOME/mirroros/backgrounds/<resolved-theme-name>/` (fallback `~/.config`).

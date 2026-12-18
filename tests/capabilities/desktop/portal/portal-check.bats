@@ -7,11 +7,19 @@ setup() {
   SOURCE="$BATS_TEST_DIRNAME/../../../../capabilities"
   SCRIPT="$SOURCE/desktop/portal/portal-check"
   export CALLS="$TEST_DIR/calls" HOME="$TEST_DIR/home" MIRROROS_PORTAL_CHECK_ROOT="$TEST_DIR/root"
-  unset XDG_CONFIG_HOME XDG_DATA_HOME
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
   ROOT="$MIRROROS_PORTAL_CHECK_ROOT"
   mkdir -p "$TEST_DIR/bin" "$HOME" "$ROOT/etc/xdg/xdg-desktop-portal" "$ROOT/usr/share/xdg-desktop-portal/portals" \
     "$ROOT/usr/share/dbus-1/services" "$ROOT/usr/bin" "$HOME/.config/hypr"
   : > "$CALLS"
+  local themes="$ROOT/usr/share/mirroros/themes"
+  mkdir -p "$themes/default" "$themes/tokyo-night" "$HOME/.local/state/mirroros/current"
+  cp "$SOURCE/visual/theme/"{resolve-current,check-trusted-path} "$themes/"
+  local slug
+  for slug in default tokyo-night; do
+    cp "$SOURCE/visual/theme/$slug/"{colors.toml,shell.toml} "$themes/$slug/"
+  done
+  ln -s /usr/share/mirroros/themes/default "$HOME/.local/state/mirroros/current/theme"
   # The Hyprland provider's grim package and managed share-picker defaults.
   printf '#!/usr/bin/bash\nexit 97\n' > "$ROOT/usr/bin/grim"
   chmod 0755 "$ROOT/usr/bin/grim"
@@ -32,8 +40,7 @@ printf 'systemctl %s\n' "$*" >> "$CALLS"
 printf 'HOME=/home/alice\nWAYLAND_DISPLAY=wayland-1\nXDG_CURRENT_DESKTOP=Hyprland\nXDG_SESSION_TYPE=wayland\n' |
   grep -v "^${MISSING_VARIABLE:-none}="
 EOF
-  # Bus names, the dark answer, owners and the Locked flag come from MISSING_NAME, COLOR, SECRETS_EXE,
-  # FILEMANAGER_EXE and LOCKED.
+  # Bus names, Settings replies, owners and the Locked flag can be overridden by each test.
   cat > "$TEST_DIR/bin/busctl" <<'EOF'
 #!/usr/bin/bash
 printf 'busctl %s\n' "$*" >> "$CALLS"
@@ -46,8 +53,22 @@ case "$1 $2" in
       [[ "$name" == "${MISSING_NAME:-none}" ]] || printf '%s - - - (activatable) - - -\n' "$name"
     done ;;
   'call org.freedesktop.portal.Desktop')
-    [[ "$*" == *' org.freedesktop.portal.Settings ReadOne ss org.freedesktop.appearance color-scheme' ]] || exit 97
-    printf 'v u %s\n' "${COLOR:-1}" ;;
+    [[ "$3 $4 $6" == '/org/freedesktop/portal/desktop org.freedesktop.portal.Settings ss' ]] || exit 97
+    [[ "${MISSING_SETTING:-}" != "$8" ]] || exit 1
+    variant=v
+    if [[ "${LEGACY_SETTINGS:-}" == yes ]]; then
+      [[ "$5" == Read ]] || exit 1
+      variant='v v'
+    else
+      [[ "$5" == ReadOne ]] || exit 97
+    fi
+    case "$7 $8" in
+      'org.freedesktop.appearance color-scheme') printf '%s u %s\n' "$variant" "${COLOR:-1}" ;;
+      'org.gnome.desktop.interface gtk-theme') printf '%s s "%s"\n' "$variant" "${GTK_THEME_VALUE:-MirrorOS-default}" ;;
+      'org.gnome.desktop.interface icon-theme') printf '%s s "%s"\n' "$variant" "${ICON_THEME_VALUE:-MirrorOS-default}" ;;
+      'org.gnome.desktop.interface cursor-theme') printf '%s s "%s"\n' "$variant" "${CURSOR_THEME_VALUE:-Adwaita}" ;;
+      *) exit 97 ;;
+    esac ;;
   'status org.freedesktop.secrets') printf 'PID=900\nComm=gnome-keyring-d\nExe=%s\n' "${SECRETS_EXE:-/usr/bin/gnome-keyring-daemon}" ;;
   'status org.freedesktop.FileManager1')
     [[ -n "${FILEMANAGER_EXE:-}" ]] || { printf 'Failed to get credentials: name has no owner\n' >&2; exit 1; }
@@ -80,6 +101,8 @@ read_only_calls() {
   [[ "$output" == *"ok: portal preferences: $ROOT/etc/xdg/xdg-desktop-portal/hyprland-portals.conf"* ]]
   for line in 'FileChooser: routed to strata' 'Screenshot: routed to hyprland' 'ScreenCast: routed to hyprland' \
     'Settings: routed to gtk' 'Secret: routed to gnome-keyring' 'Settings: color-scheme answers 1 (dark)' \
+    'Settings: gtk-theme answers MirrorOS-default' 'Settings: icon-theme answers MirrorOS-default' \
+    'Settings: cursor-theme answers Adwaita' \
     'org.freedesktop.secrets: owned by gnome-keyring-daemon' 'login collection: unlocked' \
     'org.freedesktop.FileManager1: activatable through strata' \
     'Screenshot: grim present for xdg-desktop-portal-hyprland' "share picker: restore token checked by default ($HOME/.config/hypr/xdph.conf)"; do
@@ -137,10 +160,45 @@ read_only_calls() {
   [[ "$output" == *'FAIL: login collection: locked; expected unlocked by pam_gnome_keyring at SDDM login'* ]]
 }
 
-@test "a light Settings answer fails" {
-  COLOR=0 run "$SCRIPT"
+@test "GTK and icon settings follow the resolver for a non-default selection" {
+  ln -sfn /usr/share/mirroros/themes/tokyo-night "$HOME/.local/state/mirroros/current/theme"
+  GTK_THEME_VALUE=MirrorOS-tokyo-night ICON_THEME_VALUE=MirrorOS-tokyo-night LEGACY_SETTINGS=yes run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'ok: Settings: gtk-theme answers MirrorOS-tokyo-night'* ]]
+  [[ "$output" == *'ok: Settings: icon-theme answers MirrorOS-tokyo-night'* ]]
+  read_only_calls
+
+  run "$SCRIPT"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"FAIL: Settings: color-scheme answers 'v u 0'; expected 1 (dark)"* ]]
+  [[ "$output" == *'FAIL: Settings: gtk-theme answers MirrorOS-default; expected MirrorOS-tokyo-night'* ]]
+  [[ "$output" == *'FAIL: Settings: icon-theme answers MirrorOS-default; expected MirrorOS-tokyo-night'* ]]
+}
+
+@test "personal GTK, icon, cursor and color-scheme settings are notices" {
+  GTK_THEME_VALUE='Personal Theme' ICON_THEME_VALUE=Adwaita CURSOR_THEME_VALUE=default COLOR=2 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'notice: Settings: gtk-theme answers Personal Theme (personal preference)'* ]]
+  [[ "$output" == *'notice: Settings: icon-theme answers Adwaita (personal preference)'* ]]
+  [[ "$output" == *'notice: Settings: cursor-theme answers default (personal preference)'* ]]
+  [[ "$output" == *'notice: Settings: color-scheme answers 2 (personal preference); expected 1 (dark)'* ]]
+}
+
+@test "a missing or invalid portal reply fails rather than looking like a personal value" {
+  MISSING_SETTING=gtk-theme COLOR=3 run "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL: Settings: gtk-theme answers 'no reply'; expected MirrorOS-default"* ]]
+  [[ "$output" == *"FAIL: Settings: color-scheme answers 'v u 3'; expected 1 (dark)"* ]]
+}
+
+@test "a theme without a supported mode or a trusted palette fails" {
+  printf 'mode = "light"\n' > "$ROOT/usr/share/mirroros/themes/default/colors.toml"
+  run "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'FAIL: Settings: default theme has no supported mode; expected dark'* ]]
+  rm "$ROOT/usr/share/mirroros/themes/default/colors.toml"
+  run "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'FAIL: Settings: cannot resolve the current published theme'* ]]
 }
 
 @test "a missing activation variable fails naming uwsm" {

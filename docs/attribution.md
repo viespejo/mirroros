@@ -41,7 +41,8 @@ The shared installer-derived SVG symbol and its delivery code are original Mirro
 The default theme's product backgrounds are MirrorOS material under `GPL-3.0-only` to the extent rights exist:
 one MirrorOS-generated image, one composed from the shared symbol and four maintainer-generated with ChatGPT from a
 text prompt, without supplied input images. Omarchy's Osaka Jade was a style reference only; no Omarchy image is
-incorporated ([theme sources](../capabilities/visual/theme/sources.md#backgrounds)).
+incorporated. The published Tokyo Night background is also MirrorOS material composed from the shared symbol,
+without Omarchy imagery ([theme sources](../capabilities/visual/theme/sources.md#backgrounds)).
 
 At this baseline there is no external incorporation entry. The applicable entry is added with the first vendor merge, together with its detailed provenance record.
 
@@ -105,11 +106,11 @@ Keep this index stable and concise. Record changing tags, commits, package versi
 - **License text:** Copyright and permission notice retained at `capabilities/system/audio/OMARCHY-LICENSE` and `capabilities/system/network/OMARCHY-LICENSE` (delivered as `/usr/share/mirroros/hardware/licenses/omarchy-network` for network commands) and `capabilities/system/bluetooth/OMARCHY-LICENSE` (delivered as `/usr/share/mirroros/hardware/licenses/omarchy-bluetooth`)
 - **Detailed provenance:** [Audio sources](../capabilities/system/audio/sources.md), [Power sources](../capabilities/system/power/sources.md), [Network sources](../capabilities/system/network/sources.md), [Bluetooth sources](../capabilities/system/bluetooth/sources.md) and [Hyprland bindings upstream record](../capabilities/desktop/compositor/providers/hyprland/UPSTREAM.md)
 
-### Omarchy Osaka Jade palette
+### Omarchy Osaka Jade and Tokyo Night palettes
 
 - **License (SPDX):** `MIT`
-- **Incorporated material:** Osaka Jade palette adapted at `capabilities/visual/theme/default/colors.toml`; published by configure but not yet loaded by consumers
-- **Detailed provenance:** [Fixed theme source](../capabilities/visual/theme/sources.md) and [MIT notice](../capabilities/visual/theme/default/LICENSE.omarchy)
+- **Incorporated material:** Osaka Jade and Tokyo Night palettes adapted at `capabilities/visual/theme/default/colors.toml` and `capabilities/visual/theme/tokyo-night/colors.toml`; no Omarchy Tokyo Night images or Neovim code are incorporated
+- **Detailed provenance:** [Published theme sources](../capabilities/visual/theme/sources.md) and MIT notices for [Osaka Jade](../capabilities/visual/theme/default/LICENSE.omarchy) and [Tokyo Night](../capabilities/visual/theme/tokyo-night/LICENSE.omarchy)
 
 ### Osaka Jade GTK3/GTK4 / Ubuntu Yaru
 

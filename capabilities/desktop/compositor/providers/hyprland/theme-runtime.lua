@@ -19,13 +19,14 @@ return function()
   end
   local function resolve()
     local command = "/usr/bin/env -u BASH_ENV -u ENV /usr/bin/bash --noprofile --norc " ..
-      "/usr/share/mirroros/themes/resolve-current / " .. quote(state) .. " 0 hyprland"
+      "/usr/share/mirroros/themes/resolve-current / " .. quote(state) .. " 0 hyprland && printf '%s\\n' resolved"
     local pipe = assert(io.popen(command, "r"))
     local output = pipe:read("*a")
-    local ok = pipe:close()
-    local name = ok and output:match("^/usr/share/mirroros/themes/([a-z0-9][a-z0-9-]*)/hyprland%.lua\n$")
+    -- Hyprland can reap the resolver before Lua collects its exit status.
+    pipe:close()
+    local path, name = output:match("^(/usr/share/mirroros/themes/([a-z0-9][a-z0-9-]*)/hyprland%.lua)\nresolved\n$")
     if not name or name:sub(-1) == "-" or name:find("--", 1, true) then return nil end
-    return output:sub(1, -2)
+    return path
   end
   local function load(path)
     local chunk, err = loadfile(path, "t", {})

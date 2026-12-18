@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-# Publish the reviewed theme without touching user state or a running session.
+# Publish the reviewed theme catalog without switching a running session.
 set -Eeuo pipefail
 
 root="$(cfg_path /)"
@@ -7,25 +7,75 @@ root="${root%/}"
 [[ -n "$root" ]] || root=/
 uid="$(stat -c %u -- "$root")"
 gid="$(stat -c %g -- "$root")"
+shopt -s nullglob
+export LC_ALL=C
+required=(theme.name colors.toml shell.toml foot.ini hyprland.lua hyprlock.conf gtk-4.0.css gtk-3.0.css
+  libadwaita.css heidisql.colors chromium.theme neovim.lua)
+
+invalid_theme() {
+  printf 'Invalid theme source %s: %s\n' "$source" "$1" >&2
+  exit 4
+}
+
+sources=() updates=()
+[[ -d "$STEP_DIR/default" ]] || { printf 'Missing default theme source.\n' >&2; exit 4; }
+for source in "$STEP_DIR"/*/; do
+  source="${source%/}"
+  slug="${source##*/}"
+  # Development tooling is not a theme. A palette without a name is an incomplete theme.
+  [[ "$slug" == default || -e "$source/theme.name" || -L "$source/theme.name" ||
+    -e "$source/colors.toml" || -L "$source/colors.toml" ]] || continue
+  [[ ! -L "$source" && "$slug" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || invalid_theme 'invalid catalog directory'
+  for file in "${required[@]}"; do
+    [[ -f "$source/$file" && -s "$source/$file" && ! -L "$source/$file" ]] || invalid_theme "missing or invalid $file"
+  done
+  [[ "$(wc -l < "$source/theme.name")" == 1 && "$(< "$source/theme.name")" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] ||
+    invalid_theme 'invalid theme.name'
+  [[ -d "$source/backgrounds" && ! -L "$source/backgrounds" ]] || invalid_theme 'missing backgrounds directory'
+  background_found=false
+  for file in "$source"/backgrounds/*; do
+    case "${file,,}" in *.png|*.jpg|*.jpeg|*.webp) [[ ! -f "$file" || ! -s "$file" ]] || background_found=true ;; esac
+  done
+  "$background_found" || invalid_theme 'missing background image'
+  # Check sources even if their destinations do not exist yet, before any theme is published.
+  while IFS= read -r -d '' path; do
+    [[ "$path" =~ ^[a-zA-Z0-9._/-]+$ && "$path" != .mirroros-manifest && ! -L "$source/$path" &&
+      ( -d "$source/$path" || -f "$source/$path" ) ]] || invalid_theme "unsupported entry: $path"
+  done < <(find "$source" -mindepth 1 -printf '%P\0')
+  sources+=("$source")
+done
+
 cfg_run_host bash "$STEP_DIR/prepare-parent" "$root" "$uid" "$gid" || exit 4
-dest="$(cfg_path /usr/share/mirroros/themes/default)"
-status=0
-bash "$STEP_DIR/install-theme" check "$STEP_DIR/default" "$dest" "$uid" "$gid" || status=$?
-case "$status" in
-  0) ;;
-  1)
-    cfg_run_host bash "$STEP_DIR/install-theme" publish "$STEP_DIR/default" "$dest" "$uid" "$gid"
-    cfg_changed ;;
-  *) exit 4 ;;
-esac
+for source in "${sources[@]}"; do
+  dest="$(cfg_path "/usr/share/mirroros/themes/${source##*/}")"
+  status=0
+  bash "$STEP_DIR/install-theme" check "$source" "$dest" "$uid" "$gid" || status=$?
+  case "$status" in
+    0) ;;
+    1) updates+=("$source") ;;
+    *) exit 4 ;;
+  esac
+done
+for source in "${updates[@]}"; do
+  dest="$(cfg_path "/usr/share/mirroros/themes/${source##*/}")"
+  cfg_run_host bash "$STEP_DIR/install-theme" publish "$source" "$dest" "$uid" "$gid"
+  cfg_changed
+done
 cfg_require bash "$STEP_DIR/check-trusted-path" "$root" usr/share/mirroros/themes "$uid" directory
 cfg_tracked_file "$STEP_DIR/check-trusted-path" /usr/share/mirroros/themes/check-trusted-path 0644
 cfg_tracked_file "$STEP_DIR/resolve-current" /usr/share/mirroros/themes/resolve-current 0644
+cfg_tracked_file "$STEP_DIR/theme-set" /usr/share/mirroros/themes/theme-set 0755
 cfg_require cfg_tracked_file_present /usr/share/mirroros/themes/check-trusted-path
 cfg_require cfg_tracked_file_present /usr/share/mirroros/themes/resolve-current
-cfg_require bash "$STEP_DIR/install-theme" check "$STEP_DIR/default" "$dest" "$uid" "$gid"
+cfg_require cfg_tracked_file_present /usr/share/mirroros/themes/theme-set
+published=()
+for source in "${sources[@]}"; do
+  dest="$(cfg_path "/usr/share/mirroros/themes/${source##*/}")"
+  cfg_require bash "$STEP_DIR/install-theme" check "$source" "$dest" "$uid" "$gid"
+  published+=("${source##*/}")
+done
 if [[ "$CONFIGURE_CONTEXT" == target ]]; then
-  cfg_user_script "$STEP_DIR/prepare-current" --default || exit 4
+  cfg_user_script "$STEP_DIR/prepare-current" --default "${published[@]}" || exit 4
 else
-  cfg_user_script "$STEP_DIR/prepare-current" --session || exit 4
+  cfg_user_script "$STEP_DIR/prepare-current" --session "${published[@]}" || exit 4
 fi

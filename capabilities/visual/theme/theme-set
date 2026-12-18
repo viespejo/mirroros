@@ -1,0 +1,150 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+set -Eeuo pipefail
+
+fail() { printf 'theme-set: %s\n' "$*" >&2; }
+
+replace_link() (
+  local target="$1" link="$2" stage
+  if [[ -e "$link" && ! -L "$link" ]]; then
+    fail "not a selection link; left untouched: $link"
+    exit 1
+  fi
+  mkdir -p -- "${link%/*}" || exit 1
+  stage=$(mktemp -d -- "${link%/*}/.theme-set.XXXXXXXX") || exit 1
+  trap 'rm -f -- "$stage/link"; rmdir -- "$stage"' EXIT
+  ln -sT -- "$target" "$stage/link" && mv -fT -- "$stage/link" "$link"
+)
+
+set_preference() {
+  local key="$1" want="$2" personal effective
+  local schema=org.gnome.desktop.interface
+  # MirrorOS's dconf profile uses user-db:user. Read that layer alone so an
+  # explicit personal value is not confused with an equal system default.
+  personal=$(DCONF_PROFILE=<(printf 'user-db:user\n') dconf read "/org/gnome/desktop/interface/$key") || return 1
+  case "$personal" in
+    ''|"'$want'") ;;
+    "'MirrorOS-"*"'")
+      [[ "$key" == gtk-theme || "$key" == icon-theme ]] || {
+        printf 'theme-set: preserving personal %s: %s\n' "$key" "$personal"
+        return 0
+      }
+      ;;
+    *) printf 'theme-set: preserving personal %s: %s\n' "$key" "$personal"; return 0 ;;
+  esac
+  effective=$(gsettings get "$schema" "$key") || return 1
+  [[ "$effective" == "'$want'" ]] || gsettings set "$schema" "$key" "'$want'" || return 1
+  [[ "$(gsettings get "$schema" "$key")" == "'$want'" ]]
+}
+
+shell_call() {
+  local reply
+  reply=$(qs ipc -p /usr/share/mirroros/shell call "$@") || return 1
+  [[ "$reply" == accepted ]] || { fail "$*: ${reply:-no IPC response}"; return 1; }
+}
+
+apply_background() {
+  local anchor="$1" selected="$2" memory="$3" path
+  local LC_ALL=C
+  shopt -s nullglob
+  path=''
+  if [[ -L "$memory" ]]; then
+    path=$(readlink -f -- "$memory") || path=''
+  fi
+  if [[ ! -f "$path" ]]; then
+    for path in "$anchor$selected"/backgrounds/*; do
+      [[ -f "$path" ]] || continue
+      case "${path,,}" in *.png|*.jpg|*.jpeg|*.webp) break ;; esac
+    done
+    [[ -f "$path" ]] || return 1
+    case "${path,,}" in *.png|*.jpg|*.jpeg|*.webp) ;; *) return 1 ;; esac
+  fi
+  bash "$anchor/usr/share/mirroros/shell/services/wallpaper-set" "$path" >/dev/null || return 1
+  shell_call wallpaper refresh
+}
+
+apply_chrome() {
+  local anchor="$1" selected="$2" color hex login
+  local -a rgb
+  [[ -x "$anchor/usr/bin/google-chrome-stable" ]] || return 0
+  color=$(< "$anchor$selected/chromium.theme") || return 1
+  [[ "$color" =~ ^(0|[1-9][0-9]{0,2}),(0|[1-9][0-9]{0,2}),(0|[1-9][0-9]{0,2})$ ]] || return 1
+  IFS=, read -r -a rgb <<< "$color"
+  (( rgb[0] <= 255 && rgb[1] <= 255 && rgb[2] <= 255 )) || return 1
+  printf -v hex '%02x%02x%02x' "${rgb[@]}"
+  if cmp -s -- "$anchor/etc/opt/chrome/policies/managed/color.json" <(printf '{"BrowserThemeColor":"#%s"}\n' "$hex"); then
+    return 0
+  fi
+  login=$(id -un) || return 1
+  local -a command=(sudo /usr/share/mirroros/browser/browser-theme-color --user "$login")
+  if [[ -t 0 ]]; then
+    "${command[@]}"
+  else
+    # A scope waits for Foot, which returns its child command's status.
+    uwsm app -t scope -- foot -e "${command[@]}"
+  fi
+}
+
+switch_theme() (
+  # The CLI fixes the anchor and owner. Tests exercise the sequence in an isolated tree.
+  local anchor="${1%/}" owner="$2" slug="$3" file selected prior prior_slug path mode
+  local themes=/usr/share/mirroros/themes
+  local state="${XDG_STATE_HOME:-$HOME/.local/state}" runtime="${XDG_RUNTIME_DIR:-}"
+  local status=0 lock reply
+  local LC_ALL=C
+  [[ "$slug" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { fail "invalid theme slug: $slug"; exit 1; }
+  selected="$themes/$slug"
+  for file in .mirroros-manifest colors.toml hyprland.lua shell.toml chromium.theme; do
+    bash "$anchor$themes/check-trusted-path" "${anchor:-/}" "${selected#/}/$file" "$owner" file || {
+      fail "unknown or untrusted published theme: $slug"; exit 1;
+    }
+  done
+  mode=$(grep -E '^[[:space:]]*mode[[:space:]]*=' "$anchor$selected/colors.toml") || mode=''
+  [[ "$mode" =~ ^[[:space:]]*mode[[:space:]]*=[[:space:]]*\"dark\"[[:space:]]*(#.*)?$ ]] || {
+    fail "unsupported theme mode: $slug"; exit 1;
+  }
+  [[ "$state" == /* && "$runtime" == /* && -d "$runtime" && -O "$runtime" ]] || {
+    fail 'an absolute state path and a user-owned XDG_RUNTIME_DIR are required'; exit 1;
+  }
+  exec {lock}>>"$runtime/mirroros-theme-set.lock" || { fail 'cannot open switch lock'; exit 1; }
+  flock -n "$lock" || { fail 'another theme switch is in progress (switch lock unavailable)'; exit 1; }
+
+  local link="$state/mirroros/current/theme" memory="$state/mirroros/theme-backgrounds"
+  if [[ -e "$link" && ! -L "$link" ]]; then
+    fail "not a selection link; left untouched: $link"
+    exit 1
+  fi
+  prior=$(bash "$anchor$themes/resolve-current" "${anchor:-/}" "$state" "$owner") || prior=''
+  prior=${prior%%$'\n'*}
+  prior_slug=${prior##*/}
+  if [[ "$prior" == "$themes/$prior_slug" &&
+    "$prior_slug" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ && -L "${link%/*}/background" ]]; then
+    path=$(readlink -f -- "${link%/*}/background") || path=''
+    if [[ -f "$path" ]]; then
+      replace_link "$path" "$memory/$prior_slug" || { fail 'remember previous background failed'; status=1; }
+    fi
+  fi
+  replace_link "$selected" "$link" || { fail 'replace theme link failed'; exit 1; }
+
+  set_preference gtk-theme "MirrorOS-$slug" || { fail 'GSettings gtk-theme failed'; status=1; }
+  set_preference icon-theme "MirrorOS-$slug" || { fail 'GSettings icon-theme failed'; status=1; }
+  set_preference color-scheme prefer-dark || { fail 'GSettings color-scheme failed'; status=1; }
+  if ! reply=$(hyprctl reload) || [[ "$reply" != ok ]]; then fail 'Hyprland reload failed'; status=1; fi
+  shell_call theme refresh || { fail 'shell theme refresh failed'; status=1; }
+  apply_background "$anchor" "$selected" "$memory/$slug" || { fail 'wallpaper restore failed'; status=1; }
+  if ! apply_chrome "$anchor" "$selected"; then
+    fail 'Chrome color policy failed or was cancelled'
+    "$anchor/usr/share/mirroros/shell/notifications/mirroros-notification-send" -u critical -g $'\U000F03D8' -- \
+      'Chrome theme color not applied' 'The desktop theme was switched. The Chrome color update failed or was cancelled.' || :
+    status=1
+  fi
+  exit "$status"
+)
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  if (( $# != 1 || EUID == 0 )); then
+    printf 'Usage (as the session user): theme-set <slug>\n' >&2
+    exit 6
+  fi
+  switch_theme / 0 "$1"
+fi

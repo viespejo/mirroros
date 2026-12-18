@@ -10,12 +10,12 @@ for invocation, effects, evidence, and recovery.
 `configure-steps` is an explicit Bash `CFG_STEPS` array of paths relative to this directory. There is no discovery,
 dependency graph, or resume state. The current order is:
 
-1. `visual/theme`: the reviewed theme, backgrounds, native GTK3/GTK4 palette colors, and initialize-only current theme/background links.
+1. `visual/theme`: the published Osaka Jade (`default`) and Tokyo Night (`tokyo-night`) dark themes, backgrounds, native GTK3/GTK4 palette colors, and the `theme-set` command for session selection.
 2. `visual/gtk4`: shared native GTK4 CSS/resources, published outside the selectable-theme catalog, and the native `MirrorOS-<theme>` GTK4 lookup entry under `/usr/share/themes` and icon theme (the neutral default-device check and generated folder, file-type and device icons) under `/usr/share/icons`.
 3. `visual/gtk3`: shared native GTK3 CSS and widget assets, and the native `MirrorOS-<theme>` GTK3 lookup entry under `/usr/share/themes`.
 4. `visual/typography`: Fontconfig, JetBrainsMono Nerd Font, Liberation and Noto Color Emoji, and the owned generic-family policy `/etc/fonts/conf.d/55-mirroros-typography.conf` ([sources](visual/typography/sources.md)).
 5. `desktop/terminal`: Foot, the approved native terminal defaults, Nerd Font Mono and emoji glyphs.
-6. `desktop/portal`: the desktop portal frontend, the GTK backend, gnome-keyring and dconf; the system `mimeapps.list`, the compiled dark `color-scheme` and `MirrorOS-default` `gtk-theme` and `icon-theme` dconf defaults and the read-only `portal-check` session command. Portal changes take effect at the next login.
+6. `desktop/portal`: the desktop portal frontend, the GTK backend, gnome-keyring and dconf; the system `mimeapps.list`, the compiled dark `color-scheme`, `MirrorOS-default` `gtk-theme` and `icon-theme`, and Adwaita `cursor-theme` dconf defaults and the read-only `portal-check` session command. Portal changes take effect at the next login.
 7. `desktop/files`: Strata from a reviewed local recipe with its FileManager1 and FileChooser integrations, `xdg-user-dirs`, the `files-cwd` command, the initialize-only theme bridge and first-launch offer suppression; it fails while another package also owns `org.freedesktop.FileManager1`.
 8. `desktop/browser`: Google Chrome from Google's verified stable channel, built unprivileged when the MirrorOS package is missing; the graphical-login check and daily user timer are enabled without activation ([ADR 0032](../docs/adr/0032-chrome-supply-chain-and-update-flow.md)).
 9. `workflow/node`: the user's NVM release and the declared Node.js runtime, with its managed environment file.
@@ -279,7 +279,7 @@ This approved exception to the original system-default preference uses the exist
 The terminal-local workbench defaults select JetBrainsMono Nerd Font Mono size 14, centered 16x16 padding,
 Tokyo Night colors and CSI-u Shift+Return / Alt+Shift+Return sequences. `noto-fonts-emoji` supplies the approved
 emoji glyph prerequisite. Source, adaptations and notice scope are recorded in
-[terminal sources](desktop/terminal/sources.md). Global typography and palette remain Story 4.8 work.
+[terminal sources](desktop/terminal/sources.md). The published desktop palettes are owned by `visual/theme`, separate from Workbench terminal defaults.
 
 The Tmux files (`tmux.conf`, `tmux.bindings.conf`, `tmux.navigator.conf`, `tmux.theme.conf`) follow the
 managed-file policy under `~/.config/tmux/`. `install-plugins` runs as the user, like the Zsh one: it clones TPM and

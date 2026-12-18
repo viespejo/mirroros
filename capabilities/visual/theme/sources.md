@@ -1,4 +1,4 @@
-# Fixed theme source
+# Published theme sources
 
 The initial palette in `default/colors.toml` adapts Osaka Jade from
 [Omarchy](https://github.com/omacom/omarchy/blob/237f1b4071a0bff2296c6d740ba2b9fd695ebfa0/themes/osaka-jade/colors.toml)
@@ -10,9 +10,20 @@ The reference VM reported `omarchy 4.0.6-1`. A text comparison of its installed
 palette and the fetched source showed only an extra trailing blank line in the
 fetched copy. This does not establish the package's build commit or byte identity.
 
-The isolated `install-theme` publisher stages and checks the `default/` tree,
-including its license. The `apply` step publishes that palette through configure in running and target
-contexts, before consumer steps. Shared GTK3 and GTK4 resources have separate owners at
+The second palette, `tokyo-night/colors.toml`, adapts [Omarchy's Tokyo Night palette](https://github.com/omacom/omarchy/blob/2ddeb691a80461c233759516d9ae3ecc971b6d36/themes/tokyo-night/colors.toml)
+(DEC-009), with the MIT notice retained in `tokyo-night/LICENSE.omarchy`. It omits `splash_*` because
+MirrorOS keeps the splash neutral. It changes `accent` from `#7aa2f7` to `#5b7ec4`, `dark_foreground`
+from `#565f89` to `#979fba`, and `cyan` from `#449dab` to `#5eabb7` to meet the icon generator's background
+and selected-row contrast thresholds while preserving readable text over the accent in HeidiSQL.
+The rest of the theme is MirrorOS-owned. It uses the same consumer roles as Osaka Jade where those roles
+are shared. The inactive border uses `muted`, the Neovim cursor line blends 30% `lighter_background` into
+`background`, and HeidiSQL uses `selection` for normal buttons and `lighter_background`/`dark_foreground`
+for disabled buttons. Both published themes are dark.
+
+The `apply` step checks the catalog contract and destination conflicts before publishing any theme in
+running and target contexts. The isolated `install-theme` publisher stages and checks each theme tree,
+including its license. `prepare-current` continues to select `default` for a new user selection. Shared GTK3
+and GTK4 resources have separate owners at
 [`../gtk3/`](../gtk3/sources.md) and [`../gtk4/`](../gtk4/sources.md), outside the selectable-theme catalog. The shell reads five validated colors from the published palette and the
 MirrorOS-owned `default/shell.toml` surface settings; their values correspond to the reviewed Omarchy reference,
 but the file is not copied from it. Personal surface settings are optional and take precedence per valid key.
@@ -22,7 +33,7 @@ The MirrorOS-owned `default/hyprland.lua` returns the same two border values. Th
 theme's product path through the resolver, loads text in an empty global environment and validates both border strings before applying
 them, with provider literals as fallback. The user-controlled selection link is not itself a trust authority. Validating
 returned data does not make executing untrusted Lua safe, and the empty environment is not a resource sandbox.
-Isolated config verification passed; installed-session validation remains pending. The shared native GTK4 consumer is documented in [GTK4 sources](../gtk4/sources.md). `default/neovim.lua` is MirrorOS-owned highlight code, not copied from
+Isolated config verification and the attended Hyprland border switch passed. The shared native GTK4 consumer is documented in [GTK4 sources](../gtk4/sources.md). `default/neovim.lua` is MirrorOS-owned highlight code, not copied from
 Omarchy: it changes only the four tested background roles and preserves the existing highlight attributes;
 `CursorLineNr` is left untouched. It is
 published but not automatically executed. Integration belongs to the independent Neovim configuration and must
@@ -37,7 +48,7 @@ required by the consumer (the palette, plus `hyprland.lua` in its explicit mode)
 `check-trusted-path`. Any other link, including one to a published helper, warns and selects the default theme,
 whose files are then checked the same way. The shell and Hyprland accept only resolver output of that form. Every
 theme in that directory is published by configure, so a selection chooses among reviewed themes and cannot
-introduce user content; only `default` is published today. These checks do not
+introduce user content; `default` and `tokyo-night` are published. These checks do not
 establish file-content integrity or protect against concurrent
 privileged modification; the resolver is not a general executable-theme trust guarantee. The configure step checks theme-parent directories before publication; its
 configure root and the ancestors above that root remain the caller's
@@ -63,15 +74,53 @@ or the shared `colors.toml` palette. Its implementation, 126 unchanged widget as
 hash and retained Yaru/Osaka and Strata notices belong to [visual/gtk3](../gtk3/sources.md). The
 [GTK3 procedure](../../../docs/procedures/gtk3-theme.md) records its validation and limits.
 
+For themes other than `default`, the maintainer-reviewed [token-to-role table](gtk-sources/token-roles.json)
+(Story 4.8, DEC-011) maps those same tokens in first-use order. The proposal compared the retained values
+against the Osaka palette's roles and integer-percent two-role mixes, minimizing the largest RGB channel
+error. Translucent tokens keep their original alpha and use one role, including neutral black or white for
+shadows and highlights. Six translucent destructive-action tokens use red instead of the numerically closer
+brown so the destructive state follows the theme's error hue.
+
+Run `node capabilities/visual/theme/gtk-sources/generate.mjs <theme>` during development to write both palettes
+from that theme's `colors.toml`. Configure publishes the checked-in output without running the generator.
+The test bounds the Osaka approximation to 61 per sRGB channel (0–255), or 102 for the six intentional red
+overrides, with exact alpha. These bounds apply to the generated approximation only. The literal `default`
+palettes and the upstream reconstruction hashes remain byte-for-byte unchanged.
+
 GTK cannot follow the per-user `current/theme` link from a system stylesheet, so each published theme has a system
-native GTK entry named `MirrorOS-<theme directory>` (today `MirrorOS-default`) under `/usr/share/themes`, published
+native GTK entry named `MirrorOS-<theme directory>` under `/usr/share/themes`, published
 by `visual/gtk4` and `visual/gtk3` and importing that theme's `gtk-4.0.css` or `gtk-3.0.css`. The GTK theme name is
 derived from the directory, not from `theme.name`, so the link, the resolver and GTK share one identifier. The
 session default is the `gtk-theme` dconf value owned by [desktop/portal](../../desktop/portal/sources.md). The
 native icon theme `/usr/share/icons/MirrorOS-<theme directory>`, published by `visual/gtk4`, follows the same rule and
 is selected by the `icon-theme` dconf value. Every future theme must publish both GTK palette files and gain
-matching entries and an icon theme; Story 4.8 theme selection changes the link and the user's `gtk-theme` and
-`icon-theme` together.
+matching entries and an icon theme. The session command coordinates the link with `gtk-theme` and `icon-theme`.
+
+## Session switching
+
+Configure installs the MirrorOS-owned `/usr/share/mirroros/themes/theme-set` (0755), governed by
+[ADR 0046](../../../docs/adr/0046-theme-switching.md) and DEC-007/DEC-008. Omarchy's `bin/omarchy-theme-set`
+and `bin/omarchy-theme-set-browser-policy` at `2ddeb691a` are behavioral references; no code is copied.
+The command checks the published manifest and theme inputs with the existing trusted-path checker, takes a
+non-blocking per-session lock, and atomically renames a staged link over `current/theme`. Configure initializes a missing selection to
+`default` and preserves an existing selection whose slug is in the verified catalog. The command saves the previous
+background as a link under `$XDG_STATE_HOME/mirroros/theme-backgrounds/`, keyed by catalog slug. The selected
+theme uses that saved background if it still exists, or its first published image in byte order.
+
+The command reads explicit values from MirrorOS's dconf user database before applying the native GSettings
+keys. `MirrorOS-*` GTK/icon selections can be updated; personal settings are reported and left alone. All
+published themes are dark. After replacing the theme link, it reloads Hyprland, asks the shell to refresh,
+and writes the background through the shared wallpaper helper before requesting display. Shell IPC acknowledges
+requests asynchronously. Failed steps are named and reported without rolling back the link. A new Foot uses
+the selected theme; open Foot terminals are not retinted and other launch-time consumers are not restarted.
+Chrome failure or cancellation also sends a persistent notice through the shared MirrorOS notification sender.
+
+Story 4.8 reference VM: both running-system configure candidates passed and reran with all 42 steps unchanged.
+The initial candidate `b94d7aa3` retained `default`; the corrected candidate `f18243cc` preserved the already active
+`tokyo-night`. The maintainer verified the theme switch and restored background, and confirmed that dismissing or
+cancelling the Chrome policy step did not revert the desktop. `portal-check` passed with both theme names, and
+`theme-set nope` rejected the unknown published slug without switching. The independent Neovim configuration
+adopted the resolver in commit `33e5338`; the reference VM confirmed Tokyo Night backgrounds in a new editor.
 
 ## Theme name
 
@@ -175,6 +224,18 @@ a byte-reproducible specification.
 center of a `#111c18` background, over a subtle blurred `#509475` glow. It was composed with ImageMagick 7.1.1-43;
 the exact command was not retained. The symbol is MirrorOS material ([branding sources](../branding/sources.md)),
 so the image introduces no external material.
+
+### Tokyo Night symbol
+
+The theme's first background serves as its preview. `1-mirroros-tokyo-night.png` uses the same composition
+as the Jade symbol image: the original MirrorOS symbol recolored to `accent` (`#5b7ec4`) over `background`
+(`#1a1b26`). It was rasterized at 160×160 with librsvg 2.63.5, centered over a copy whose alpha was blurred
+(Gaussian σ 68) and scaled to 45% with ImageMagick 7.1.2-38, then exported as 16-bit RGB PNG without metadata.
+No Omarchy background, preview image, or other external imagery was used.
+
+| File | SHA-256 | Size | Origin |
+|---|---|---|---|
+| `tokyo-night/backgrounds/1-mirroros-tokyo-night.png` | `31205f82fa6091fb363210a1d2cacfebbe34b3715b1950ee0006d762366722d2` | 2560×1440, 16-bit RGB | MirrorOS-composed from the shared symbol |
 
 ### Emerald images
 

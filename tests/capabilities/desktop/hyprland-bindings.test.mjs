@@ -202,7 +202,7 @@ const byChord = new Map(bindings.map(binding => [binding.chord, binding]));
 
 test('the bindings load twice without error and no source unbinds at runtime', { skip: !lua && 'no Lua interpreter' }, () => {
   assert.equal(loaded.status, 0, loaded.stderr);
-  assert.equal(bindings.length, 195);
+  assert.equal(bindings.length, 196);
   for (const file of ['shell-bindings.lua', 'window-bindings.lua', 'hardware-bindings.lua', 'clipboard-bindings.lua', 'hyprland.lua', 'defaults.lua']) {
     const code = fs.readFileSync(path.join(provider, file), 'utf8').split('\n').filter(line => !/^\s*--/.test(line)).join('\n');
     assert.doesNotMatch(code, /unbind/, file);
@@ -282,7 +282,7 @@ test('staged replacements bind once and export the selected action', { skip: !lu
   const replaced = load('replacement');
   assert.equal(replaced.status, 0, replaced.stderr);
   assert.match(replaced.stdout, /^SUPER \+ W\tPersonal close action\t\tpersonal-command$/m);
-  assert.equal(replaced.stdout.trim().split('\n').length, 195);
+  assert.equal(replaced.stdout.trim().split('\n').length, 196);
   assert.match(replaced.registry, /^window\.close\tSUPER \+ W\tPersonal close action$/m);
   const invalid = load('replacement-invalid');
   assert.equal(invalid.status, 0, invalid.stderr);
@@ -291,7 +291,7 @@ test('staged replacements bind once and export the selected action', { skip: !lu
 
 test('every approved Story 4.3 and 4.8 key is bound with a description', { skip: !lua && 'no Lua interpreter' }, () => {
   const required = [
-    'SUPER+SPACE', 'SHIFT+SUPER+CODE:201', 'SUPER+D', 'ALT+SUPER+SPACE', 'SUPER+ESCAPE', 'XF86POWEROFF', 'SUPER+K', 'CTRL+SUPER+SPACE',
+    'SUPER+SPACE', 'SHIFT+SUPER+CODE:201', 'SUPER+D', 'ALT+SUPER+SPACE', 'SUPER+ESCAPE', 'XF86POWEROFF', 'SUPER+K', 'CTRL+SUPER+SPACE', 'CTRL+SHIFT+SUPER+SPACE',
     'SUPER+I', 'SHIFT+SUPER+I', 'SUPER+COMMA', 'SHIFT+SUPER+COMMA', 'CTRL+SUPER+COMMA', 'ALT+SUPER+COMMA',
     'ALT+SHIFT+SUPER+COMMA', 'ALT+CTRL+SUPER+COMMA', 'SUPER+APOSTROPHE', 'ALT+SUPER+APOSTROPHE', 'CTRL+SUPER+L', 'SUPER+RETURN',
     'ALT+SUPER+RETURN', 'SUPER+L', 'SHIFT+SUPER+L', 'SUPER+M', 'SUPER+W', 'SUPER+Q', 'SUPER+J', 'SUPER+P', 'SUPER+T', 'SUPER+F', 'ALT+SUPER+F', 'SUPER+TAB',
@@ -459,14 +459,21 @@ test('shell actions call existing IPC functions of the installed shell', { skip:
     wallpaper: fs.readFileSync(path.join(shell, 'services/WallpaperActions.qml'), 'utf8'),
     reminders: fs.readFileSync(path.join(shell, 'shell.qml'), 'utf8'),
     emoji: fs.readFileSync(path.join(shell, 'shell.qml'), 'utf8'),
+    theme: fs.readFileSync(path.join(shell, 'shell.qml'), 'utf8'),
   };
   for (const action of ipc) {
-    const match = action.match(/^qs ipc -p \/usr\/share\/mirroros\/shell call (menu|notifications|wallpaper|reminders|emoji) (\w+)(?: (\w+))?$/);
+    const match = action.match(/^qs ipc -p \/usr\/share\/mirroros\/shell call (menu|notifications|wallpaper|reminders|emoji|theme) (\w+)(?: (\w+))?$/);
     assert.ok(match, action);
     assert.match(sources[match[1]], new RegExp(`function ${match[2]}\\(`), action);
   }
   for (const binding of bindings.filter(b => b.action.startsWith('uwsm ')))
     assert.match(binding.action, /^uwsm app -- (foot( |$)|strata$)/);
+});
+
+test('the theme picker chord opens the theme IPC, appears in help and leaves SUPER + CTRL + T unbound', { skip: !lua && 'no Lua interpreter' }, () => {
+  assert.equal(byChord.get('CTRL+SHIFT+SUPER+SPACE').action, 'qs ipc -p /usr/share/mirroros/shell call theme open');
+  assert.match(loaded.registry, /^style\.theme\tSUPER \+ CTRL \+ SHIFT \+ SPACE\tTheme switcher$/m);
+  assert.ok(!byChord.has('CTRL+SUPER+T'));
 });
 
 test('the emoji picker chord toggles the shell emoji IPC and keeps the world clock chord', { skip: !lua && 'no Lua interpreter' }, () => {
@@ -662,7 +669,7 @@ test('the registry lists launchable entries for the current instance and leaves 
   const rows = lines.slice(1).map(line => line.split('\t'));
   const ids = rows.map(row => row[0]);
   assert.deepEqual(ids, [...ids].sort());
-  assert.equal(rows.length, 187);
+  assert.equal(rows.length, 188);
   for (const row of rows) assert.equal(row.length, 3);
   for (const hidden of ['mouse.move', 'mouse.resize', 'workspace.scroll-next', 'group.scroll-prev', 'display.lid-close', 'display.lid-open']) assert.ok(!ids.includes(hidden));
   assert.ok(ids.includes('help.keybindings') && ids.includes('terminal.open'));
@@ -703,7 +710,11 @@ test('session and greeter reload shared monitor rules and session sets GDK scale
     end
     hl = {
       config = function() end, bind = function() end, on = function() end, window_rule = function() end,
-      env = function(key, value) assert(key == 'GDK_SCALE' and value == '1'); print('GDK_SCALE') end,
+      env = function(key, value)
+        local expected = { GDK_SCALE = '1', XCURSOR_THEME = 'Adwaita', XCURSOR_SIZE = '24', HYPRCURSOR_SIZE = '24' }
+        assert(expected[key] == value)
+        if key == 'GDK_SCALE' then print(key) end
+      end,
       dsp = { exec_cmd = function() end },
       monitor = function(spec)
         local count = 0

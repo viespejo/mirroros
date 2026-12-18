@@ -131,6 +131,8 @@ MirrorOSKeys.bind("help.keybindings", "SUPER + K", "Keybindings", menu("keybindi
 
 -- Background switcher (installed Omarchy 4.0.6 default/hypr/bindings/utilities.lua:17; shell wallpaper IPC).
 MirrorOSKeys.bind("style.background", "SUPER + CTRL + SPACE", "Background switcher", shell_ipc("wallpaper", "open"))
+-- Theme switcher (Omarchy 2ddeb691a default/hypr/bindings/utilities.lua; shell theme IPC).
+MirrorOSKeys.bind("style.theme", "SUPER + CTRL + SHIFT + SPACE", "Theme switcher", shell_ipc("theme", "open"))
 
 -- Keyboard layouts (Omarchy input-method.lua:19-20, on XKB layouts instead of fcitx). Not active while locked:
 -- the lock screen always uses the configured layout (ADR 0015). keyboard-mode cycles the native layouts followed by

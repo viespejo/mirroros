@@ -76,7 +76,7 @@ test('GTK3 delivery is inert and contains no application icon overlay or unrelat
 
 test('each native entry MirrorOS-<theme> imports its published theme palette and the installed GTK3 layers in both variants', () => {
   const names = readdirSync(join(runtime, 'entries'));
-  assert.deepEqual(names, ['default']);
+  assert.deepEqual(names, ['default', 'tokyo-night']);
   for (const name of names) {
     assert.match(name, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     const dir = join(runtime, 'entries', name);

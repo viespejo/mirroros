@@ -61,11 +61,12 @@ gates; see the [GTK3 procedure](../../../docs/procedures/gtk3-theme.md).
   `theme.name`, is not a selectable palette and has no lookup entry of its own; the native entry below is GTK's.
 - `entries/<theme>/` (`gtk.css`, `gtk-dark.css`) is published, outside the runtime tree, as the manifest-checked
   native entry `/usr/share/themes/MirrorOS-<theme>/gtk-3.0`, importing `/usr/share/mirroros/themes/<theme>/gtk-3.0.css`
-  and the installed `base.css` and `typography.css`. Only `MirrorOS-default` exists. `desktop/portal` selects it as
-  the system dconf `gtk-theme` default shared with GTK4; a user value takes precedence. Modified, unknown or linked
-  entries are conflicts.
-- `visual/theme` owns `/usr/share/mirroros/themes/default/gtk-3.0.css`. Configure publishes static reviewed CSS;
-  it does not extract, generate or rewrite styles at runtime.
+  and the installed `base.css` and `typography.css`. `MirrorOS-default` and `MirrorOS-tokyo-night` are published.
+  `desktop/portal` selects `MirrorOS-default` as the system dconf `gtk-theme` default shared with GTK4; a user
+  value takes precedence. Modified, unknown or linked entries are conflicts.
+- `visual/theme` owns `/usr/share/mirroros/themes/<theme>/gtk-3.0.css`. Tokyo Night's palette uses the reviewed
+  token-to-role table documented in [theme sources](../theme/sources.md#native-gtk3gtk4-palettes-and-consumers).
+  Configure publishes static reviewed CSS; it does not extract, generate or rewrite styles at runtime.
 - The bounded publisher follows GTK4's staged manifest contract: root-owned installed resources, directories
   0755 and ordinary files 0644, atomic replacement of intact deliveries, idempotency and preservation of
   unknown, modified, incomplete, linked or unsafe deliveries in both running and target contexts.

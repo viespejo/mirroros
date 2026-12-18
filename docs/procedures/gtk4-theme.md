@@ -55,17 +55,23 @@ icons again, globally or per application, is a separate maintainer decision.
 ## Session default
 
 `visual/gtk4` publishes the native entry `/usr/share/themes/MirrorOS-default/gtk-4.0/gtk.css` (and `visual/gtk3`
-its `gtk-3.0/` sibling), importing the default theme's palette and the installed shared layers. Each entry also
+its `gtk-3.0/` sibling), importing the corresponding published theme's palette and the installed shared layers. Each entry also
 has `gtk-dark.css` importing `gtk.css`: under the dark `color-scheme` default GTK loads the dark variant, and the
 first VM candidate without it fell back to Adwaita's dark stylesheet in GTK4. `desktop/portal`
 adds `gtk-theme='MirrorOS-default'` to its system dconf key file, next to the dark `color-scheme`, so the Settings
 portal answers it unless the user sets a value. The name is `MirrorOS-<theme directory>`, the identifier used by
-`current/theme` and the resolver; each future theme gets its own entry, and Story 4.8 theme selection changes the
-link and the user's `gtk-theme` together. GTK reloads running applications when `gtk-theme` changes; the default
-itself takes effect at the next login. No `GTK_THEME`, user dconf or per-application launcher is used; the only user
-CSS is the libadwaita stylesheet link of [ADR 0034](../adr/0034-libadwaita-palette-stylesheet.md).
+`current/theme` and the resolver. To select a published theme in the running session, run
+`/usr/share/mirroros/themes/theme-set <slug>` as the session user (for example, `tokyo-night` or `default`).
+It updates the selection link and applies `gtk-theme`, `icon-theme` and the dark `color-scheme` through
+GSettings, preserving and reporting personal values. GTK reloads running applications when `gtk-theme` changes;
+the configure default itself takes effect at the next login. No `GTK_THEME` or per-application launcher is used;
+the only user CSS installed by configure is the libadwaita stylesheet link of
+[ADR 0034](../adr/0034-libadwaita-palette-stylesheet.md).
 
-Configure checks the compiled default without a bus. Effective Settings answers at login, GTK3/GTK4 rendering in
+Configure checks the compiled default without a bus. In the session, `/usr/share/mirroros/portal/portal-check`
+compares GTK and icon names with `MirrorOS-<slug>` from the theme resolver, and checks Adwaita and the selected
+mode. Personal settings are notices; a different `MirrorOS-*` theme or icon name fails. Effective Settings
+answers at login, GTK3/GTK4 rendering in
 the installed session, user overrides, dark/high-contrast behavior, Strata regression and libadwaita
 non-interference have not been validated on the VM yet. To return a user's session to Adwaita without changing the
 product default, run as that user `gsettings set org.gnome.desktop.interface gtk-theme Adwaita`; `gsettings reset
@@ -227,8 +233,8 @@ publishes `libadwaita.css`, which redeclares only libadwaita's documented color 
 `$XDG_CONFIG_HOME/gtk-4.0/gtk.css` as a link to `$XDG_STATE_HOME/mirroros/current/theme/libadwaita.css` only while
 that path is absent. Homes come from the user manager in running context and the XDG defaults in target context.
 An existing file, directory or other link at that path, or a non-directory `gtk-4.0`, is the user's: configure leaves
-it untouched and logs `user-owned: …; left untouched`. The link follows `current/theme`, so Story 4.8 theme selection
-changes it together with `gtk-theme`; applications read it at start.
+it untouched and logs `user-owned: …; left untouched`. The link follows `current/theme` after `theme-set`;
+libadwaita applications read it at their next launch, without a forced restart.
 
 Native GTK4 and GTK3 applications use named colors, not these variables, so `MirrorOS-default` rendering is
 unchanged. User-priority CSS also overrides colors that an application sets for itself.
@@ -250,7 +256,7 @@ Three separately owned configure steps publish independently manifest-checked tr
 
 | Owner | Tree | Purpose |
 |---|---|---|
-| `visual/theme` | `/usr/share/mirroros/themes/default` | Reviewed palette, including `gtk-3.0.css`, `gtk-4.0.css` and existing consumers |
+| `visual/theme` | `/usr/share/mirroros/themes/<slug>` | Published palettes, including `gtk-3.0.css`, `gtk-4.0.css` and existing consumers |
 | `visual/gtk4` | `/usr/share/mirroros/gtk4` | Osaka CSS/assets/notices, typography and pavucontrol adapter |
 | `visual/gtk3` | `/usr/share/mirroros/gtk3` | Osaka GTK3 CSS/widget assets/notices and matching typography |
 
@@ -272,7 +278,7 @@ user `gtk-theme`/`icon-theme` values remain effective. An installed GTK Widget F
 by running `gtk4-widget-factory`; its package is not part of the product declaration.
 
 GTK reloads running applications when `gtk-theme` or `icon-theme` changes; there is no forced hot reload or
-restart. Adding arbitrary palette selection is separate work.
+restart. The picker selects only configure-published palettes; arbitrary or user-installed themes are out of scope.
 
 On 2026-11-13 a running configure of the lab candidate that retired the launcher changed only `visual/theme`,
 `visual/gtk4`, `visual/gtk3` and `desktop/shell`; the rerun left all 23 steps unchanged. The installed GTK4 and

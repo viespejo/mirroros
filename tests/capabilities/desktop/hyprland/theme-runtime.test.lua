@@ -1,8 +1,7 @@
 local loader = dofile("capabilities/desktop/compositor/providers/hyprland/theme-loader.lua")
 local validate = dofile("capabilities/desktop/compositor/providers/hyprland/theme-validation.lua")
 local path = "/usr/share/mirroros/themes/default/hyprland.lua"
-local output = path .. "\n"
-local success = true
+local output = path .. "\nresolved\n"
 local command, load_count, messages = nil, 0, {}
 local environment = {
   os = { getenv = function(key)
@@ -13,7 +12,7 @@ local environment = {
     command = value
     assert(mode == "r")
     return { read = function(_, format) assert(format == "*a"); return output end,
-      close = function() return success end }
+      close = function() return nil, "No child processes", 10 end }
   end },
   dofile = function(name)
     if name == "/usr/share/mirroros/hypr/theme-loader.lua" then return loader end
@@ -32,22 +31,21 @@ local runtime = assert(loadfile("capabilities/desktop/compositor/providers/hyprl
 local value = assert(runtime())
 assert(value.active_border == "rgba(509475ff)")
 assert(command:find("'/tmp/state'\\''quoted'", 1, true))
+assert(command:find("&& printf '%s\\n' resolved", 1, true))
 assert(load_count == 1 and #messages == 0)
 output = "/tmp/unknown\n"
 assert(runtime() == nil and load_count == 1)
-output = path .. "\nextra\n"
+output = path .. "\nextra\nresolved\n"
 assert(runtime() == nil and load_count == 1)
 output = path .. "\n"
-success = false
 assert(runtime() == nil and load_count == 1)
 assert(#messages == 3)
 path = "/usr/share/mirroros/themes/osaka-jade/hyprland.lua"
-output = path .. "\n"
-success = true
+output = path .. "\nresolved\n"
 assert(runtime().active_border == "rgba(509475ff)" and load_count == 2)
 local rejected = { "-jade", "jade-", "osaka--jade", "Osaka", "osaka/jade", "..", "" }
 for _, name in ipairs(rejected) do
-  output = "/usr/share/mirroros/themes/" .. name .. "/hyprland.lua\n"
+  output = "/usr/share/mirroros/themes/" .. name .. "/hyprland.lua\nresolved\n"
   assert(runtime() == nil and load_count == 2)
 end
 assert(#messages == 3 + #rejected)
