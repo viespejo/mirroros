@@ -259,7 +259,8 @@ bindings are retained. SUPER+Next (Page Down) goes to the previous workspace and
 the next on the focused monitor. SUPER+wheel down/up go in the same directions as Page Down/Up.
 SUPER+L cycles layouts forward and SUPER+Shift+L cycles backward; SUPER+M promotes rather than minimizing to the dock.
 The layout-specific scrolling
-and master chords are MirrorOS additions and only send messages to their corresponding layout. The scratchpad
+and master chords are MirrorOS additions and only send messages to their corresponding layout. SUPER+J uses the
+same guard to send the native split toggle only in dwindle. The scratchpad
 keeps SUPER+S and SUPER+Alt+S; the physical key above Tab now controls the console. No dock, agent workspace,
 Omarchy's SUPER+Alt+L reverse chord, XF86Display or window-width save/restore is imported.
 

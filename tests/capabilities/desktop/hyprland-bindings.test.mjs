@@ -69,6 +69,25 @@ for load = 1, 2 do
     local workspace, special
     hl.get_active_workspace = function() return workspace end
     hl.get_active_special_workspace = function() return special end
+    local split = MirrorOSKeys.entries['window.split']
+    assert(split.keys == 'SUPER + J')
+    split.dispatcher()
+    for _, layout in ipairs({ 'scrolling', 'master', 'monocle' }) do
+      workspace = { tiled_layout = layout }
+      split.dispatcher()
+    end
+    workspace = { tiled_layout = 'dwindle' }
+    special = { tiled_layout = 'scrolling' }
+    split.dispatcher()
+    assert(#events == 0)
+    special = nil
+    split.dispatcher()
+    workspace = { tiled_layout = 'monocle' }
+    special = { tiled_layout = 'dwindle' }
+    split.dispatcher()
+    assert(#events == 2)
+    for _, action in ipairs(events) do assert(action.kind == 'layout' and action.args == 'togglesplit') end
+    events, workspace, special = {}, nil, nil
     local orient = MirrorOSKeys.entries['master.orientation'].dispatcher
     orient()
     for _, layout in ipairs({ 'dwindle', 'scrolling', 'monocle' }) do

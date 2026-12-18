@@ -23,7 +23,6 @@ local directions = {
 -- Windows.
 bind("window.close", "SUPER + W", "Close window", dsp.window.close()) -- [S]
 bind("window.close-q", "SUPER + Q", "Close window", dsp.window.close()) -- [S]
-bind("window.split", "SUPER + J", "Toggle window split", dsp.layout("togglesplit")) -- [S]
 bind("window.pseudo", "SUPER + P", "Pseudo window", dsp.window.pseudo()) -- [S]
 bind("window.float", "SUPER + T", "Toggle window floating/tiling", dsp.window.float({ action = "toggle" })) -- [S]
 bind("window.fullscreen", "SUPER + F", "Full screen", dsp.window.fullscreen({ mode = "fullscreen" })) -- [O]
@@ -95,6 +94,7 @@ local function layout_message(layout, message)
   end
 end
 
+bind("window.split", "SUPER + J", "Toggle window split", layout_message("dwindle", "togglesplit")) -- [S]
 bind("scrolling.width-next", "SUPER + R", "Next scrolling column width", layout_message("scrolling", "colresize +conf"))
 bind("scrolling.width-prev", "SUPER + SHIFT + R", "Previous scrolling column width", layout_message("scrolling", "colresize -conf"))
 bind("scrolling.column-left", "SUPER + code:34", "Consume or expel window to the left (scrolling)",
