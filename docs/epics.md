@@ -578,7 +578,7 @@ The Story 3.2 obligations cited by ADRs 0003, 0008, and 0009 are carried by Stor
 
 The user reaches first graphical login with a keyboard-accessible, cohesive daily environment—including the provisional desktop stack and declared development workflow—already ready to use. The epic defines the MVP environment scope and applies the complete environment through `configure` before the first normal reboot.
 
-The epic follows a walking skeleton, vertical slices, and a closure story. Story 4.1 defines the scope. Story 4.2 is the walking skeleton: a minimal usable graphical login applied through `configure`, which establishes the mechanism. Stories 4.3–4.7 are predefined vertical slices, each delivering one user-visible capability group end to end. Story 4.8 is the closure story: visual coherence, the frozen-scope coverage check, and the first-login outcome. Machinery grows only when a slice consumes it.
+The epic follows a walking skeleton, vertical slices, and a closure story. Story 4.1 defines the scope. Story 4.2 is the walking skeleton: a minimal usable graphical login applied through `configure`, which establishes the mechanism. Stories 4.3–4.7 are predefined vertical slices, each delivering one user-visible capability group end to end. Story 4.8 is the closure story: visual coherence, the frozen-scope coverage check, and the first-login outcome. Story 4.9 is a slice added later to close daily-use gaps found before closure; Story 4.8 still comes last. Machinery grows only when a slice consumes it.
 
 Providers are selected from the maintainer's exploration in a private VM laboratory and recorded as reviewed updates of `docs/mvp-scope.md`. The exploration itself stays outside the product; a story's plan registers a choice once the VM proves it.
 
@@ -914,6 +914,51 @@ Chrome's update path is governed by [ADR 0032](adr/0032-chrome-supply-chain-and-
 **Then** the recorded state distinguishes the last successfully applied revision from the attempted revision and identifies completed steps, the failure, and any pending checks
 **And** the skill stops at the failure and explains what is safe to retry without automatically repeating the full upgrade or rolling back
 **And** the procedure provides the same stop and recovery guidance without an agent, without replacing the general recovery contract in Epic 5.
+
+### Story 4.9: Close Daily-Use Gaps
+
+**Requirements:** FR21, FR23, FR31
+
+As the MirrorOS user,
+I want screen recording, webcam use, system information, resource monitoring, multi-monitor arrangement, a complete battery panel, and music playback available,
+So that the daily environment covers my work before its scope is frozen.
+
+Story 4.9 closes daily-use gaps found while preparing the Story 4.8 closure. It does not reopen Stories 4.3–4.7.
+Each capability group is planned on its own; screen recording and resource monitoring each have their own
+technical interview and plan. The candidates below are Omarchy references, not decisions; each plan selects its
+provider from VM exploration.
+
+- **Screen recording.** The current screenshot capability excludes recording.
+- **Webcam.** Camera use in the session and the browser.
+- **System information.** A terminal summary of the device; Omarchy ships `fastfetch`.
+- **Resource monitoring.** CPU, memory, temperature, and disk usage; the presentation is open.
+- **Multi-monitor arrangement.** Output placement beyond the [ADR 0027](adr/0027-display-panel-mirror-toggle.md) mirror toggle.
+- **Battery panel.** A review against the current Omarchy power panel, which adds a charge limit, a one-time full
+  charge, a usage history, and sleep statistics.
+- **Music playback.** A terminal streaming player (Omarchy ships `cliamp`) and Spotify (Omarchy launches the native
+  client when installed and the web app otherwise).
+
+**Acceptance Criteria:**
+
+**Given** a capability group of this story
+**When** its slice is applied under the Epic 4 common contract
+**Then** its packages, services, and configuration are applied with recorded provenance, and its frequent actions have keyboard paths
+**And** `docs/mvp-scope.md` records the capability and its provider as a scope change that cites this story.
+
+**Given** a group needs a resident service, persistent shell state, a new shell surface, or privilege beyond an accepted ADR
+**When** its plan is prepared
+**Then** the decision is routed through a new ADR before implementation
+**And** the boundaries of the accepted ADRs remain in force until it is accepted.
+
+**Given** a capability needs hardware that the reference VM does not provide, such as a webcam, a battery, or several outputs
+**When** the slice is verified
+**Then** the capability is recorded as pending target-laptop validation
+**And** it is not claimed as working.
+
+**Given** a group is deferred during its technical interview
+**When** the deferral is approved
+**Then** the group is listed as a post-MVP candidate in `docs/mvp-scope.md` and enters later through Story 6.5
+**And** the Story 4.8 closure does not wait for it.
 
 ### Story 4.8: Deliver a Coherent First Graphical Login
 
