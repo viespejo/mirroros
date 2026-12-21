@@ -37,3 +37,14 @@ MirrorOS installs only Arch's `spotify-launcher`. At launch it downloads the pro
 repository into the user's home, authenticating the release metadata with Spotify's pinned OpenPGP key
 `5384CE82BA52C83A` and checking the package against the authenticated hashes. Configure does not download the client,
 launch Spotify, or manage its user state or account.
+
+## Spotify launcher configuration
+
+`spotify-launcher.conf` is a MirrorOS default based on the Wayland arguments documented by
+[upstream v0.6.7](https://github.com/kpcyrd/spotify-launcher/blob/v0.6.7/contrib/spotify-launcher.conf).
+The [Arch extra 0.6.7-3 recipe](https://gitlab.archlinux.org/archlinux/packaging/packages/spotify-launcher/-/blob/0.6.7-3/PKGBUILD)
+installs that upstream file verbatim as the pacman backup file `/etc/spotify-launcher.conf`. Its SHA-256, calculated
+from the upstream tag, is `83c3c6057a71cf501dc8933914cb79edcb49844634958bcd0e63d4166fa4c1b2`.
+Configure adopts only that pristine vendor file on first delivery, updates its own unedited delivery, and creates the
+file if absent. Other contents and symlinks are preserved. [Upstream config lookup](https://github.com/kpcyrd/spotify-launcher/blob/v0.6.7/src/config.rs)
+prefers the user's configuration directory to `/etc`. The default does not force a device scale factor.

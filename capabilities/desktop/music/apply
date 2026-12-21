@@ -1,7 +1,8 @@
 #!/usr/bin/bash
 # Prerequisites: desktop/files has ensured ffmpeg; a non-root target user and network access are required to build.
 # Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, TARGET_USER, STEP_DIR and shared helpers.
-# Postconditions: the declared packages and the reviewed cliamp version are installed. No player is started.
+# Postconditions: the declared packages, reviewed cliamp version and Spotify launcher default are configured.
+# Existing local Spotify launcher configuration is preserved. No player is started.
 set -Eeuo pipefail
 
 cfg_packages_ensure "$STEP_DIR/packages"
@@ -9,3 +10,24 @@ cfg_local_package_ensure cliamp "$STEP_DIR/cliamp/PKGBUILD" "$STEP_DIR/build-cli
 
 cfg_require cfg_packages_present "$STEP_DIR/packages"
 cfg_require cfg_local_package_present cliamp "$STEP_DIR/cliamp/PKGBUILD"
+
+spotify_path=/etc/spotify-launcher.conf
+spotify_dest=$(cfg_path "$spotify_path")
+spotify_record=$(cfg_tracked_record "$spotify_path")
+# Arch extra spotify-launcher 0.6.7-3 ships this exact upstream backup file; see sources.md.
+spotify_vendor=83c3c6057a71cf501dc8933914cb79edcb49844634958bcd0e63d4166fa4c1b2
+spotify_current=''
+spotify_previous=''
+if [[ -f "$spotify_record" ]]; then spotify_previous=$(< "$spotify_record"); fi
+if [[ -f "$spotify_dest" && ! -L "$spotify_dest" ]]; then
+  spotify_current=$(sha256sum < "$spotify_dest")
+  spotify_current=${spotify_current%% *}
+fi
+if [[ ! -L "$spotify_dest" && ! -e "$spotify_dest" ]] ||
+  [[ -n "$spotify_current" && ( "$spotify_current" == "$spotify_previous" ||
+    ( -z "$spotify_previous" && "$spotify_current" == "$spotify_vendor" ) ) ]]; then
+  cfg_tracked_file "$STEP_DIR/spotify-launcher.conf" "$spotify_path" 0644 "$spotify_vendor"
+  cfg_require cfg_tracked_file_present "$spotify_path"
+else
+  cfg_log "user-owned: $spotify_path; left untouched"
+fi

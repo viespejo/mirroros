@@ -17,11 +17,14 @@ Spotify's repository metadata with the pinned key and downloads the client into 
 and keep credentials, account screenshots and playback details out of validation evidence. Existing media keys
 control the player through MPRIS.
 
-If Spotify is blurry under fractional scaling, check whether Hyprland reports its window as XWayland. The packaged
-launcher configuration documents the optional `--enable-features=UseOzonePlatform` and `--ozone-platform=wayland`
-arguments. These were enabled locally in the reference VM and tested after relaunch; Spotify then ran as a native
-Wayland client at scale 1.6. MirrorOS does not ship or manage that override. Do not treat native Wayland as a verified
-out-of-the-box default or force a separate scale based on this check.
+MirrorOS configures `/etc/spotify-launcher.conf` to request native Wayland without forcing a device scale. Configure
+preserves local system edits and does not change `~/.config/spotify-launcher.conf` (or its XDG equivalent), which the
+launcher reads in preference to the system file. The same arguments were previously tested as a local override in the
+reference VM at scale 1.6; that check did not validate product delivery.
+
+After configure, fully quit and reopen Spotify. Check the Spotify window with
+`hyprctl clients -j | jq '.[] | select(.class == "Spotify") | .xwayland'`: `false` means native Wayland. If it is still
+blurry or reports `true`, check for an overriding user file or preserved system settings before changing display scale.
 
 ## Recipe updates
 

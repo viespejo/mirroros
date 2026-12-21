@@ -24,6 +24,20 @@ teardown() { cfg_test_teardown; }
 
 @test "running configure builds cliamp once, installs the music packages and reruns unchanged" {
   local cache="$CFG_TEST_HOME/.cache/mirroros/cliamp"
+  local spotify="$MIRROROS_CONFIGURE_ROOT/etc/spotify-launcher.conf"
+  # The unmodified upstream v0.6.7 file installed by Arch extra 0.6.7-3.
+  cat > "$spotify" <<'EOF'
+[spotify]
+## Pass extra arguments to the spotify executable
+## You can test this with `spotify-launcher -v --skip-update --no-exec`
+#extra_arguments = []
+## On HiDPI displays spotify doesn't pick up the scale factor automatically
+#extra_arguments = ["--force-device-scale-factor=2.0"]
+## On wayland you might need
+#extra_arguments = ["--enable-features=UseOzonePlatform", "--ozone-platform=wayland"]
+## How often to try to resume the download until giving up (0 for unlimited)
+#download_attempts = 5
+EOF
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/first"
   [ "$status" -eq 0 ] || { cat "$CFG_TEST_DIR/first/configure.log" >&3; return 1; }
   [[ "$output" == *'desktop/music: changed'* ]]
@@ -35,6 +49,8 @@ teardown() { cfg_test_teardown; }
   grep -qxF "pacman -U --needed --noconfirm -- $cache/cliamp-3.0.2-1-x86_64.pkg.tar.zst" "$CFG_TEST_CALLS"
   grep -qx $'cliamp\t3.0.2-1\tlocal' "$CFG_TEST_DIR/first/packages.tsv"
   [ ! -e "$CFG_TEST_HOME/.config/cliamp" ]
+  [ ! -e "$CFG_TEST_HOME/.config/spotify-launcher.conf" ]
+  grep -qxF 'extra_arguments = ["--enable-features=UseOzonePlatform", "--ozone-platform=wayland"]' "$spotify"
   ! compgen -G "$cache/.build.*" > /dev/null
   : > "$CFG_TEST_CALLS"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/rerun"
@@ -42,6 +58,12 @@ teardown() { cfg_test_teardown; }
   [[ "$output" == *'desktop/music: unchanged'* ]]
   cfg_test_no_install
   ! grep -q '^makepkg ' "$CFG_TEST_CALLS"
+  printf '\ndownload_attempts = 2\n' >> "$spotify"
+  cp "$spotify" "$CFG_TEST_DIR/edited"
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/local-edit"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'desktop/music: unchanged'* ]]
+  cmp -s "$spotify" "$CFG_TEST_DIR/edited"
 }
 
 @test "installer configure builds cliamp as the target user and installs it inside the target" {
@@ -54,6 +76,7 @@ teardown() { cfg_test_teardown; }
   grep -qxF "arch-chroot $root env SNAP_PAC_SKIP=y pacman -U --needed --noconfirm -- $package" "$CFG_TEST_CALLS"
   [ -f "$package" ]
   [ "$(< "$CFG_TEST_INSTALLED/cliamp")" = 3.0.2-1 ]
+  cmp -s "$root/etc/spotify-launcher.conf" "$CFG_SOURCE_ROOT/capabilities/desktop/music/spotify-launcher.conf"
 }
 
 @test "a failed cliamp build does not install a local package" {
