@@ -8,6 +8,7 @@ CFG_STEPS=(
   desktop/portal
   desktop/files
   desktop/browser
+  desktop/music
   workflow/node
   workflow/shell
   workflow/tmux
@@ -25,6 +26,7 @@ CFG_STEPS=(
   workflow/database-client
   workflow/agent-tools
   system/audio
+  system/camera
   system/bluetooth
   system/power
   system/fingerprint

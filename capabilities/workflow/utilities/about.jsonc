@@ -1,0 +1,53 @@
+{
+  "logo": {
+    "type": "file",
+    "source": "/usr/share/mirroros/utilities/about-logo.txt",
+    "padding": { "right": 4 }
+  },
+  "display": {
+    "disableLinewrap": true
+  },
+  "modules": [
+    { "type": "custom", "format": "\u001b[90m┌──────────────────────Hardware──────────────────────┐" },
+    { "type": "host", "key": "│ Host", "format": "{name}", "keyColor": "green" },
+    { "type": "cpu", "key": "│ CPU", "format": "{name}", "keyColor": "green" },
+    { "type": "cpu", "key": "│ CPU threads", "format": "{cores-logical} threads", "keyColor": "green" },
+    { "type": "gpu", "key": "│ GPU", "format": "{name}", "keyColor": "green" },
+    { "type": "display", "key": "│ Display", "format": "{width}x{height} @ {refresh-rate} Hz", "keyColor": "green" },
+    { "type": "disk", "key": "│ Disk", "folders": "/", "format": "{size-used} / {size-total} ({size-percentage})", "keyColor": "green" },
+    { "type": "memory", "key": "│ Memory", "keyColor": "green" },
+    { "type": "custom", "format": "\u001b[90m└────────────────────────────────────────────────────┘" },
+    "break",
+    { "type": "custom", "format": "\u001b[90m┌──────────────────────Software──────────────────────┐" },
+    { "type": "command", "key": "│ OS", "text": "echo MirrorOS", "keyColor": "blue" },
+    { "type": "title", "key": "│ Hostname", "format": "{host-name}", "keyColor": "blue" },
+    { "type": "kernel", "key": "│ Kernel", "keyColor": "blue" },
+    { "type": "wm", "key": "│ Window manager", "keyColor": "blue" },
+    { "type": "de", "key": "│ Desktop", "keyColor": "blue" },
+    { "type": "packages", "key": "│ Packages", "keyColor": "blue" },
+    {
+      "type": "command",
+      "key": "│ Theme",
+      "text": "theme=$(readlink -f \"$HOME/.local/state/mirroros/current/theme\"); printf '%s \\033[30m●\\033[31m●\\033[32m●\\033[33m●\\033[34m●\\033[35m●\\033[36m●\\033[37m●\\033[0m\\n' \"${theme##*/}\"",
+      "keyColor": "blue"
+    },
+    { "type": "terminalfont", "key": "│ Terminal font", "keyColor": "blue" },
+    { "type": "custom", "format": "\u001b[90m└────────────────────────────────────────────────────┘" },
+    "break",
+    { "type": "custom", "format": "\u001b[90m┌────────────────Age / Uptime / Update───────────────┐" },
+    {
+      "type": "command",
+      "key": "│ OS age",
+      "text": "birth=$(stat -c %W /var/log); if [ \"${birth:-0}\" -gt 0 ]; then printf '%s days\\n' \"$(( ($(date +%s) - birth) / 86400 ))\"; else echo Unknown; fi",
+      "keyColor": "magenta"
+    },
+    { "type": "uptime", "key": "│ Uptime", "keyColor": "magenta" },
+    {
+      "type": "command",
+      "key": "│ Update",
+      "text": "awk '/starting full system upgrade/ { date = substr($1, 2, 10) } END { print date ? date : \"Unknown\" }' /var/log/pacman.log 2>/dev/null || echo Unknown",
+      "keyColor": "magenta"
+    },
+    { "type": "custom", "format": "\u001b[90m└────────────────────────────────────────────────────┘" }
+  ]
+}

@@ -81,6 +81,23 @@ hl.window_rule({
     size = { 875, 600 },
 })
 
+hl.window_rule({
+    name = "mirroros-about",
+    match = { class = "^mirroros-about$" },
+    float = true,
+    center = true,
+    size = { 1000, 560 },
+})
+
+hl.window_rule({
+    name = "mirroros-camera-preview",
+    match = { class = "^mirroros-camera-preview$" },
+    float = true,
+    size = { 640, 420 },
+    move = { "monitor_w-window_w-24", "monitor_h-window_h-24" },
+    pin = true,
+})
+
 -- Only Foot receives the terminal clipboard mapping; dynamic tags are reported with a trailing "*".
 hl.window_rule({
     name = "mirroros-terminal",

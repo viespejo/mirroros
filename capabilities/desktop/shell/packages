@@ -1,5 +1,8 @@
 # Quickshell runtime; its package pulls Qt, Wayland and PipeWire libraries.
 quickshell extra
+# Separate QtMultimedia camera preview (ADR 0047).
+qt6-multimedia extra
+qt6-multimedia-ffmpeg extra
 # Native GTK icon-theme preference and read-only change monitor (gsettings).
 glib2 core
 gsettings-desktop-schemas extra

@@ -1,0 +1,30 @@
+#!/usr/bin/bash
+set -euo pipefail
+printf '%s\n' "$*" >>"$CAMERA_CALLS"
+[[ $1 == -d && $2 =~ ^/dev/video[0-9]+$ ]]
+auto=1 white=4000 power=1
+if [[ -f $CAMERA_DEVICE_VALUES ]]; then read -r auto white power <"$CAMERA_DEVICE_VALUES"; fi
+case "$3" in
+  --list-ctrls-menus)
+    printf 'white_balance_automatic 0x0098090c (bool) : default=1 value=%s\n' "$auto"
+    flags=
+    if [[ $auto == 1 || ${CAMERA_WHITE_BALANCE_FAULT:-} == locked ]]; then flags=' flags=inactive'; fi
+    printf 'white_balance_temperature 0x0098091a (int) : min=2000 max=6500 step=10 default=4000 value=%s%s\n' "$white" "$flags"
+    printf 'power_line_frequency 0x00980918 (menu) : min=0 max=3 default=1 value=%s\n' "$power"
+    printf '\t0: Disabled\n\t1: 50 Hz\n\t3: Auto\n'
+    ;;
+  --set-ctrl=*)
+    IFS=, read -ra pairs <<<"${3#*=}"
+    for pair in "${pairs[@]}"; do
+      case "${pair%=*}" in
+        white_balance_automatic) auto=${pair#*=} ;;
+        white_balance_temperature)
+          [[ $auto == 0 && ${CAMERA_WHITE_BALANCE_FAULT:-} != locked ]] || exit 1
+          if [[ ${CAMERA_WHITE_BALANCE_FAULT:-} != ignored ]]; then white=${pair#*=}; fi ;;
+        power_line_frequency) power=${pair#*=} ;;
+        *) exit 1 ;;
+      esac
+    done
+    printf '%s %s %s\n' "$auto" "$white" "$power" >"$CAMERA_DEVICE_VALUES" ;;
+  *) exit 1 ;;
+esac

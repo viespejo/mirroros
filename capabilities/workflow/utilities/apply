@@ -1,8 +1,17 @@
 #!/usr/bin/bash
 # Prerequisites: official Arch extra repository available.
 # Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, STEP_DIR and shared helpers.
-# Postconditions: Command-line utility packages present.
+# Postconditions: Command-line utility packages and About files are present.
 set -Eeuo pipefail
 
 cfg_packages_ensure "$STEP_DIR/packages"
+
+about_dir=/usr/share/mirroros/utilities
+cfg_tracked_file "$STEP_DIR/about" "$about_dir/about" 0755
+cfg_tracked_file --without-header "$STEP_DIR/about.jsonc" "$about_dir/about.jsonc" 0644
+cfg_tracked_file --without-header "$STEP_DIR/about-logo.txt" "$about_dir/about-logo.txt" 0644
+
 cfg_require cfg_packages_present "$STEP_DIR/packages"
+for file in about about.jsonc about-logo.txt; do
+  cfg_require cfg_tracked_file_present "$about_dir/$file"
+done

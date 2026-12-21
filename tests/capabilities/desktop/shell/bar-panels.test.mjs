@@ -77,23 +77,29 @@ test('positional panels count drawn panel icons of one monitor and skip non-pane
   assert.equal(names('').length, 5);
 });
 
-test('the default right section places Tailscale after the keyboard layout', () => {
+test('the default right section places Camera between Tailscale and Bluetooth', () => {
   const defaults = JSON.parse(readFileSync(new URL('defaults.json', shell), 'utf8'));
   const right = defaults.bar.layout.right.map(entry => entry.id);
-  assert.deepEqual(right.slice(0, 3), ['omarchy.tray', 'omarchy.keyboard-layout', 'mirroros.tailscale']);
+  assert.deepEqual(right.slice(0, 5), ['omarchy.tray', 'omarchy.keyboard-layout', 'mirroros.tailscale',
+    'mirroros.camera', 'omarchy.bluetooth']);
   const isPanel = id => {
     const component = bar.match(new RegExp(`"${id.replace('.', '\\.')}": (\\w+)`))[1];
     const widget = bar.match(new RegExp(`id: ${component}; Widgets\\.(\\w+) \\{`))[1];
     return /^Panel \{/m.test(readFileSync(new URL(`bar/widgets/${widget}.qml`, shell), 'utf8'));
   };
   const slots = right.map(id => ({ region: 'right', moduleName: id, screenName: 'A', panel: isPanel(id), drawn: true }));
-  assert.deepEqual([...model.panelSlots(['right'], { right: right.map(id => ({ id })) }, slots, 'A')].map(s => s.moduleName),
-    ['mirroros.tailscale', 'omarchy.bluetooth', 'omarchy.network', 'omarchy.audio', 'omarchy.monitor', 'omarchy.power']);
+  const panelNames = () => [...model.panelSlots(['right'], { right: right.map(id => ({ id })) }, slots, 'A')]
+    .map(s => s.moduleName);
+  assert.deepEqual(panelNames(), ['mirroros.tailscale', 'mirroros.camera', 'omarchy.bluetooth', 'omarchy.network',
+    'omarchy.audio', 'omarchy.monitor', 'omarchy.power']);
+  slots.find(slot => slot.moduleName === 'mirroros.camera').drawn = false;
+  assert.deepEqual(panelNames(), ['mirroros.tailscale', 'omarchy.bluetooth', 'omarchy.network', 'omarchy.audio',
+    'omarchy.monitor', 'omarchy.power']);
 });
 
 test('panel IPC targets are declared once, outside the per-screen bar, with open/close/toggle only', () => {
   const variants = bar.indexOf('  Variants {');
-  for (const target of ['bluetooth', 'network', 'audio', 'display', 'power']) {
+  for (const target of ['camera', 'bluetooth', 'network', 'audio', 'display', 'power']) {
     const matches = [...bar.matchAll(new RegExp(`target: "${target}"`, 'g'))];
     assert.equal(matches.length, 1, target);
     assert.ok(matches[0].index < variants, target);

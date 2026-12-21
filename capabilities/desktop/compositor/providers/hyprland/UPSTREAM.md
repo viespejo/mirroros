@@ -272,6 +272,14 @@ Omarchy's SUPER+Alt+L reverse chord, XF86Display or window-width save/restore is
 | `window-transparency` | `bin/omarchy-hyprland-window-transparency-toggle` | Retain the transparent tag and opaque override without Omarchy CLI metadata. |
 | `qconsole.lua` | `default/hypr/qconsole.lua` | Seed Foot with `tmux new-session -A -s qconsole` rather than an agent. Use the full usable width even with one window; animations are owned by `animations.lua`; no bar integration. |
 
+## Story 4.9 music binding
+
+`window-bindings.lua` takes `SUPER + SHIFT + ALT + M` from Omarchy
+[`2ddeb691a`](https://github.com/omacom/omarchy/blob/2ddeb691a80461c233759516d9ae3ecc971b6d36/default/hypr/bindings/applications.lua#L18)
+(MIT, David Heinemeier Hansson; see the notice above). MirrorOS registers it as `music.open` and uses Hyprland's
+Lua window query and focus dispatcher to select an existing `mirroros-cliamp` window, or opens cliamp in Foot
+through `uwsm` when none exists. No Omarchy launcher or cliamp configuration is imported.
+
 ## Update news and donation prompts
 
 Both `defaults.lua` and `greeter/hyprland.lua` set `ecosystem.no_update_news` and `ecosystem.no_donation_nag`

@@ -153,7 +153,8 @@ test('each native icon theme MirrorOS-<theme> holds the neutral check and exactl
       assert.deepEqual(sections.get(dir), { Context: context, Size: '128', MinSize: '8', MaxSize: '512', Type: 'Scalable' });
     assert.equal(sections.size, 8);
     const apps = [...generated.keys()].filter(path => path.startsWith('scalable/apps/'));
-    assert.equal(apps.length, 98);
+    assert.equal(apps.length, 99);
+    assert.equal(generated.get('scalable/apps/spotify-launcher.svg'), generated.get('scalable/apps/spotify-client.svg'));
     assert.ok(!apps.includes('scalable/apps/printer.svg'));
     for (const icon of ['foot', 'heidisql', 'omasnap', 'org.pulseaudio.pavucontrol', 'io.github.lgse.Strata'])
       assert.ok(apps.includes(`scalable/apps/${icon}.svg`));

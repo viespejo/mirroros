@@ -199,4 +199,14 @@ bind("browser.open-return", "SUPER + SHIFT + RETURN", "Open browser",
 bind("browser.private", "SUPER + SHIFT + ALT + B", "Open private browser window",
   dsp.exec_cmd("/usr/share/mirroros/browser/browser-open --private"))
 
+-- Music (Story 4.9). Look up the mapped Foot window on each invocation.
+bind("music.open", "SUPER + SHIFT + ALT + M", "Music", function()
+  local window = hl.get_windows({ class = "mirroros-cliamp" })[1]
+  if window then
+    hl.dispatch(dsp.focus({ window = window }))
+  else
+    hl.dispatch(dsp.exec_cmd("uwsm app -- foot --app-id=mirroros-cliamp -e cliamp"))
+  end
+end)
+
 if not MirrorOSKeys.staged then MirrorOSKeys.export() end

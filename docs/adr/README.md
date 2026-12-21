@@ -65,6 +65,13 @@ Accepted. It partially supersedes ADR 0025's panel list with the clock calendar,
 its "Diagnostics" item for open-meteo traffic only, through `curl` with fixed `https://` URLs; wttr.in, IP-based
 location, GitHub and `sudo` stay excluded, and world-clock implementation remains with plan 02-33.
 
+[ADR 0047: Camera Panel](0047-camera-panel.md) is Accepted. It partially supersedes ADR 0025's panel list by adding
+Camera with PipeWire event-driven discovery, a separate preview and local V4L2 control state.
+
+[ADR 0048: Native Camera Validation](0048-native-camera-validation.md) is Accepted. It replaces the Camera
+hardware passthrough requirement with native validation and adds a verified preview-entry restore attempt.
+The maintainer separately accepted the documented C920 limitations for the Story 4.9 Camera checkpoint.
+
 ## Authentication agent extension
 
 [ADR 0030: Shell-Hosted Polkit Agent and Fingerprint](0030-shell-hosted-polkit-agent-and-fingerprint.md) is

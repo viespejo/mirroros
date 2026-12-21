@@ -7,7 +7,7 @@ Laptop 13 Pro remains the sole MVP laptop target, with physical validation pendi
 
 ## Ownership and activation
 
-The explicit [step order](../../capabilities/configure-steps) places `system/audio`, `system/bluetooth`,
+The explicit [step order](../../capabilities/configure-steps) places `system/audio`, `system/camera`, `system/bluetooth`,
 `system/power`, `system/fingerprint`, `system/network`, `system/vpn` and `system/keyboard` before the Hyprland provider. See the [configure procedure](configure.md) for
 prerequisites, both contexts, tracked-file conflicts, normalized outcomes and evidence. Running postconditions
 check effective system state; target postconditions check installed files and enabled units without activation.
@@ -427,6 +427,48 @@ Use the original handoff only when `vpn-connect` is unavailable or refuses a pro
 The gateway, certificate/fingerprint, authentication result, resolved addresses and credentials are all private.
 Do not retain any of them as evidence, even when a value is not itself a password. Exploration established the
 handoff once; future real connection acceptance remains supervised and must recheck that no secrets were saved.
+
+## Camera
+
+Story 4.9 adds an unprivileged Camera panel and preview under [ADR 0047](../adr/0047-camera-panel.md) and
+[ADR 0048](../adr/0048-native-camera-validation.md). Open the Camera icon between Tailscale and Bluetooth or use
+its current `SUPER+CTRL+<N>` position from keyboard help. Camera shifts later positions only when visible. The panel
+follows PipeWire camera changes, hides IR-only sources, and is hidden when no non-IR camera is present. It does not
+select a system default or periodically open devices.
+
+Use the arrows or `j`/`k` to select a camera, then press Enter or click the row. Device paths distinguish duplicate
+names. One pinned preview shows the selected name, resolution and frame rate. `m` mirrors only the displayed image,
+`c` or the gear toggles driver controls, and `Esc` or `q` closes the preview. The controls show only what the driver
+exposes; locked controls remain disabled. Use `r` on the focused row or its reset action for the driver default.
+`Shift+R` or **Reset all** opens inline confirmation before resetting all controls.
+
+The [owned helper](../../capabilities/system/camera/sources.md) keeps non-default values privately under
+`${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/camera/`, keyed by a stable `/dev/v4l/by-id` capture alias. A camera
+without a usable alias can still preview but cannot reliably keep saved controls. The shell attempts restoration at
+startup or rediscovery, and the preview attempts it once live video arrives. The helper verifies writes by readback;
+a failed preview restore warns without stopping capture or replacing saved state. Immediate readback does not
+promise that values survive USB resume, reconnect or another application taking over capture. Chrome camera policy
+and selection remain unchanged; verify the image in the app that will use the camera.
+
+### Camera validation
+
+- Use an installed native MirrorOS session for hardware checks. Record the exact sample and transport, verify the
+  camera list, preview and display-only mirroring, check controls immediately and after reconnect, and test browser
+  handoff separately. For idle suspend, close the panel, preview and other capture clients and compare physical USB
+  runtime-PM counters without opening the video device during the observation.
+- Native Logitech C920 (`046d:08e5`): installed preview was fluid at 1920×1080 at about 30 fps. With capture clients
+  closed, a 65-second physical idle check added no active time. The checkout candidate reapplied saved manual
+  4500 K when live frames arrived and held it over the observed 12 seconds; controlled failures showed warnings.
+  The sample later lost the saved value after reconnect and runtime resume, and changed to automatic white balance
+  on Chrome handoff. This does not establish that Chrome wrote the control.
+- Keep existing reference-VM configure convergence and shell integration separate from USB diagnostics. The integrated
+  RGB/IR sample (`04f2:b6cb`) was checked via passthrough: IR was filtered, RGB preview worked and hardware controls
+  visibly affected Chrome WebRTC. RGB and IR shared by-id aliases, so RGB persistence was not qualified. The C920
+  showed video artifacts under passthrough; the guest reported suspension while the physical USB device stayed
+  active. Physical idle under passthrough did not pass.
+- The maintainer accepted these limitations for Story 4.9 under ADR 0048. The local record is
+  `evidence/story-4-9/camera-checkpoint.md`; no C920s or platform qualification is implied. Framework Laptop 13 Pro
+  qualification is pending, and clean reference-VM installation is carried to the Story 4.8 closure.
 
 ## Fingerprint
 

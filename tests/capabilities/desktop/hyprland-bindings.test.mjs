@@ -47,6 +47,29 @@ for load = 1, 2 do
   dofile(arg[2] .. "/shell-bindings.lua")
   if mode == "duplicate" then MirrorOSKeys.bind("extra.duplicate", "SHIFT + SUPER + i", "Duplicate", "x") end
   dofile(arg[2] .. "/window-bindings.lua")
+  if mode == "music-action" then
+    local events, queries = {}, 0
+    local window = {}
+    local windows = {}
+    hl.get_windows = function(filters)
+      assert(filters.class == 'mirroros-cliamp')
+      queries = queries + 1
+      return windows
+    end
+    hl.dispatch = function(action) events[#events + 1] = action end
+    local open = MirrorOSKeys.entries['music.open'].dispatcher
+    open()
+    windows = { window }
+    open()
+    windows = {}
+    open()
+    assert(queries == 3 and #events == 3)
+    for _, index in ipairs({ 1, 3 }) do
+      assert(events[index].kind == 'exec')
+      assert(events[index].command == 'uwsm app -- foot --app-id=mirroros-cliamp -e cliamp')
+    end
+    assert(events[2].kind == 'focus' and events[2].args.window == window)
+  end
   if mode == "window-actions" then
     local function expect(id, kind, value)
       local action = assert(MirrorOSKeys.entries[id]).dispatcher
@@ -221,7 +244,7 @@ const byChord = new Map(bindings.map(binding => [binding.chord, binding]));
 
 test('the bindings load twice without error and no source unbinds at runtime', { skip: !lua && 'no Lua interpreter' }, () => {
   assert.equal(loaded.status, 0, loaded.stderr);
-  assert.equal(bindings.length, 196);
+  assert.equal(bindings.length, 197);
   for (const file of ['shell-bindings.lua', 'window-bindings.lua', 'hardware-bindings.lua', 'clipboard-bindings.lua', 'hyprland.lua', 'defaults.lua']) {
     const code = fs.readFileSync(path.join(provider, file), 'utf8').split('\n').filter(line => !/^\s*--/.test(line)).join('\n');
     assert.doesNotMatch(code, /unbind/, file);
@@ -301,14 +324,14 @@ test('staged replacements bind once and export the selected action', { skip: !lu
   const replaced = load('replacement');
   assert.equal(replaced.status, 0, replaced.stderr);
   assert.match(replaced.stdout, /^SUPER \+ W\tPersonal close action\t\tpersonal-command$/m);
-  assert.equal(replaced.stdout.trim().split('\n').length, 196);
+  assert.equal(replaced.stdout.trim().split('\n').length, 197);
   assert.match(replaced.registry, /^window\.close\tSUPER \+ W\tPersonal close action$/m);
   const invalid = load('replacement-invalid');
   assert.equal(invalid.status, 0, invalid.stderr);
   assert.match(invalid.registry, /^window\.close\tSUPER \+ W\tClose window$/m);
 });
 
-test('every approved Story 4.3 and 4.8 key is bound with a description', { skip: !lua && 'no Lua interpreter' }, () => {
+test('every approved non-hardware key is bound with a description', { skip: !lua && 'no Lua interpreter' }, () => {
   const required = [
     'SUPER+SPACE', 'SHIFT+SUPER+CODE:201', 'SUPER+D', 'ALT+SUPER+SPACE', 'SUPER+ESCAPE', 'XF86POWEROFF', 'SUPER+K', 'CTRL+SUPER+SPACE', 'CTRL+SHIFT+SUPER+SPACE',
     'SUPER+I', 'SHIFT+SUPER+I', 'SUPER+COMMA', 'SHIFT+SUPER+COMMA', 'CTRL+SUPER+COMMA', 'ALT+SUPER+COMMA',
@@ -325,7 +348,7 @@ test('every approved Story 4.3 and 4.8 key is bound with a description', { skip:
     'ALT+CTRL+SUPER+D', 'ALT+CTRL+SUPER+W', 'ALT+CTRL+SUPER+E',
     'CTRL+SUPER+R', 'ALT+CTRL+SUPER+R', 'CTRL+SHIFT+SUPER+R',
     'SHIFT+SUPER+F', 'ALT+SHIFT+SUPER+F',
-    'SHIFT+SUPER+B', 'SHIFT+SUPER+RETURN', 'ALT+SHIFT+SUPER+B',
+    'SHIFT+SUPER+B', 'SHIFT+SUPER+RETURN', 'ALT+SHIFT+SUPER+B', 'ALT+SHIFT+SUPER+M',
     'CTRL+SUPER+E',
     'SUPER+A', 'SUPER+C', 'SUPER+V', 'SUPER+X', 'CTRL+SUPER+V',
     'PRINT', 'ALT+CTRL+SUPER+C', 'CTRL+SUPER+C', 'SUPER+PRINT', 'CTRL+SUPER+PRINT',
@@ -342,7 +365,7 @@ test('every approved Story 4.3 and 4.8 key is bound with a description', { skip:
   for (const mods of ['SUPER', 'ALT+SUPER', 'CTRL+SUPER'])
     for (const key of ['CODE:20', 'CODE:21']) required.push(`${mods}+${key}`, `${mods.replace('SUPER', 'SHIFT+SUPER')}+${key}`);
   for (const key of required) assert.ok(byChord.has(key), 'missing ' + key);
-  assert.equal(new Set(required).size, bindings.filter(binding => !binding.action.startsWith('/usr/share/mirroros/hardware/')).length, 'every Story 4.3 and 4.8 chord is in the approved list');
+  assert.equal(new Set(required).size, bindings.filter(binding => !binding.action.startsWith('/usr/share/mirroros/hardware/')).length, 'every non-hardware chord is in the approved list');
   for (const binding of bindings) assert.ok(binding.description && binding.description !== 'nil', binding.keys);
   assert.match(byChord.get('XF86POWEROFF').options, /locked=true/);
   for (const chord of ['SUPER+I', 'SHIFT+SUPER+I']) assert.doesNotMatch(byChord.get(chord).options, /locked=true/, chord);
@@ -512,6 +535,13 @@ test('file manager bindings open Strata and the owned working-directory command'
   // The remaining Story 4.5 editor and capture keys stay reserved; the browser keys are bound by plan 02-43.
   for (const key of ['SHIFT+SUPER+N', 'ALT+PRINT'])
     assert.ok(!byChord.has(key), 'unexpected ' + key);
+});
+
+test('the music chord launches cliamp or focuses its existing window and appears in help', { skip: !lua && 'no Lua interpreter' }, () => {
+  const result = load('music-action');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(byChord.get('ALT+SHIFT+SUPER+M').action, 'function');
+  assert.match(loaded.registry, /^music\.open\tSUPER \+ SHIFT \+ ALT \+ M\tMusic$/m);
 });
 
 test('clipboard bindings export the five approved actions and deliver before personal layers', { skip: !lua && 'no Lua interpreter' }, () => {
@@ -688,7 +718,7 @@ test('the registry lists launchable entries for the current instance and leaves 
   const rows = lines.slice(1).map(line => line.split('\t'));
   const ids = rows.map(row => row[0]);
   assert.deepEqual(ids, [...ids].sort());
-  assert.equal(rows.length, 188);
+  assert.equal(rows.length, 189);
   for (const row of rows) assert.equal(row.length, 3);
   for (const hidden of ['mouse.move', 'mouse.resize', 'workspace.scroll-next', 'group.scroll-prev', 'display.lid-close', 'display.lid-open']) assert.ok(!ids.includes(hidden));
   assert.ok(ids.includes('help.keybindings') && ids.includes('terminal.open'));
@@ -783,6 +813,21 @@ test('session defaults disable update news and donation nags on every configurat
           rules = rules + 1
           return
         end
+        if rule.name == 'mirroros-about' then
+          assert(rule.match.class == '^mirroros-about$')
+          assert(rule.float == true and rule.center == true)
+          assert(rule.size[1] == 1000 and rule.size[2] == 560)
+          rules = rules + 1
+          return
+        end
+        if rule.name == 'mirroros-camera-preview' then
+          assert(rule.match.class == '^mirroros-camera-preview$')
+          assert(rule.float == true and rule.pin == true)
+          assert(rule.size[1] == 640 and rule.size[2] == 420)
+          assert(rule.move[1] == 'monitor_w-window_w-24' and rule.move[2] == 'monitor_h-window_h-24')
+          rules = rules + 1
+          return
+        end
         if rule.name == 'mirroros-foot-opacity' or rule.name == 'mirroros-transparent-opacity' then return end
         assert(rule.name == 'mirroros-portal-dialogs')
         assert(rule.float == true and rule.center == true and rule.size == nil)
@@ -805,7 +850,7 @@ test('session defaults disable update news and donation nags on every configurat
     }
     for reload = 1, 2 do original_dofile(arg[1]) end
     assert(deliveries == 2)
-    assert(rules == 6)
+    assert(rules == 10)
   `, '-', path.join(provider, 'defaults.lua')], { input: '', encoding: 'utf8' });
   assert.equal(result, '');
 });

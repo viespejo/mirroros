@@ -76,9 +76,12 @@ test('model: Apps is a provider submenu, not an action', () => {
   assert.equal(items.apps.provider, 'apps');
 });
 
-test('model: System rows in upstream order, all closed-table actions', () => {
+test('model: System preserves the session row order and appends About, all closed-table actions', () => {
   const rows = itemOrder.filter(id => items[id].parent === 'system');
-  assert.deepEqual(rows, ['system.lock', 'system.suspend', 'system.hibernate', 'system.logout', 'system.reboot', 'system.shutdown']);
+  assert.deepEqual(rows, ['system.lock', 'system.suspend', 'system.hibernate', 'system.logout', 'system.reboot', 'system.shutdown', 'system.about']);
+  assert.equal(items['system.about'].label, 'About');
+  assert.equal(items['system.about'].icon, '\uF129');
+  assert.equal(items['system.about'].action, 'about:open');
   for (const id of rows) {
     assert.equal(items[id].kind, 'action');
     assert.ok(MirrorMenu.isKnownAction(items[id].action), id);

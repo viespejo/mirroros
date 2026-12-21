@@ -197,6 +197,8 @@ Item {
       root.wallpaperActions.install()
     } else if (command.indexOf("session:") === 0 && root.sessionActions) {
       root.sessionActions.run(command.substring(8))
+    } else if (command === "about:open") {
+      Quickshell.execDetached(["uwsm", "app", "--", "foot", "--app-id=mirroros-about", "-e", "/usr/share/mirroros/utilities/about"])
     } else if (command === "screenshot:capture") {
       Quickshell.execDetached(["/usr/share/mirroros/screenshot/screenshot"])
     } else if (command === "screenshot:edit") {

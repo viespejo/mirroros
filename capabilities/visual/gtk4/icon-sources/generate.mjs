@@ -182,6 +182,7 @@ export function generate(theme, { read = path => readFileSync(path, 'utf8') } = 
       out.set(`scalable/apps/${name}.svg`, header(`${directory}/${file}`, license) + rendered);
     }
   }
+  out.set('scalable/apps/spotify-launcher.svg', out.get('scalable/apps/spotify-client.svg'));
   for (const file of ['LICENSE', 'CC-BY-SA-4.0.txt', 'CC-BY-3.0.txt', 'ATTRIBUTION.md'])
     out.set(`licenses/papercraft/${file}`, read(join(here, 'papercraft', file)));
   out.set('licenses/LICENSE.lucide', read(join(here, 'lucide/LICENSE')));

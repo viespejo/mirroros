@@ -73,6 +73,21 @@ Keep this index stable and concise. Record changing tags, commits, package versi
 - **Later visual review:** The remaining displayed screen-family batches were approved with Original x2 on the live VM, completing the planned synthetic review together with the earlier adaptive review/error passes, without further product changes or external material. This does not qualify every branch, unbounded values, arbitrary geometries, hardware or a rebuilt ISO. Preview-only providers, masked synthetic values, timing, navigation and font controls are not incorporated; no installation, account change, disk operation or power action ran. Earlier pending notes describe historical checkpoints.
 - **Detailed provenance:** [Guided installer reference upstream record](../prototypes/frontend/guided-installer/UPSTREAM.md) and [Guided installer presentation upstream record](../install/confirmation/UPSTREAM.md)
 
+### Omarchy System > About
+
+- **Project:** [Omarchy](https://github.com/omacom/omarchy), MIT.
+- **Incorporated material:** The section layout from Omarchy `36426992c` `etc/fastfetch/config.jsonc`, adapted
+  into `capabilities/workflow/utilities/about.jsonc`. The terminal launcher and shared-symbol rendering are
+  MirrorOS-owned. See [utilities sources](../capabilities/workflow/utilities/sources.md#system--about).
+
+### Nine Point Labs webcam plugin
+
+- **Project:** [ninepointlabs/omarchy-webcam at `3d0477f`](https://github.com/ninepointlabs/omarchy-webcam/tree/3d0477f), MIT, Nine Point Labs.
+- **Incorporated material:** `bin/webcamctl` patterns adapted into the owned `camera-control`, and the webcam glyph
+  and anchored picker pattern from `Webcam.qml` adapted into the shell Camera widget. The upstream copyright and
+  license notices remain in both files. See [camera sources](../capabilities/system/camera/sources.md) and the
+  [shell upstream record](../capabilities/desktop/shell/UPSTREAM.md).
+
 ### Omarchy desktop shell fragments
 
 - **License (SPDX):** `MIT`

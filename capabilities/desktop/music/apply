@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# Prerequisites: desktop/files has ensured ffmpeg; a non-root target user and network access are required to build.
+# Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, TARGET_USER, STEP_DIR and shared helpers.
+# Postconditions: the declared packages and the reviewed cliamp version are installed. No player is started.
+set -Eeuo pipefail
+
+cfg_packages_ensure "$STEP_DIR/packages"
+cfg_local_package_ensure cliamp "$STEP_DIR/cliamp/PKGBUILD" "$STEP_DIR/build-cliamp"
+
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+cfg_require cfg_local_package_present cliamp "$STEP_DIR/cliamp/PKGBUILD"

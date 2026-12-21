@@ -12,6 +12,7 @@ import "reminders"
 import "clipboard"
 import "emoji"
 import "polkit" as Polkit
+import "panels/camera" as Camera
 
 // MirrorOS desktop shell entry point. Composes the shell surfaces directly;
 // there is no plugin host. Shared services are created here and injected
@@ -60,6 +61,7 @@ ShellRoot {
   }
 
   property ThemePicker themePicker: ThemePicker { }
+  property Camera.CameraState cameraState: Camera.CameraState { }
 
   property Bar bar: Bar {
     shell: desktopShell

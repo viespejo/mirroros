@@ -1,0 +1,11 @@
+# Build prerequisites for the reviewed cliamp recipe. makepkg runs without -s.
+base-devel core
+go extra
+# Runtime dependencies of cliamp; ffmpeg is already ensured by desktop/files.
+alsa-lib extra
+flac extra
+libvorbis extra
+libogg extra
+mpg123 extra
+yt-dlp extra
+spotify-launcher extra

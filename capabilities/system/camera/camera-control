@@ -1,0 +1,265 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# SPDX-License-Identifier: MIT
+# Adapted from ninepointlabs/omarchy-webcam (MIT), revision 3d0477f.
+# Copyright (c) 2026 Nine Point Labs
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+set -euo pipefail
+export LC_ALL=C
+umask 077
+
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/camera
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mirroros-camera
+preview_qml=/usr/share/mirroros/shell/camera-preview.qml
+by_id=${MIRROROS_CAMERA_BY_ID_DIR:-/dev/v4l/by-id}
+
+fail() { printf 'camera-control: %s\n' "$*" >&2; exit 1; }
+
+ir_nodes() {
+  pw-dump | jq -c '[.[] | select(.type == "PipeWire:Interface:Node" and .info.props["media.class"] == "Video/Source")
+    | [.info.params.EnumFormat[]? | (.format // null) | if type == "array" then .[] else . end] as $formats
+    | select(($formats | length) > 0 and all($formats[];
+        type == "string" and test("^(GRAY(8|10|12|16)(_(LE|BE))?|GREY|Y(8|10|12|14|16)(P|_BE|_LE)?|Y10B|GRAY8A?)$")))
+    | .id]'
+}
+
+require_device() {
+  [[ ${1:-} =~ ^/dev/video[0-9]+$ ]] || fail 'device must look like /dev/videoN'
+}
+
+controls_json() {
+  v4l2-ctl -d "$1" --list-ctrls-menus | jq -Rs '
+    def num($key): (capture("(^|\\s)" + $key + "=(?<v>-?[0-9]+)")? | .v | tonumber) // null;
+    reduce (split("\n")[]) as $line ([];
+      if ($line | test("^\\s*[a-z0-9_]+ +0x[0-9a-f]+ +\\(")) then
+        ($line | capture("^\\s*(?<name>[a-z0-9_]+) +0x[0-9a-f]+ +\\((?<type>[^)]*)\\)\\s*:\\s*(?<rest>.*)$")) as $m
+        | . + [{name: $m.name, type: $m.type,
+            label: ($m.name | gsub("_"; " ") | sub("^(?<a>.)"; "\(.a | ascii_upcase)")),
+            min: ($m.rest | num("min")), max: ($m.rest | num("max")), step: ($m.rest | num("step")),
+            default: ($m.rest | num("default")), value: ($m.rest | num("value")),
+            inactive: ($m.rest | test("flags=.*\\b(inactive|read-only|grabbed)\\b")), options: []}]
+      elif length > 0 and ($line | test("^\\s+-?[0-9]+: ")) then
+        ($line | capture("^\\s+(?<v>-?[0-9]+): (?<label>.*)$")) as $o
+        | .[-1].options += [{value: ($o.v | tonumber), label: $o.label}]
+      else . end)
+    | map(select(.default != null and .value != null)
+        | select(.type == "int" or .type == "bool" or .type == "menu" or .type == "intmenu")
+        | if .type == "intmenu" then .type = "menu" else . end
+        | .min //= 0 | .max //= 1 | .step //= 1)'
+}
+
+state_file() {
+  local link target
+  for link in "$by_id"/*; do
+    [[ -L $link ]] || continue
+    target=$(readlink -f -- "$link") || continue
+    [[ $target == "$1" ]] || continue
+    printf '%s/%s.json\n' "$state_dir" "${link##*/}"
+    return
+  done
+  return 1
+}
+
+private_dir() {
+  mkdir -p -- "$1"
+  [[ ! -L $1 && -O $1 && $(stat -c %a -- "$1") == 700 ]] || fail "not a private directory: $1"
+}
+
+# Validate an entire request before the first write. Restore instead drops invalid entries.
+validated_pairs() {
+  jq -c --argjson requested "$2" '
+    . as $controls | $requested | with_entries(. as $pair | select(any($controls[];
+      .name == $pair.key and ($pair.value | type == "number" and floor == .)
+      and (if .type == "menu" then any(.options[]; .value == $pair.value)
+        else $pair.value >= .min and $pair.value <= .max and .step > 0
+          and (($pair.value - .min) % .step == 0) end))))' <<<"$1"
+}
+
+# Mode controls can unlock dependent sliders. Re-read flags between phases.
+apply_pairs() {
+  local device=$1 pairs=$2 phase snapshot batch outcome=0
+  shift 2
+  for phase; do
+    snapshot=$(controls_json "$device") || return 1
+    batch=$(jq -r --argjson pairs "$pairs" --arg phase "$phase" '
+      [ .[] | select((.type == "int") == ($phase == "values") and (.inactive | not))
+        | . as $c | select($pairs[.name] != null and $pairs[.name] != .value)
+        | "\(.name)=\($pairs[$c.name])" ] | join(",")' <<<"$snapshot") || return 1
+    if [[ -n $batch ]]; then
+      v4l2-ctl -d "$device" --set-ctrl="$batch" >/dev/null || outcome=1
+    fi
+  done
+  return "$outcome"
+}
+
+save_controls() {
+  local file snapshot values temp
+  file=$(state_file "$1") || return 0
+  snapshot=$(controls_json "$1")
+  values=$(jq 'map(select((.inactive | not) and .value != .default) | {(.name): .value}) | add // {}' <<<"$snapshot")
+  if [[ $values == '{}' ]]; then
+    [[ ! -d $state_dir ]] || { private_dir "$state_dir"; rm -f -- "$file"; }
+    return
+  fi
+  private_dir "$state_dir"
+  temp=$(mktemp -- "$state_dir/.controls.XXXXXX")
+  if ! printf '%s\n' "$values" >"$temp" || ! mv -fT -- "$temp" "$file"; then
+    rm -f -- "$temp"
+    fail 'could not save controls'
+  fi
+}
+
+set_controls() {
+  local device=$1 pair requested valid snapshot after
+  shift
+  (($#)) || fail 'expected name=integer pairs'
+  for pair; do
+    [[ $pair =~ ^[a-z0-9_]+=-?(0|[1-9][0-9]{0,9})$ ]] || fail "invalid control pair: $pair"
+  done
+  requested=$(jq -cSn '$ARGS.positional | map(split("=") | {(.[0]): (.[1] | tonumber)}) | add' --args "$@")
+  snapshot=$(controls_json "$device")
+  valid=$(validated_pairs "$snapshot" "$requested" | jq -cS .)
+  [[ $valid == "$requested" ]] || fail 'unknown control or value outside driver range, step or menu'
+  if ! apply_pairs "$device" "$valid" modes values; then
+    save_controls "$device"
+    fail 'driver refused a control change'
+  fi
+  save_controls "$device"
+  after=$(controls_json "$device")
+  jq -e --argjson pairs "$valid" 'all(.[]; . as $c | $pairs[.name] == null or $pairs[.name] == $c.value)' \
+    <<<"$after" >/dev/null || fail 'a requested control remains locked or was not applied'
+}
+
+reset_controls() {
+  local device=$1 snapshot defaults unlock file outcome=0
+  snapshot=$(controls_json "$device")
+  defaults=$(jq -c 'map({(.name): .default}) | add // {}' <<<"$snapshot")
+  # Temporarily select manual mode for standard dependent controls that have
+  # a non-default value but are already locked. Always restore the modes.
+  unlock=$(jq -c '
+    map(select(.inactive and .value != .default) | .name) as $locked
+    | {white_balance_automatic: (if $locked | index("white_balance_temperature") then 0 else null end),
+       focus_automatic_continuous: (if $locked | index("focus_absolute") then 0 else null end),
+       auto_exposure: (if $locked | index("exposure_time_absolute") then 1 else null end)}
+    | with_entries(select(.value != null))' <<<"$snapshot")
+  unlock=$(validated_pairs "$snapshot" "$unlock")
+  if [[ $unlock != '{}' ]]; then apply_pairs "$device" "$unlock" modes || outcome=1; fi
+  apply_pairs "$device" "$defaults" values modes values || outcome=1
+  ((outcome == 0)) || fail 'driver refused a reset'
+  if file=$(state_file "$device") && [[ -d $state_dir ]]; then
+    private_dir "$state_dir"
+    rm -f -- "$file"
+  fi
+}
+
+restore_controls() {
+  local file requested snapshot valid after
+  file=$(state_file "$1") || return 0
+  [[ -f $file && ! -L $file ]] || return 0
+  private_dir "$state_dir"
+  requested=$(jq -ce 'objects' -- "$file" 2>/dev/null) || return 0
+  snapshot=$(controls_json "$1")
+  valid=$(validated_pairs "$snapshot" "$requested")
+  [[ $valid != '{}' ]] || return 0
+  apply_pairs "$1" "$valid" modes values || fail 'driver refused a saved control'
+  after=$(controls_json "$1") || fail 'could not read back saved controls'
+  jq -e --argjson pairs "$valid" '. as $controls | $pairs | to_entries |
+    all(.[]; . as $pair | any($controls[]; .name == $pair.key and .value == $pair.value))' \
+    <<<"$after" >/dev/null || fail 'some saved controls were not restored'
+}
+
+# Use the kernel start time as well as the owner to reject stale/recycled PIDs.
+proc_start() {
+  local stat
+  [[ -O /proc/$1 ]] || return 1
+  IFS= read -r stat 2>/dev/null <"/proc/$1/stat" || return 1
+  stat=${stat##*) }
+  local -a fields
+  read -ra fields <<<"$stat"
+  [[ ${fields[0]} != Z && -n ${fields[19]:-} ]] || return 1
+  printf '%s\n' "${fields[19]}"
+}
+
+preview_pid() {
+  local pid start
+  [[ -f $runtime_dir/preview.pid && ! -L $runtime_dir/preview.pid ]] || return 1
+  read -r pid start <"$runtime_dir/preview.pid" || return 1
+  [[ $pid =~ ^[1-9][0-9]*$ && $start =~ ^[0-9]+$ && $(proc_start "$pid") == "$start" ]] || return 1
+  # The just-forked child may not have exec'd Quickshell yet. Report this
+  # separately so a concurrent launch cannot start a second capture.
+  grep -zFxq -- "$preview_qml" "/proc/$pid/cmdline" 2>/dev/null || return 2
+  printf '%s\n' "$pid"
+}
+
+stop_preview() {
+  local pid status=0
+  pid=$(preview_pid) || status=$?
+  if ((status == 2)); then fail 'preview process identity could not be confirmed'; fi
+  if ((status == 0)); then
+    kill -- "$pid" || fail 'could not stop preview'
+    # pidwait uses a pidfd; the timeout bounds a stuck capture process.
+    timeout 3s pidwait -F <(printf '%s\n' "$pid") || {
+      preview_pid >/dev/null && fail 'preview did not exit'
+    }
+  fi
+  rm -f -- "$runtime_dir/preview.pid"
+}
+
+open_preview() {
+  local device=$1 name=$2 pid start
+  [[ -r $preview_qml ]] || fail "missing $preview_qml"
+  command -v quickshell >/dev/null || fail 'Quickshell not found'
+  stop_preview
+  MIRROROS_CAMERA_DEVICE="$device" MIRROROS_CAMERA_NAME="$name" \
+    quickshell -p "$preview_qml" 9>&- </dev/null >/dev/null 2>&1 &
+  pid=$!
+  start=$(proc_start "$pid") || fail 'preview exited during launch'
+  printf '%s %s\n' "$pid" "$start" >"$runtime_dir/preview.pid"
+}
+
+case "${1:-}" in
+  ir-nodes) [[ $# == 1 ]] || fail 'usage: ir-nodes'; ir_nodes ;;
+  controls|set-controls|reset-controls|restore)
+    action=$1; shift
+    require_device "${1:-}"
+    if [[ $action != set-controls && $# != 1 ]]; then fail "usage: $action /dev/videoN"; fi
+    case "$action" in
+      controls) controls_json "$1" ;;
+      set-controls) set_controls "$@" ;;
+      reset-controls) reset_controls "$1" ;;
+      restore) restore_controls "$1" ;;
+    esac ;;
+  preview|stop-preview)
+    if [[ $1 == preview ]]; then
+      [[ $# == 3 && -n $3 ]] || fail 'usage: preview /dev/videoN name'
+      require_device "$2"
+    else
+      [[ $# == 1 ]] || fail 'usage: stop-preview'
+      [[ -d $runtime_dir ]] || exit 0
+    fi
+    private_dir "$runtime_dir"
+    exec 9>"$runtime_dir/preview.lock"
+    flock -x 9
+    if [[ $1 == preview ]]; then open_preview "$2" "$3"; else stop_preview; fi ;;
+  preview-running)
+    [[ $# == 1 ]] || fail 'usage: preview-running'
+    if preview_pid >/dev/null; then echo true; else echo false; fi ;;
+  *) fail 'expected ir-nodes, controls, set-controls, reset-controls, restore, preview, stop-preview or preview-running' ;;
+esac

@@ -1,0 +1,3 @@
+module MirrorOS.CameraPreview
+Preview 1.0 Preview.qml
+internal ControlRow ControlRow.qml

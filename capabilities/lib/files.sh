@@ -32,11 +32,19 @@ cfg_system_file_present() { cfg_context; [[ -e "$(cfg_path "$1")" ]]; }
 # exists, so a file delivered before tracking migrates without accepting any other local content.
 cfg_tracked_record() { cfg_path "/var/lib/mirroros/configure/delivered$1.sha256"; }
 
+# --without-header is for source formats that cannot carry a comment without changing their meaning.
 cfg_tracked_file() {
+  local without_header=0
+  if [[ "${1:-}" == --without-header ]]; then
+    without_header=1
+    shift
+  fi
   local src="$1" path="$2" mode="$3" dest record owner group want current='' recorded='' legacy
   cfg_context
   [[ "$path" == /* && "$path" != *..* ]] || exit 6
-  cfg_managed "$src" || { printf 'Missing managed header: %s\n' "$src" >&2; exit 6; }
+  if (( ! without_header )); then
+    cfg_managed "$src" || { printf 'Missing managed header: %s\n' "$src" >&2; exit 6; }
+  fi
   owner="$(stat -c %u -- "$(cfg_path /)")"
   group="$(stat -c %g -- "$(cfg_path /)")"
   dest="$(cfg_path "$path")"

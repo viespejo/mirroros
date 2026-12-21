@@ -1,0 +1,7 @@
+[
+  {"id": 40, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Video/Source", "api.v4l2.path": "/dev/video0", "node.nick": "Integrated Camera"}, "params": {"EnumFormat": [{"format": ["YUY2", "GRAY8"]}, {"mediaSubtype": "mjpg"}]}}},
+  {"id": 41, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Video/Source", "api.v4l2.path": "/dev/video2", "node.nick": "Integrated I"}, "params": {"EnumFormat": [{"format": "GRAY8"}]}}},
+  {"id": 42, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Video/Source", "api.v4l2.path": "/dev/video4", "node.nick": "Logitech C920s"}, "params": {"EnumFormat": [{"format": "YUY2"}, {"mediaSubtype": "mjpg"}]}}},
+  {"id": 43, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Audio/Source"}, "params": {"EnumFormat": [{"format": "GRAY8"}]}}},
+  {"id": 44, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Video/Source"}, "params": {"EnumFormat": []}}}
+]

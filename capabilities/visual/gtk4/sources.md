@@ -103,7 +103,9 @@ Papercraft-inspired, not upstream artwork: CMakeSetup, LimineSnapperSync, io.git
 org.gtk.PrintEditor4, org.gtk.WidgetFactory4, org.gtk.gtk4.NodeEditor, org.pulseaudio.pavucontrol, qv4l2, qvidcap and
 stoken-gui, and HeidiSQL. HeidiSQL uses a database cylinder with a query prompt. Pavucontrol has only three vertically expanded raised sliders, without a speaker or indicators.
 The shared generator emits these and the 86 upstream icons into `icons/default/scalable/apps/`; GTK3, GTK4 and
-Apps consume the same native theme resources. No desktop identity, launch command or association changes.
+Apps consume the same native theme resources. Both MirrorOS icon themes also publish the existing Papercraft
+`spotify-client` artwork under `spotify-launcher`, the icon name in Arch extra's `spotify-launcher.desktop`
+(observed with `spotify-launcher` 0.6.7-3 on `mirroros-ref`). No desktop identity, launch command or association changes.
 
 Foot's footprint is by Lennard Hofmann (CC BY-SA 4.0); Neovim's mark is by Jason Long (CC BY 3.0), as declared in
 the retained template descriptions. The MIT license, both CC texts and `ATTRIBUTION.md` are distributed under
@@ -113,7 +115,7 @@ https://creativecommons.org/licenses/by/3.0/legalcode.txt. These terms are retai
 upstream artwork as GPL. Rendering applies the MirrorOS palette to upstream's adaptations. Every other name falls
 back to the theme inheritance chain. The neutral check, folder, file-type and device SVGs are unchanged.
 
-Validation uses `tests/capabilities/visual/gtk4/gtk4.test.mjs`: source digests, exact regenerated output, 98 app
+Validation uses `tests/capabilities/visual/gtk4/gtk4.test.mjs`: source digests, exact regenerated output, 99 app
 resources, role colors, no unresolved placeholders, no printer collision, retained check digest and license
 coverage. The first integration reproduced all 97 preview SVGs byte-for-byte apart from their generated provenance
 comment. Reference-VM GTK3 3.24.52, GTK4 4.24.1 and the actual AppLibrary resolved all 97 names to the same

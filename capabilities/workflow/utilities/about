@@ -1,0 +1,55 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+set -euo pipefail
+
+[[ -t 0 && -t 1 ]] || exit 1
+
+accent_pattern='^[[:space:]]*accent[[:space:]]*=[[:space:]]*"(#[[:xdigit:]]{6})"[[:space:]]*(#.*)?$'
+logo_color=()
+colors="$HOME/.local/state/mirroros/current/theme/colors.toml"
+if [[ -r "$colors" ]]; then
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" =~ $accent_pattern ]]; then
+      logo_color=(--logo-color-1 "${BASH_REMATCH[1]}")
+      break
+    fi
+  done < "$colors"
+fi
+
+render() {
+  local rows cols top left
+  read -r rows cols < <(stty size <&3) || return 1
+  top=$((rows > 26 ? (rows - 26) / 2 : 0))
+  left=$((cols > 106 ? (cols - 106) / 2 : 0))
+
+  # Position both columns together; fastfetch's top padding only offsets the logo.
+  printf '\e[2J\e[%d;1H' "$((top + 1))"
+  fastfetch -c /usr/share/mirroros/utilities/about.jsonc \
+    --logo-padding-left "$left" "${logo_color[@]}"
+}
+
+exec 3<&0
+terminal_mode=$(stty -g)
+restore_terminal() {
+  stty "$terminal_mode" <&3
+  printf '\e[0m\e[?25h'
+}
+trap restore_terminal EXIT
+trap 'exit 1' HUP INT TERM
+trap 'redraw=1' WINCH
+stty -icanon -echo -isig min 1 time 0
+printf '\e[?25l'
+
+redraw=1
+while :; do
+  if (( redraw )); then
+    redraw=0
+    render
+    (( redraw )) && continue
+  fi
+  if IFS= read -r -d '' -n 1; then
+    break
+  elif (( ! redraw )); then
+    break
+  fi
+done

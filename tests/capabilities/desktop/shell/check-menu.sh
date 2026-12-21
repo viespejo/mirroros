@@ -68,9 +68,13 @@ for last; do :; done
 [ -f "$fake/logind-\$last" ] || exit 1
 printf '{"type":"s","data":["%s"]}\n' "\$(cat "$fake/logind-\$last")"
 EOF
-cat >"$bin/uwsm" <<'EOF'
+cat >"$bin/uwsm" <<EOF
 #!/bin/sh
-[ "$1" = check ] && [ "$2" = is-active ] && exit 0
+[ "\$1" = check ] && [ "\$2" = is-active ] && exit 0
+if [ "\$1" = app ]; then
+    printf '%s\\n' "\$@" >"$fake/uwsm-app.log"
+    exit 0
+fi
 exit 1
 EOF
 cat >"$bin/systemctl" <<EOF
@@ -124,6 +128,15 @@ registry "$signature"
 run_dir="$tmp/shell"
 cp -r "$shell_dir" "$run_dir"
 rm -rf "$run_dir/tests"
+# Keep the guard independent of any installed fingerprint detector or physical reader.
+node -e '
+const fs = require("node:fs");
+const file = process.argv[1];
+const source = fs.readFileSync(file, "utf8");
+const detector = "/usr/share/mirroros/hardware/fingerprint-reader";
+if (!source.includes(detector)) throw new Error("Fingerprint guard fixture no longer matches");
+fs.writeFileSync(file, source.replace(detector, "/usr/bin/false"));
+' "$run_dir/menu/Menu.qml" || exit 1
 cat >"$run_dir/shell.qml" <<'QML'
 import Quickshell
 import "services"
@@ -187,7 +200,7 @@ start_shell nolocker "$bin:$sysbin"
 
 # Root and direct routes.
 check "root: open accepted" "$(ipc open root)" ok
-check "root: rows" "$(field 's.labels.join("|")')" "Apps|Learn|Style|Install|System"
+check "root: rows" "$(field 's.labels.join("|")')" "Apps|Learn|Style|Trigger|Setup|Install|System"
 check "root: overlay layer mapped" "$(expected=1 wait_for layer_count)" 1
 check "root: menu id and depth" "$(field 's.menu+":"+s.depth')" "root:0"
 ipc close >/dev/null
@@ -212,12 +225,12 @@ check "apps direct: back goes to parent root" "$(field 's.menu')" root
 ipc close >/dev/null
 
 ipc open system >/dev/null
-check "system direct: rows in upstream order" "$(eventually 's.labels.join("|")' 'Lock|Suspend|Hibernate|Logout|Reboot|Shutdown')" \
-    "Lock|Suspend|Hibernate|Logout|Reboot|Shutdown"
+system_labels='Lock|Suspend|Hibernate|Logout|Reboot|Shutdown|About'
+check "system direct: session rows followed by About" "$(eventually 's.labels.join("|")' "$system_labels")" "$system_labels"
 # Wait until every probe answered (no "Checking" reason left).
 expected=0; wait_for field 's.rows.filter(r=>/Checking/.test(r.detail)).length' >/dev/null
 check "system: availability" "$(field 's.rows.map(r=>r.label+"="+(r.disabled?"off":"on")).join(",")')" \
-    "Lock=off,Suspend=on,Hibernate=off,Logout=on,Reboot=on,Shutdown=on"
+    "Lock=off,Suspend=on,Hibernate=off,Logout=on,Reboot=on,Shutdown=on,About=on"
 check "system: lock reason pinned" "$(field 's.rows[0].pinned+"|"+s.rows[0].detail')" "true|Install hyprlock to lock the screen."
 check "system: hibernate reason (logind na)" "$(field 's.rows[2].detail')" "This system reports hibernate is not supported (na)."
 # A logind challenge prompts through the shell-hosted polkit agent (ADR 0030):
@@ -234,8 +247,7 @@ check "system direct: back to root" "$(field 's.menu')" root
 
 # Tree navigation from root.
 ipc open root >/dev/null
-ipc move 1 >/dev/null; ipc move 1 >/dev/null
-ipc move 1 >/dev/null; ipc move 1 >/dev/null
+for _ in {1..6}; do ipc move 1 >/dev/null; done
 ipc activate >/dev/null
 check "nav: System submenu pushed" "$(field 's.menu+":"+s.depth')" "system:1"
 ipc back >/dev/null
@@ -263,7 +275,12 @@ check "search: drilldown divider after current-level rows" \
 ipc setFilter "" >/dev/null
 ipc close >/dev/null
 
-# Dispatch (dry-run): only available actions are recorded.
+# About dispatch uses the fake uwsm; no Foot window is started by the fixture.
+ipc open system.about >/dev/null
+about_argv=$'app\n--\nfoot\n--app-id=mirroros-about\n-e\n/usr/share/mirroros/utilities/about'
+check "dispatch: About uses fixed Foot argv" "$(expected="$about_argv" wait_for cat "$fake/uwsm-app.log" 2>/dev/null)" "$about_argv"
+
+# Dispatch (dry-run): only available session actions are recorded.
 dispatched() { node -e 'const fs=require("fs");console.log(fs.readFileSync(process.argv[1],"utf8").trim().split("\n").filter(Boolean).map(l=>{const o=JSON.parse(l);return o.action+":"+o.argv.join(" ")}).join("|"))' "$dry"; }
 ipc open system >/dev/null
 expected=0; wait_for field 's.rows.filter(r=>/Checking/.test(r.detail)).length' >/dev/null
@@ -287,7 +304,7 @@ check "sessionState: dry-run and argv table" \
 ipc keybindings >/dev/null
 check "help: selector opened" "$(eventually 's.mode+"|"+s.prompt' 'select|Keybindings')" "select|Keybindings"
 check "help: installed binds only, submap rows excluded" "$(field 's.labels.join("|")')" \
-    "SUPER + D → Apps|SUPER + Return|SUPER + SHIFT + Q → Close window|SUPER + code:11 → Switch to workspace 2|SUPER +  → Twin|SUPER +  → Unregistered code key|SUPER + "
+    "SUPER + D → Apps|SUPER + Return|SUPER + SHIFT + Q → Close window|SUPER + 2 → Switch to workspace 2|SUPER +  → Twin|SUPER +  → Unregistered code key|SUPER + "
 check "help: honest notes" "$(field 's.rows.map(r=>r.detail).join("|")')" \
     "|No description · Not launchable from help|Not launchable from help||Not launchable from help|Not launchable from help|No description · Not launchable from help"
 ipc activate >/dev/null

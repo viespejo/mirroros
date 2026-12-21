@@ -3,11 +3,11 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "Git and SSH follow editor; runtime tools follow utilities; Tailscale follows VPN; clipboard is step 36 of 42" {
-  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:11:3}" "${CFG_STEPS[@]:14:2}" "${CFG_STEPS[@]:19:5}" "${CFG_STEPS[@]:29:2}" "${CFG_STEPS[@]:32:5}"' \
+@test "Music follows browser; Git and SSH follow editor; runtime tools follow utilities; Camera follows audio; Tailscale follows VPN; clipboard is step 38 of 44" {
+  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:7:2}" "${CFG_STEPS[@]:12:3}" "${CFG_STEPS[@]:15:2}" "${CFG_STEPS[@]:20:5}" "${CFG_STEPS[@]:25:2}" "${CFG_STEPS[@]:31:2}" "${CFG_STEPS[@]:34:5}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'42\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/vpn\nsystem/tailscale\nsystem/maintenance\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'44\ndesktop/browser\ndesktop/music\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/audio\nsystem/camera\nsystem/vpn\nsystem/tailscale\nsystem/maintenance\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"
@@ -2669,6 +2669,24 @@ gcloud_nothing_published() {
   [ "$status" -eq 4 ]
   [[ "$output" == *'not a regular file delivered by MirrorOS'* ]]
   [ -L "$dest" ]
+}
+
+@test "tracked system files without a managed header require opt-in and still reject local edits" {
+  local dest="$MIRROROS_CONFIGURE_ROOT/usr/share/example.json"
+  printf '{}\n' > "$CFG_TEST_DIR/source"
+  run cfg_test_helpers 'cfg_tracked_file "$CFG_TEST_DIR/source" /usr/share/example.json 0644'
+  [ "$status" -eq 6 ]
+  [[ "$output" == *'Missing managed header'* ]]
+  [ ! -e "$dest" ]
+
+  run cfg_test_helpers 'cfg_tracked_file --without-header "$CFG_TEST_DIR/source" /usr/share/example.json 0644; cfg_tracked_file_present /usr/share/example.json'
+  [ "$status" -eq 0 ]
+  cmp "$CFG_TEST_DIR/source" "$dest"
+
+  printf '{"edited":true}\n' > "$dest"
+  run cfg_test_helpers 'cfg_tracked_file --without-header "$CFG_TEST_DIR/source" /usr/share/example.json 0644'
+  [ "$status" -eq 4 ]
+  [ "$(< "$dest")" = '{"edited":true}' ]
 }
 
 @test "tracked system files migrate only an exact listed earlier delivery that has no record" {

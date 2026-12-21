@@ -1,5 +1,15 @@
 # Desktop shell sources and configuration ownership
 
+## Camera panel and preview (Story 4.9 plan 01-04)
+
+- Arch Linux `extra` supplies `qt6-multimedia` and `qt6-multimedia-ffmpeg`, both observed installed at `6.12.1-1`
+  on `mirroros-ref` after configure on 2026-12-20. These are observations, not package pins. The separate Quickshell
+  preview uses QtMultimedia's FFmpeg backend with V4L2 capture; PipeWire discovery uses the shell's existing service.
+- The Camera widget adapts Nine Point Labs' `omarchy-webcam` at `3d0477f` (MIT); see the per-file record in
+  [UPSTREAM.md](UPSTREAM.md). Preview, panel state and models are MirrorOS-owned. The [system Camera step](../../system/camera/sources.md)
+  records the helper and its dependencies. [ADR 0047](../../../docs/adr/0047-camera-panel.md) bounds the surface;
+  [ADR 0048](../../../docs/adr/0048-native-camera-validation.md) bounds native validation and best-effort restoration.
+
 ## Live theme refresh
 
 [ADR 0046](../../../docs/adr/0046-theme-switching.md) and Story 4.8 DEC-007 govern the MirrorOS-owned

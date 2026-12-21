@@ -35,6 +35,7 @@ var ITEMS = [
   ["system.logout", { icon: "\u{F0343}", label: "Logout", action: "session:logout" }],
   ["system.reboot", { icon: "\u{F0709}", label: "Reboot", action: "session:reboot" }],
   ["system.shutdown", { icon: "\u{F0425}", label: "Shutdown", action: "session:shutdown" }],
+  ["system.about", { icon: "\uF129", label: "About", action: "about:open" }],
 
   ["trigger.capture", { icon: "\uF030", label: "Capture", aliases: ["capture", "screenshot"] }],
   ["trigger.capture.screenshot", { icon: "\uF030", label: "Screenshot", action: "screenshot:capture" }],
@@ -57,7 +58,7 @@ var ITEMS = [
 
 // Closed action table: the only values an item's `action` may hold.
 var ACTIONS = ["session:lock", "session:suspend", "session:hibernate", "session:logout",
-  "session:reboot", "session:shutdown", "help:keybindings", "wallpaper:open", "wallpaper:install", "theme:open",
+  "session:reboot", "session:shutdown", "about:open", "help:keybindings", "wallpaper:open", "wallpaper:install", "theme:open",
   "fingerprint:setup", "git:setup", "screenshot:capture", "screenshot:edit", "screenshot:ocr", "screenshot:qr", "screenshot:color"]
 
 // Closed guard table: the only values an item's `when` may hold.

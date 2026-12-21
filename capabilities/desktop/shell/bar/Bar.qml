@@ -82,7 +82,8 @@ Item {
     "omarchy.audio": audioComponent,
     "omarchy.monitor": monitorComponent,
     "omarchy.power": powerComponent,
-    "mirroros.tailscale": tailscaleComponent
+    "mirroros.tailscale": tailscaleComponent,
+    "mirroros.camera": cameraComponent
   })
   Component { id: menuComponent; Widgets.MenuButton { } }
   Component { id: workspacesComponent; Widgets.Workspaces { } }
@@ -100,6 +101,7 @@ Item {
   Component { id: monitorComponent; Widgets.Monitor { } }
   Component { id: powerComponent; Widgets.Power { } }
   Component { id: tailscaleComponent; Widgets.Tailscale { } }
+  Component { id: cameraComponent; Widgets.Camera { } }
   Component { id: emptyModuleComponent; Item { implicitWidth: 0; implicitHeight: 0; visible: false } }
 
   function barSizeFor(screenName) { return BarModel.barSizeFor({}, screenName, barSize) }
@@ -348,6 +350,13 @@ Item {
 
   // Panel IPC, declared once for the whole bar (never per bar instance) and
   // routed like the keyboard shortcuts. Targets use plain names.
+  IpcHandler {
+    target: "camera"
+    function open(): string { return root.requestPanel("mirroros.camera", "open") }
+    function close(): string { return root.requestPanel("mirroros.camera", "close") }
+    function toggle(): string { return root.requestPanel("mirroros.camera", "toggle") }
+  }
+
   IpcHandler {
     target: "bluetooth"
     function open(): string { return root.requestPanel("omarchy.bluetooth", "open") }
