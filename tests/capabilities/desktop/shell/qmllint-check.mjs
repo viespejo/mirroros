@@ -11,6 +11,11 @@ import { spawnSync } from 'node:child_process';
 const testsDir = path.dirname(fileURLToPath(import.meta.url));
 const shellDir = path.resolve(testsDir, '../../../../capabilities/desktop/shell');
 const baselinePath = path.join(testsDir, 'qmllint-baseline.txt');
+const qtRoot = process.env.MIRROROS_QMLLINT_ROOT && path.resolve(process.env.MIRROROS_QMLLINT_ROOT);
+const qmllint = path.join(qtRoot || '/', 'usr/lib/qt6/bin/qmllint');
+const qtOptions = qtRoot ? {
+  env: { ...process.env, LD_LIBRARY_PATH: path.join(qtRoot, 'usr/lib') },
+} : {};
 // Unmodified copies use stable upstream file:line:column keys. Adapted/new
 // files use file + complete message + trimmed source, independent of line shifts.
 const copied = new Set([
@@ -18,7 +23,7 @@ const copied = new Set([
   ...['BarIconContent', 'BarWidget',
     'BorderOverlay', 'BorderSurface', 'Button', 'CursorSurface', 'IconContentBounds',
     'KeyboardPanel', 'OpticalGlyph', 'PanelActionButton', 'PanelController', 'PanelHero',
-    'PanelKeyCatcher', 'PanelSlider', 'PanelSectionHeader', 'PanelSeparator', 'PanelToolTip',
+    'PanelKeyCatcher', 'PanelSectionHeader', 'PanelSeparator', 'PanelToolTip',
     'PopupCard', 'ToggleSwitch'].map(name => `Ui/${name}.qml`),
   'bar/widgets/Tray.qml',
   'panels/clock/Panel.qml', 'panels/clock/WallClock.qml',
@@ -35,12 +40,19 @@ function qmlFiles(dir) {
   }).sort();
 }
 
+const version = spawnSync(qmllint, ['--version'], { ...qtOptions, encoding: 'utf8' });
+if (version.status !== 0 || version.stdout.trim() !== 'qmllint 6.12.0') {
+  console.error('FAIL qmllint requires Qt 6.12.0; see tests/capabilities/desktop/shell/qmllint.md');
+  process.exit(1);
+}
+
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mirroros-qmllint-'));
 try {
   fs.symlinkSync(shellDir, path.join(tmp, 'qs'));
   const files = qmlFiles(shellDir);
-  const result = spawnSync('/usr/lib/qt6/bin/qmllint', ['-I', tmp, ...files], {
-    cwd: shellDir, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+  const importPaths = qtRoot ? ['-I', path.join(qtRoot, 'usr/lib/qt6/qml')] : [];
+  const result = spawnSync(qmllint, ['-I', tmp, ...importPaths, ...files], {
+    ...qtOptions, cwd: shellDir, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
   });
   const output = (result.stdout || '') + (result.stderr || '');
   if (process.env.MIRROROS_QMLLINT_LOG) fs.writeFileSync(process.env.MIRROROS_QMLLINT_LOG, output);
@@ -71,7 +83,7 @@ try {
       console.error('FAIL unparsed qmllint diagnostics:\n' + unexpected.join('\n'));
       process.exitCode = 1;
     } else if (process.argv.includes('--capture')) {
-      console.log('# qmllint from qt6-declarative 6.12.0-2');
+      console.log('# qmllint from qt6-declarative 6.12.0-4');
       console.log('# Reviewed prototype diagnostics; copy keys are file:line:column.');
       console.log('# Adapted/new keys are [file, message, trimmed source]. Duplicate keys count.');
       console.log(keys.sort().join('\n'));
