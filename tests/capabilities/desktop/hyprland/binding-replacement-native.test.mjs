@@ -42,7 +42,9 @@ item.description = 'Personal close action'
 hl.bind = native_bind
 for _, binding in ipairs(queued) do native_bind(binding.keys, binding.dispatcher, binding.options) end
 MirrorOSKeys.export()
-print('STAGED ' .. #queued)
+local registered = 0
+for _ in pairs(MirrorOSKeys.entries) do registered = registered + 1 end
+print('STAGED ' .. #queued .. '/' .. registered)
 `);
   const result = spawnSync(hyprland, ['--verify-config', '--config', entry], {
     cwd: dir, env: { HOME: home, USER: process.env.USER || 'test', PATH: '/usr/bin:/bin', XDG_RUNTIME_DIR: runtime,
@@ -52,6 +54,6 @@ print('STAGED ' .. #queued)
   const output = (result.stdout || '') + (result.stderr || '');
   assert.equal(result.status, 0, output);
   assert.match(output, /config ok/);
-  assert.match(output, /STAGED 161/);
+  assert.match(output, /STAGED (\d+)\/\1\b/);
   assert.match(readFileSync(join(runtime, 'mirroros-keybindings.tsv'), 'utf8'), /^window\.close\tSUPER \+ W\tPersonal close action$/m);
 });

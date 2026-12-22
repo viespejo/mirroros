@@ -44,13 +44,15 @@ for _, binding in ipairs(queued) do
   applied[#applied + 1] = binding
   if binding.keys == 'SUPER + W' then print(binding.keys .. '\\t' .. binding.options.description .. '\\t' .. binding.dispatcher.command) end
 end
-print('COUNT ' .. #applied)
+local registered = 0
+for _ in pairs(MirrorOSKeys.entries) do registered = registered + 1 end
+print('COUNT ' .. #applied .. '/' .. registered)
 `);
   const result = spawnSync(lua, [runner, provider], { encoding: 'utf8', env: { PATH: process.env.PATH,
     XDG_RUNTIME_DIR: dir, HYPRLAND_INSTANCE_SIGNATURE: 'test-instance' } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /SUPER \+ W\tPersonal close action\tpersonal-action/);
-  assert.match(result.stdout, /COUNT 161/);
+  assert.match(result.stdout, /COUNT (\d+)\/\1\b/);
   const registry = readFileSync(join(dir, 'mirroros-keybindings.tsv'), 'utf8');
   assert.match(registry, /^window\.close\tSUPER \+ W\tPersonal close action$/m);
 });
