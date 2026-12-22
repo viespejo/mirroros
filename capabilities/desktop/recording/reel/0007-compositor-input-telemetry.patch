@@ -1,0 +1,3475 @@
+--- a/recorder/internal/bundle/keyboard.go
++++ b/recorder/internal/bundle/keyboard.go
+@@ -2,33 +2,30 @@ package bundle
+ 
+ import (
+ 	"bufio"
+-	"encoding/binary"
+ 	"encoding/json"
+-	"errors"
++	"io"
+ 	"net"
+ 	"os"
+-	"path/filepath"
+-	"sort"
+ 	"strings"
+ 	"sync"
+ 	"time"
+-	"unsafe"
+ 
++	"github.com/omacom/reel/internal/inputsource"
+ 	"github.com/omacom/reel/internal/platform"
+-	"golang.org/x/sys/unix"
+ )
+ 
+-// Keyboard records shortcut keys while a bundle take runs. It is deliberately
+-// separate from the pointer telemetry: the pointer listener owns its devices,
+-// and evdev allows a second reader.
++// Keyboard records shortcut keys while a bundle take runs.
+ //
+-// Only shortcuts are written. A key that types text without Ctrl, Alt, or
+-// Super held is dropped, and its release with it, so passwords typed while
+-// recording never reach the bundle.
++// Only shortcuts are written. The controller inside Hyprland already discards
++// keys pressed without Ctrl, Alt, or Super; this filter repeats the decision
++// with the active layout, which can turn one of those keys into AltGr.
+ type Keyboard struct {
+-	output  *os.File
+-	writer  *bufio.Writer
+-	devices []*os.File
++	output *os.File
++	writer *bufio.Writer
++	source *inputsource.Source
++	// Codes of the keys held now, by whether their press was written.
++	dropped map[uint16]bool
++	kept    map[uint16]bool
+ 	stop    chan struct{}
+ 	done    sync.WaitGroup
+ 	writeMu sync.Mutex
+@@ -38,64 +35,44 @@ type Keyboard struct {
+ 
+ 	layout     *keyLayout
+ 	layoutConn net.Conn
+-
+-	// evdev timestamps are CLOCK_REALTIME on this kernel; the bundle stores
+-	// CLOCK_MONOTONIC microseconds. These are sampled together at the start so
+-	// each key event lands on the same clock as the pointer telemetry.
+-	clockRealUS int64
+-	clockMonoUS int64
+ }
+ 
+-// StartKeyboard opens every keyboard node and begins recording shortcuts.
+-// A machine with no readable keyboard keeps recording without key data.
+-func StartKeyboard(paths platform.Paths, t0ns uint64) *Keyboard {
+-	realUS := time.Now().UnixMicro()
+-	monoUS := monotonicMicros()
+-	if monoUS == 0 && t0ns > 0 {
+-		monoUS = int64(t0ns / 1_000)
++// StartKeyboard begins recording the shortcuts that source reports.
++func StartKeyboard(paths platform.Paths, source *inputsource.Source) *Keyboard {
++	if source == nil {
++		return nil
+ 	}
+ 	output, err := os.OpenFile(paths.SessionKeys, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+ 	if err != nil {
+ 		platform.Log(paths, "keys: cannot open "+paths.SessionKeys+": "+err.Error())
+ 		return nil
+ 	}
+-	devices, err := openKeyboards()
+-	if err != nil || len(devices) == 0 {
+-		if err != nil {
+-			platform.Log(paths, "keys: "+err.Error())
+-		} else {
+-			platform.Log(paths, "keys: no keyboard device is readable")
+-		}
+-		_ = output.Close()
+-		return nil
+-	}
+-	names := make([]string, 0, len(devices))
+-	for _, device := range devices {
+-		names = append(names, device.Name())
+-	}
+-	platform.Log(paths, "keys: watching "+strings.Join(names, ", "))
+ 	layout, layoutErr := hyprlandKeyLayout()
+ 	if layoutErr != nil {
+ 		platform.Log(paths, "keys: "+layoutErr.Error())
+ 	}
+-	keyboard := &Keyboard{
+-		output:      output,
+-		writer:      bufio.NewWriter(output),
+-		devices:     devices,
+-		stop:        make(chan struct{}),
+-		mods:        make(map[string]int),
+-		layout:      layout,
+-		clockRealUS: realUS,
+-		clockMonoUS: monoUS,
+-	}
++	keyboard := newKeyboard(output, layout)
++	keyboard.output = output
++	keyboard.source = source
+ 	keyboard.done.Add(1)
+-	go keyboard.read(devices)
++	go keyboard.read()
+ 	if layout != nil {
+ 		keyboard.startLayoutEvents()
+ 	}
+ 	return keyboard
+ }
+ 
++func newKeyboard(output io.Writer, layout *keyLayout) *Keyboard {
++	return &Keyboard{
++		writer:  bufio.NewWriter(output),
++		dropped: make(map[uint16]bool),
++		kept:    make(map[uint16]bool),
++		stop:    make(chan struct{}),
++		mods:    make(map[string]int),
++		layout:  layout,
++	}
++}
++
+ // startLayoutEvents follows Hyprland's activelayout events so labels keep up
+ // with layout switches during the take.
+ func (k *Keyboard) startLayoutEvents() {
+@@ -136,10 +113,8 @@ type keyEvent struct {
+ 	Mods  []string `json:"mods,omitempty"`
+ }
+ 
+-// Close stops every reader and flushes the log. The readers poll with a
+-// timeout instead of blocking in a read: closing an evdev descriptor from
+-// another goroutine does not wake a blocked read on Linux, and waiting for
+-// one left the recorder process alive after a stop.
++// Close stops the reader and flushes the log. Close the source first, so its
++// last events are included.
+ func (k *Keyboard) Close() {
+ 	if k == nil {
+ 		return
+@@ -149,296 +124,95 @@ func (k *Keyboard) Close() {
+ 		_ = k.layoutConn.Close()
+ 	}
+ 	k.done.Wait()
+-	for _, device := range k.devices {
+-		_ = device.Close()
+-	}
+ 	k.writeMu.Lock()
+ 	_ = k.writer.Flush()
+ 	k.writeMu.Unlock()
+ 	_ = k.output.Close()
+ }
+ 
+-// keyDevice is one keyboard's reader state. All keyboards share one reader
+-// loop so events are sorted by timestamp before the shared modifier state is
+-// consulted.
+-type keyDevice struct {
+-	file           *os.File
+-	dropped        map[uint16]bool
+-	kept           map[uint16]bool
+-	awaitingResync bool
+-	active         bool
+-}
+-
+-// keyRecord is one parsed input event waiting to be handled in time order.
+-type keyRecord struct {
+-	device *keyDevice
+-	micros int64
+-	value  int32
+-	raw    []byte
+-	resync bool
+-	bits   [keyStateWords]uint64
+-	bitsOK bool
+-}
+-
+-func (k *Keyboard) read(files []*os.File) {
++func (k *Keyboard) read() {
+ 	defer k.done.Done()
+-	devices := make([]*keyDevice, len(files))
+-	fds := make([]unix.PollFd, len(files))
+-	for index, file := range files {
+-		devices[index] = &keyDevice{
+-			file:    file,
+-			dropped: make(map[uint16]bool),
+-			kept:    make(map[uint16]bool),
+-			active:  true,
+-		}
+-		fds[index] = unix.PollFd{Fd: int32(file.Fd()), Events: unix.POLLIN}
+-	}
+-	defer func() {
+-		for _, device := range devices {
+-			if device.active {
+-				k.releaseDevice(device.dropped, device.kept)
+-				device.active = false
+-			}
+-		}
+-	}()
+-	buffer := make([]byte, inputEventSize*64)
++	ticker := time.NewTicker(inputsource.PollInterval)
++	defer ticker.Stop()
+ 	for {
++		stopping := false
+ 		select {
+ 		case <-k.stop:
++			stopping = true
++		case <-ticker.C:
++		}
++		for _, event := range k.source.Keys() {
++			k.handle(event)
++		}
++		if stopping {
+ 			return
+-		default:
+ 		}
+-		records := make([]keyRecord, 0, 16)
+-		// Wait up to 100ms for a keyboard, then keep draining for a short
+-		// grace window before consulting shared modifiers. A modifier release
+-		// on another keyboard can arrive just after that device's fd was
+-		// checked or cross CPUs slightly behind the event that woke the poll;
+-		// the drain gathers it before this batch is ordered and applied.
+-		wait := 100
+-		for {
+-			select {
+-			case <-k.stop:
+-				k.applyRecords(records)
+-				return
+-			default:
+-			}
+-			for index := range fds {
+-				fds[index].Revents = 0
+-			}
+-			if _, err := unix.Poll(fds, wait); err != nil {
+-				if errors.Is(err, unix.EINTR) {
+-					continue
+-				}
+-				return
+-			}
+-			wait = 5
+-			ready := false
+-			for index, device := range devices {
+-				if !device.active {
+-					continue
+-				}
+-				if fds[index].Revents&(unix.POLLERR|unix.POLLHUP|unix.POLLNVAL) != 0 {
+-					k.disconnectDevice(device, &records)
+-					fds[index].Fd = -1
+-					continue
+-				}
+-				if fds[index].Revents&unix.POLLIN == 0 {
+-					continue
+-				}
+-				count, err := unix.Read(int(fds[index].Fd), buffer)
+-				if err != nil {
+-					if errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN) {
+-						continue
+-					}
+-					k.disconnectDevice(device, &records)
+-					fds[index].Fd = -1
+-					continue
+-				}
+-				if count == 0 {
+-					k.disconnectDevice(device, &records)
+-					fds[index].Fd = -1
+-					continue
+-				}
+-				ready = true
+-				k.collect(device, buffer[:count], &records)
+-			}
+-			if !ready {
+-				break
+-			}
+-		}
+-		k.applyRecords(records)
+ 	}
+ }
+ 
+-// collect parses a device's read into timestamped records without changing
+-// the shared modifier state.
+-func (k *Keyboard) collect(device *keyDevice, data []byte, records *[]keyRecord) {
+-	for offset := 0; offset+inputEventSize <= len(data); offset += inputEventSize {
+-		raw := data[offset : offset+inputEventSize]
+-		eventType := binary.NativeEndian.Uint16(raw[16:])
+-		code := binary.NativeEndian.Uint16(raw[18:])
+-		if eventType == evSyn && code == synDropped {
+-			// Events after SYN_DROPPED until SYN_REPORT are incomplete.
+-			device.awaitingResync = true
+-			continue
+-		}
+-		if device.awaitingResync {
+-			if eventType == evSyn && code == synReport {
+-				bits, ok := keyDownBits(device.file)
+-				*records = append(*records, keyRecord{
+-					device: device,
+-					micros: k.eventTimeMicros(raw),
+-					resync: true,
+-					bits:   bits,
+-					bitsOK: ok,
+-				})
+-				device.awaitingResync = false
+-			}
+-			continue
+-		}
+-		if eventType != evKey {
+-			continue
+-		}
+-		value := int32(binary.NativeEndian.Uint32(raw[20:]))
+-		if value != 0 && value != 1 {
+-			continue
+-		}
+-		*records = append(*records, keyRecord{
+-			device: device,
+-			micros: k.eventTimeMicros(raw),
+-			value:  value,
+-			// The reader reuses one buffer for every keyboard in the poll
+-			// pass, so keep this device's bytes alive until handle runs.
+-			raw: append([]byte(nil), raw...),
+-		})
+-	}
+-}
+-
+-// applyRecords orders every device's events in one drained poll batch by their
+-// press time before checking shared modifiers or writing the log.
+-func (k *Keyboard) applyRecords(records []keyRecord) {
+-	if len(records) == 0 {
++func (k *Keyboard) handle(event inputsource.Key) {
++	if event.Reset {
++		k.release(event.MonoUS)
+ 		return
+ 	}
+-	sort.SliceStable(records, func(i, j int) bool {
+-		left, right := records[i], records[j]
+-		if left.micros != right.micros {
+-			return left.micros < right.micros
+-		}
+-		// A release at the same instant as another device's press must run
+-		// first so a released shortcut cannot keep typing classified as one.
+-		return recordRank(left) < recordRank(right)
+-	})
+-	for _, record := range records {
+-		if record.resync {
+-			k.resyncKeys(record.bits, record.bitsOK, record.device.dropped, record.device.kept, record.micros)
+-			continue
+-		}
+-		k.handle(record.raw, record.device.dropped, record.device.kept)
+-	}
+-}
+-
+-func recordRank(record keyRecord) int {
+-	if record.resync {
+-		return 1
+-	}
+-	if record.value == 0 {
+-		return 0
+-	}
+-	return 2
+-}
+-
+-func (k *Keyboard) handle(raw []byte, dropped, kept map[uint16]bool) {
+-	eventType := binary.NativeEndian.Uint16(raw[16:])
+-	code := binary.NativeEndian.Uint16(raw[18:])
+-	value := int32(binary.NativeEndian.Uint32(raw[20:]))
+-	if eventType != evKey || value == 2 {
+-		return
+-	}
+-	micros := k.eventTimeMicros(raw)
++	code, micros := event.Code, event.MonoUS
+ 	info := k.infoFor(code)
+ 	modifier := info.modifier
+ 
+-	switch value {
+-	case 1:
++	if event.Down {
++		if k.dropped[code] || k.kept[code] {
++			// A second keyboard pressed the same key.
++			return
++		}
++		k.setShift(event.Shift)
+ 		if modifier == "shift" || modifier == "altgr" || modifier == "caps" {
+ 			k.addMod(modifier)
+-			dropped[code] = true
++			k.dropped[code] = true
+ 			return
+ 		}
+ 		if modifier == "ctrl" || modifier == "alt" || modifier == "meta" {
+ 			k.write(down(k, micros, code, info))
+ 			k.addMod(modifier)
+-			kept[code] = true
++			k.kept[code] = true
+ 			return
+ 		}
+ 		if info.printable && !k.shortcutHeld() {
+-			dropped[code] = true
++			k.dropped[code] = true
+ 			return
+ 		}
+ 		k.write(down(k, micros, code, info))
+-		kept[code] = true
+-	case 0:
+-		if modifier != "" {
+-			k.removeMod(modifier)
+-		}
+-		if dropped[code] {
+-			delete(dropped, code)
+-			return
+-		}
+-		if kept[code] {
+-			k.write(keyEvent{TUS: micros, State: "up", Code: int(code)})
+-			delete(kept, code)
+-		}
+-	}
+-}
+-
+-// resyncKeys reconciles the tracked keys with the kernel's current key state.
+-// A lost modifier release must not leave shortcutHeld true for later typing.
+-func (k *Keyboard) resyncKeys(bits [keyStateWords]uint64, ok bool, dropped, kept map[uint16]bool, micros int64) {
+-	if !ok {
+-		// Without the kernel state, forget every held shortcut so ordinary
+-		// typing is filtered until the keys are pressed again.
+-		k.clearMods()
+-		for code := range dropped {
+-			delete(dropped, code)
+-		}
+-		for code := range kept {
+-			k.write(keyEvent{TUS: micros, State: "up", Code: int(code)})
+-			delete(kept, code)
+-		}
++		k.kept[code] = true
+ 		return
+ 	}
+-	for code := range dropped {
+-		if hasKeyDown(bits, code) {
+-			continue
+-		}
+-		if info := k.infoFor(code); info.modifier != "" {
+-			k.removeMod(info.modifier)
+-		}
+-		delete(dropped, code)
++	if modifier != "" && (k.dropped[code] || k.kept[code]) {
++		k.removeMod(modifier)
+ 	}
+-	for code := range kept {
+-		if hasKeyDown(bits, code) {
+-			continue
+-		}
+-		if info := k.infoFor(code); info.modifier != "" {
+-			k.removeMod(info.modifier)
+-		}
++	if k.kept[code] {
+ 		k.write(keyEvent{TUS: micros, State: "up", Code: int(code)})
+-		delete(kept, code)
+ 	}
+-	for code := uint16(0); int(code) < keyStateWords*64; code++ {
+-		if !hasKeyDown(bits, code) || dropped[code] || kept[code] {
+-			continue
+-		}
+-		info := k.infoFor(code)
+-		if info.modifier != "" {
+-			k.addMod(info.modifier)
+-		}
+-		// Never log a key discovered only after the queue overflowed: its
+-		// down event may have been a typed character or a shortcut's modifier.
+-		dropped[code] = true
++	delete(k.dropped, code)
++	delete(k.kept, code)
++}
++
++// release forgets every held key. A new controller does not know what was held
++// before it started, so those releases may never arrive.
++func (k *Keyboard) release(micros int64) {
++	for code := range k.kept {
++		k.write(keyEvent{TUS: micros, State: "up", Code: int(code)})
++	}
++	clear(k.kept)
++	clear(k.dropped)
++	k.clearMods()
++}
++
++// setShift follows the Shift state the controller reports with each press.
++func (k *Keyboard) setShift(held bool) {
++	k.modsMu.Lock()
++	defer k.modsMu.Unlock()
++	if held {
++		k.mods["shift"] = 1
++	} else {
++		delete(k.mods, "shift")
+ 	}
+ }
+ 
+@@ -448,51 +222,6 @@ func (k *Keyboard) clearMods() {
+ 	k.modsMu.Unlock()
+ }
+ 
+-// disconnectDevice drops a disconnected keyboard's queued records and releases
+-// its held keys. Applying a queued press after releaseDevice would restore its
+-// modifier in the shared map, so plain typing that follows would be saved.
+-func (k *Keyboard) disconnectDevice(device *keyDevice, records *[]keyRecord) {
+-	kept := make([]keyRecord, 0, len(*records))
+-	for _, record := range *records {
+-		if record.device != device {
+-			kept = append(kept, record)
+-		}
+-	}
+-	*records = kept
+-	k.releaseDevice(device.dropped, device.kept)
+-	device.active = false
+-}
+-
+-// releaseDevice drops this keyboard's held keys when its reader exits, so an
+-// unplugged keyboard cannot leave a shortcut modifier held for another reader.
+-func (k *Keyboard) releaseDevice(dropped, kept map[uint16]bool) {
+-	stopping := false
+-	select {
+-	case <-k.stop:
+-		stopping = true
+-	default:
+-	}
+-	var micros int64
+-	if !stopping {
+-		micros = monotonicMicros()
+-	}
+-	for code := range dropped {
+-		if info := k.infoFor(code); info.modifier != "" {
+-			k.removeMod(info.modifier)
+-		}
+-		delete(dropped, code)
+-	}
+-	for code := range kept {
+-		if info := k.infoFor(code); info.modifier != "" {
+-			k.removeMod(info.modifier)
+-		}
+-		if micros > 0 {
+-			k.write(keyEvent{TUS: micros, State: "up", Code: int(code)})
+-		}
+-		delete(kept, code)
+-	}
+-}
+-
+ // infoFor combines the US scancode fallback with the active layout's label,
+ // typing decision, and modifier. Without a resolved layout no label is stored;
+ // the editor then names the key from its libevdev name.
+@@ -574,152 +303,3 @@ func (k *Keyboard) modifierNames() []string {
+ 	}
+ 	return names
+ }
+-
+-func eventMicros(raw []byte) int64 {
+-	seconds := int64(binary.NativeEndian.Uint64(raw[0:]))
+-	micros := int64(binary.NativeEndian.Uint64(raw[8:]))
+-	return seconds*1_000_000 + micros
+-}
+-
+-// monotonicMicros is CLOCK_MONOTONIC in microseconds, the bundle's clock.
+-// It returns 0 when the clock cannot be read; the caller falls back to the
+-// take's start stamp.
+-func monotonicMicros() int64 {
+-	var ts unix.Timespec
+-	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts); err != nil {
+-		return 0
+-	}
+-	return ts.Sec*1_000_000 + ts.Nsec/1_000
+-}
+-
+-// eventTimeMicros puts an evdev event on the bundle's CLOCK_MONOTONIC clock.
+-// evdev stamps input_event with CLOCK_REALTIME on this kernel; other builds
+-// use CLOCK_MONOTONIC. The two clocks are decades apart, so the closer one is
+-// unambiguous.
+-func (k *Keyboard) eventTimeMicros(raw []byte) int64 {
+-	event := eventMicros(raw)
+-	realDelta := event - k.clockRealUS
+-	if realDelta < 0 {
+-		realDelta = -realDelta
+-	}
+-	monoDelta := event - k.clockMonoUS
+-	if monoDelta < 0 {
+-		monoDelta = -monoDelta
+-	}
+-	if realDelta < monoDelta {
+-		return event - (k.clockRealUS - k.clockMonoUS)
+-	}
+-	return event
+-}
+-
+-const (
+-	evSyn          = 0x00
+-	evKey          = 0x01
+-	evRel          = 0x02
+-	evAbs          = 0x03
+-	synReport      = 0x00
+-	synDropped     = 0x03
+-	relX           = 0x00
+-	absX           = 0x00
+-	inputEventSize = 24
+-	keyA           = 30
+-	keyEsc         = 1
+-	// KEY_MAX is 0x2ff; twelve 64-bit words cover all key codes.
+-	keyStateWords = 12
+-)
+-
+-// openKeyboards returns the event nodes that look like keyboards. A pointer is
+-// excluded even when it reports a few extra keys.
+-func openKeyboards() ([]*os.File, error) {
+-	entries, err := os.ReadDir("/dev/input")
+-	if err != nil {
+-		return nil, err
+-	}
+-	var devices []*os.File
+-	for _, entry := range entries {
+-		name := entry.Name()
+-		if len(name) <= 5 || name[:5] != "event" {
+-			continue
+-		}
+-		path := filepath.Join("/dev/input", name)
+-		file, err := os.Open(path)
+-		if err != nil {
+-			continue
+-		}
+-		if !isKeyboard(file) {
+-			_ = file.Close()
+-			continue
+-		}
+-		devices = append(devices, file)
+-	}
+-	return devices, nil
+-}
+-
+-func isKeyboard(file *os.File) bool {
+-	types := capabilityBits(file, 0)
+-	if !hasCapability(types, evKey) {
+-		return false
+-	}
+-	keys := capabilityBits(file, evKey)
+-	if !hasCapability(keys, keyA) && !hasCapability(keys, keyEsc) {
+-		return false
+-	}
+-	if hasCapability(types, evRel) && hasCapability(capabilityBits(file, evRel), relX) {
+-		return false
+-	}
+-	if hasCapability(types, evAbs) && hasCapability(capabilityBits(file, evAbs), absX) {
+-		return false
+-	}
+-	return true
+-}
+-
+-func capabilityBits(file *os.File, ev uint32) [8]uint64 {
+-	var bits [8]uint64
+-	length := uint64(unsafe.Sizeof(bits))
+-	request := (uint64(2) << 30) | (length << 16) | (uint64('E') << 8) | (0x20 + uint64(ev))
+-	_, _, errno := unix.Syscall(
+-		unix.SYS_IOCTL,
+-		file.Fd(),
+-		uintptr(request),
+-		uintptr(unsafe.Pointer(&bits[0])),
+-	)
+-	if errno != 0 {
+-		return [8]uint64{}
+-	}
+-	return bits
+-}
+-
+-func hasCapability(bits [8]uint64, code uint16) bool {
+-	word := int(code) / 64
+-	bit := uint(code) % 64
+-	if word < 0 || word >= len(bits) {
+-		return false
+-	}
+-	return bits[word]&(1<<bit) != 0
+-}
+-
+-// keyDownBits reads EVIOCGKEY: one bit per key code currently held.
+-func keyDownBits(file *os.File) ([keyStateWords]uint64, bool) {
+-	var bits [keyStateWords]uint64
+-	length := uint64(unsafe.Sizeof(bits))
+-	request := (uint64(2) << 30) | (length << 16) | (uint64('E') << 8) | 0x18
+-	_, _, errno := unix.Syscall(
+-		unix.SYS_IOCTL,
+-		file.Fd(),
+-		uintptr(request),
+-		uintptr(unsafe.Pointer(&bits[0])),
+-	)
+-	if errno != 0 {
+-		return bits, false
+-	}
+-	return bits, true
+-}
+-
+-func hasKeyDown(bits [keyStateWords]uint64, code uint16) bool {
+-	word := int(code) / 64
+-	bit := uint(code) % 64
+-	if word < 0 || word >= len(bits) {
+-		return false
+-	}
+-	return bits[word]&(1<<bit) != 0
+-}
+--- a/recorder/internal/bundle/keyboard_test.go
++++ b/recorder/internal/bundle/keyboard_test.go
+@@ -1,253 +1,88 @@
+ package bundle
+ 
+ import (
+-	"bufio"
+ 	"bytes"
+-	"encoding/binary"
++	"encoding/json"
+ 	"strings"
+ 	"testing"
++
++	"github.com/omacom/reel/internal/inputsource"
+ )
+ 
+-func eventBytes(seconds, micros int64) []byte {
+-	raw := make([]byte, inputEventSize)
+-	binary.NativeEndian.PutUint64(raw[0:], uint64(seconds))
+-	binary.NativeEndian.PutUint64(raw[8:], uint64(micros))
+-	return raw
++func press(code uint16) inputsource.Key {
++	return inputsource.Key{MonoUS: 1_000, Code: code, Down: true}
+ }
+ 
+-func TestKeyboardEventTimesUseTheBundlesMonotonicClock(t *testing.T) {
+-	const monoStart = int64(9_794_000_000)
+-	const realStart = int64(1_797_100_000_000_000)
+-	keyboard := &Keyboard{clockMonoUS: monoStart, clockRealUS: realStart}
+-
+-	// A realtime-stamped event 1.5 s after the start lands on the bundle's
+-	// monotonic timeline.
+-	realEvent := realStart + 1_500_000
+-	got := keyboard.eventTimeMicros(eventBytes(realEvent/1_000_000, realEvent%1_000_000))
+-	if want := monoStart + 1_500_000; got != want {
+-		t.Errorf("realtime event = %d, want %d", got, want)
+-	}
+-
+-	// A kernel that already stamps events with CLOCK_MONOTONIC passes through.
+-	monoEvent := monoStart + 2_000_000
+-	got = keyboard.eventTimeMicros(eventBytes(monoEvent/1_000_000, monoEvent%1_000_000))
+-	if got != monoEvent {
+-		t.Errorf("monotonic event = %d, want %d", got, monoEvent)
+-	}
++func release(code uint16) inputsource.Key {
++	return inputsource.Key{MonoUS: 2_000, Code: code}
+ }
+ 
+-func keyInputBytes(eventType, code uint16, value int32) []byte {
+-	raw := make([]byte, inputEventSize)
+-	binary.NativeEndian.PutUint16(raw[16:], eventType)
+-	binary.NativeEndian.PutUint16(raw[18:], code)
+-	binary.NativeEndian.PutUint32(raw[20:], uint32(value))
+-	return raw
+-}
+-
+-func keyInputMicros(micros int64, code uint16, value int32) []byte {
+-	raw := keyInputBytes(evKey, code, value)
+-	binary.NativeEndian.PutUint64(raw[0:], uint64(micros/1_000_000))
+-	binary.NativeEndian.PutUint64(raw[8:], uint64(micros%1_000_000))
+-	return raw
+-}
+-
+-func TestKeyboardCollectCopiesEventsBeforeTheReadBufferIsReused(t *testing.T) {
++// keyLog runs events through the filter and returns the written lines.
++func keyLog(t *testing.T, layout *keyLayout, events ...inputsource.Key) []keyEvent {
++	t.Helper()
+ 	var output bytes.Buffer
+-	keyboard := &Keyboard{writer: bufio.NewWriter(&output), mods: make(map[string]int)}
+-	first := &keyDevice{dropped: map[uint16]bool{}, kept: map[uint16]bool{}}
+-	second := &keyDevice{dropped: map[uint16]bool{}, kept: map[uint16]bool{}}
+-	keyboard.handle(keyInputMicros(500, 29, 1), first.dropped, first.kept)
+-
+-	// One poll pass collects both devices from the same reused read buffer.
+-	shared := make([]byte, inputEventSize)
+-	var records []keyRecord
+-	copy(shared, keyInputMicros(1_000, 29, 0))
+-	keyboard.collect(first, shared, &records)
+-	copy(shared, keyInputMicros(2_000, keyA, 1))
+-	keyboard.collect(second, shared, &records)
+-	keyboard.applyRecords(records)
+-	_ = keyboard.writer.Flush()
+-	if strings.Contains(output.String(), `"code":30`) {
+-		t.Fatalf("reused buffer hid Ctrl's release and saved typed text: %q", output.String())
++	keyboard := newKeyboard(&output, layout)
++	for _, event := range events {
++		keyboard.handle(event)
+ 	}
+-	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+-	if len(lines) != 2 {
+-		t.Fatalf("key log = %q, want Ctrl down and up", output.String())
++	var lines []keyEvent
++	for _, line := range strings.Split(strings.TrimSpace(output.String()), "\n") {
++		if line == "" {
++			continue
++		}
++		var event keyEvent
++		if err := json.Unmarshal([]byte(line), &event); err != nil {
++			t.Fatal(err)
++		}
++		lines = append(lines, event)
+ 	}
+-}
+-
+-func TestKeyboardOrdersEventsAcrossDevicesByPressTime(t *testing.T) {
+-	t.Run("release before later typing", func(t *testing.T) {
+-		var output bytes.Buffer
+-		keyboard := &Keyboard{writer: bufio.NewWriter(&output), mods: make(map[string]int)}
+-		first := &keyDevice{dropped: map[uint16]bool{}, kept: map[uint16]bool{}}
+-		second := &keyDevice{dropped: map[uint16]bool{}, kept: map[uint16]bool{}}
+-
+-		// The text reader delivered its event first, but Ctrl was already released.
+-		records := []keyRecord{
+-			{device: second, micros: 3_000, value: 1, raw: keyInputMicros(3_000, keyA, 1)},
+-			{device: first, micros: 1_000, value: 1, raw: keyInputMicros(1_000, 29, 1)},
+-			{device: first, micros: 2_000, value: 0, raw: keyInputMicros(2_000, 29, 0)},
+-		}
+-		keyboard.applyRecords(records)
+-		_ = keyboard.writer.Flush()
+-		if strings.Contains(output.String(), `"code":30`) {
+-			t.Fatalf("typed key was logged after Ctrl released on another keyboard: %q", output.String())
+-		}
+-		lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+-		if len(lines) != 2 {
+-			t.Fatalf("key log = %q, want only Ctrl down and up", output.String())
+-		}
+-	})
+-
+-	t.Run("release before same-instant typing", func(t *testing.T) {
+-		var output bytes.Buffer
+-		keyboard := &Keyboard{writer: bufio.NewWriter(&output), mods: make(map[string]int)}
+-		first := &keyDevice{dropped: map[uint16]bool{}, kept: map[uint16]bool{}}
+-		second := &keyDevice{dropped: map[uint16]bool{}, kept: map[uint16]bool{}}
+-
+-		keyboard.handle(keyInputMicros(3_500, 29, 1), first.dropped, first.kept)
+-		records := []keyRecord{
+-			{device: second, micros: 4_000, value: 1, raw: keyInputMicros(4_000, keyA, 1)},
+-			{device: first, micros: 4_000, value: 0, raw: keyInputMicros(4_000, 29, 0)},
+-		}
+-		keyboard.applyRecords(records)
+-		_ = keyboard.writer.Flush()
+-		if strings.Contains(output.String(), `"code":30`) {
+-			t.Fatalf("same-timestamp typing was logged as a shortcut: %q", output.String())
+-		}
+-		if !strings.Contains(output.String(), `"code":29`) {
+-			t.Fatalf("Ctrl events were dropped: %q", output.String())
+-		}
+-	})
++	return lines
+ }
+ 
+ func TestUnknownKeysAreTreatedAsTyping(t *testing.T) {
+ 	if info := keyFor(86); !info.printable {
+ 		t.Fatalf("unresolved key 86 = %+v, want printable so it is filtered", info)
+ 	}
+-	var output bytes.Buffer
+-	keyboard := &Keyboard{writer: bufio.NewWriter(&output), mods: make(map[string]int)}
+-	dropped := map[uint16]bool{}
+-	kept := map[uint16]bool{}
+-	for _, value := range []int32{1, 0} {
+-		keyboard.handle(keyInputBytes(evKey, 86, value), dropped, kept)
++	if lines := keyLog(t, nil, press(86), release(86)); len(lines) != 0 {
++		t.Fatalf("unknown typed key was logged without a shortcut: %+v", lines)
+ 	}
+-	_ = keyboard.writer.Flush()
+-	if output.Len() != 0 {
+-		t.Fatalf("unknown typed key was logged without a shortcut: %q", output.String())
+-	}
+-
+ 	// With a shortcut modifier held the same unresolved key is still saved.
+-	keyboard.handle(keyInputBytes(evKey, 29, 1), dropped, kept)
+-	keyboard.handle(keyInputBytes(evKey, 86, 1), dropped, kept)
+-	keyboard.handle(keyInputBytes(evKey, 86, 0), dropped, kept)
+-	keyboard.handle(keyInputBytes(evKey, 29, 0), dropped, kept)
+-	_ = keyboard.writer.Flush()
+-	if !strings.Contains(output.String(), `"code":86`) {
+-		t.Fatalf("shortcut with unresolved key was dropped: %q", output.String())
++	lines := keyLog(t, nil, press(29), press(86), release(86), release(29))
++	if len(lines) != 4 || lines[1].Code != 86 || lines[1].TUS != 1_000 || lines[2].TUS != 2_000 {
++		t.Fatalf("shortcut with unresolved key = %+v", lines)
+ 	}
+ }
+ 
+-func TestKeyboardResyncDropsLostModifierRelease(t *testing.T) {
+-	var output bytes.Buffer
+-	keyboard := &Keyboard{writer: bufio.NewWriter(&output), mods: make(map[string]int)}
+-	dropped := map[uint16]bool{}
+-	kept := map[uint16]bool{}
+-
+-	// Ctrl down, then its release is lost by an input queue overflow.
+-	keyboard.handle(keyInputBytes(evKey, 29, 1), dropped, kept)
+-	if !keyboard.shortcutHeld() {
+-		t.Fatal("Ctrl down did not mark a shortcut held")
++func TestShiftIsReportedOnlyWithItsShortcut(t *testing.T) {
++	shifted := press(28)
++	shifted.Shift = true
++	lines := keyLog(t, nil, press(125), shifted, release(28), press(46), release(46), release(125))
++	if len(lines) != 6 {
++		t.Fatalf("lines = %+v, want 6", lines)
+ 	}
+-	keyboard.resyncKeys([keyStateWords]uint64{}, true, dropped, kept, 2_000_000)
+-	if keyboard.shortcutHeld() {
+-		t.Fatal("resync kept a lost Ctrl release")
++	if got := strings.Join(lines[1].Mods, "+"); got != "shift+meta" {
++		t.Errorf("Super+Shift+Enter mods = %q", got)
+ 	}
+-	if _, ok := kept[29]; ok {
+-		t.Fatal("resync kept the released Ctrl tracked")
+-	}
+-
+-	// Plain typing after the overflow must still be filtered out.
+-	keyboard.handle(keyInputBytes(evKey, 30, 1), dropped, kept)
+-	keyboard.handle(keyInputBytes(evKey, 30, 0), dropped, kept)
+-	_ = keyboard.writer.Flush()
+-	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+-	if len(lines) != 2 {
+-		t.Fatalf("key log = %q, want only the Ctrl down/up", output.String())
+-	}
+-	if !strings.Contains(lines[0], `"code":29`) || !strings.Contains(lines[1], `"state":"up"`) {
+-		t.Fatalf("key log = %q, want Ctrl down then up", output.String())
++	if got := strings.Join(lines[3].Mods, "+"); got != "meta" {
++		t.Errorf("later Super+C mods = %q, want Shift gone", got)
+ 	}
+ }
+ 
+-func TestKeyboardResyncRestoresActuallyHeldModifiers(t *testing.T) {
+-	var output bytes.Buffer
+-	keyboard := &Keyboard{writer: bufio.NewWriter(&output), mods: make(map[string]int)}
+-	dropped := map[uint16]bool{}
+-	kept := map[uint16]bool{}
+-	var bits [keyStateWords]uint64
+-	bits[29/64] |= 1 << (29 % 64)
+-
+-	keyboard.resyncKeys(bits, true, dropped, kept, 2_000_000)
+-	if !keyboard.shortcutHeld() {
+-		t.Fatal("resync did not restore the held Ctrl")
+-	}
+-	keyboard.handle(keyInputBytes(evKey, 29, 0), dropped, kept)
+-	if keyboard.shortcutHeld() {
+-		t.Fatal("Ctrl release after resync did not clear the shortcut")
++func TestLayoutFilterDropsTypingWithARemappedModifier(t *testing.T) {
++	// Left Alt is AltGr here, so the controller reports a typed key.
++	layout := &keyLayout{main: &compiledKeymap{keys: map[uint16][][]uint32{
++		56: {{0xfe03}},
++		18: {{'e', 'E', 0x20ac}},
++	}}}
++	if lines := keyLog(t, layout, press(56), press(18), release(18), release(56)); len(lines) != 0 {
++		t.Fatalf("typed key was logged: %+v", lines)
+ 	}
+ }
+ 
+-func TestKeyboardDisconnectDropsQueuedPressFromDisconnectedDevice(t *testing.T) {
+-	var output bytes.Buffer
+-	keyboard := &Keyboard{writer: bufio.NewWriter(&output), mods: make(map[string]int)}
+-	first := &keyDevice{dropped: map[uint16]bool{}, kept: map[uint16]bool{}, active: true}
+-	second := &keyDevice{dropped: map[uint16]bool{}, kept: map[uint16]bool{}, active: true}
+-
+-	var records []keyRecord
+-	keyboard.collect(first, keyInputMicros(1_000, 29, 1), &records)
+-	keyboard.disconnectDevice(first, &records)
+-	if len(records) != 0 {
+-		t.Fatalf("queued records from disconnected keyboard survived: %#v", records)
+-	}
+-	if first.active {
+-		t.Fatal("disconnected keyboard stayed active")
+-	}
+-	keyboard.applyRecords(records)
+-	if keyboard.shortcutHeld() {
+-		t.Fatal("disconnected keyboard restored Ctrl after release")
+-	}
+-	// Plain typing on another keyboard must stay filtered after the disconnect.
+-	keyboard.handle(keyInputMicros(2_000, keyA, 1), second.dropped, second.kept)
+-	keyboard.handle(keyInputMicros(3_000, keyA, 0), second.dropped, second.kept)
+-	_ = keyboard.writer.Flush()
+-	if strings.Contains(output.String(), `"code":30`) {
+-		t.Fatalf("typed key was logged after the modifier keyboard disconnected: %q", output.String())
+-	}
+-}
+-
+-func TestKeyboardReleaseDeviceClearsHeldModifiers(t *testing.T) {
+-	var output bytes.Buffer
+-	keyboard := &Keyboard{writer: bufio.NewWriter(&output), mods: make(map[string]int)}
+-	dropped := map[uint16]bool{}
+-	kept := map[uint16]bool{}
+-	keyboard.handle(keyInputBytes(evKey, 29, 1), dropped, kept)
+-	if !keyboard.shortcutHeld() {
+-		t.Fatal("Ctrl down did not mark a shortcut held")
+-	}
+-	keyboard.releaseDevice(dropped, kept)
+-	if keyboard.shortcutHeld() {
+-		t.Fatal("disconnected keyboard left Ctrl held")
+-	}
+-	if len(dropped) != 0 || len(kept) != 0 {
+-		t.Fatalf("device key state survived release: dropped=%v kept=%v", dropped, kept)
+-	}
+-	// Another keyboard's plain typing must stay filtered after the disconnect.
+-	keyboard.handle(keyInputBytes(evKey, 30, 1), dropped, kept)
+-	keyboard.handle(keyInputBytes(evKey, 30, 0), dropped, kept)
+-	_ = keyboard.writer.Flush()
+-	if strings.Contains(output.String(), `"code":30`) {
+-		t.Fatalf("typed key was logged after the modifier keyboard disconnected: %q", output.String())
++func TestResetForgetsHeldModifiers(t *testing.T) {
++	reset := inputsource.Key{MonoUS: 5_000, Reset: true}
++	lines := keyLog(t, nil, press(29), reset, press(30), release(30))
++	if len(lines) != 2 || lines[0].Code != 29 || lines[1].State != "up" || lines[1].TUS != 5_000 {
++		t.Fatalf("lines = %+v, want only Ctrl and its release at the reset", lines)
+ 	}
+ }
+--- a/recorder/internal/bundle/layout_test.go
++++ b/recorder/internal/bundle/layout_test.go
+@@ -1,13 +1,13 @@
+ package bundle
+ 
+ import (
+-	"bufio"
+ 	"bytes"
+-	"encoding/binary"
+ 	"encoding/json"
+ 	"os/exec"
+ 	"strings"
+ 	"testing"
++
++	"github.com/omacom/reel/internal/inputsource"
+ )
+ 
+ func testLayout(t *testing.T, layout, variant, options string, numLock bool) *keyLayout {
+@@ -288,18 +288,11 @@ func TestKeyboardInfoUsesLayoutAndOmitsFallbackLabel(t *testing.T) {
+ 
+ 	// Ctrl+A on AZERTY: the press is kept with the layout's label and Ctrl held.
+ 	var output bytes.Buffer
+-	keyboard := &Keyboard{writer: bufio.NewWriter(&output), mods: make(map[string]int), layout: layout}
+-	dropped := map[uint16]bool{}
+-	kept := map[uint16]bool{}
+-	for _, event := range []struct {
+-		code  uint16
+-		value int32
+-	}{{29, 1}, {16, 1}, {16, 0}, {29, 0}} {
+-		raw := make([]byte, inputEventSize)
+-		binary.NativeEndian.PutUint16(raw[16:], evKey)
+-		binary.NativeEndian.PutUint16(raw[18:], event.code)
+-		binary.NativeEndian.PutUint32(raw[20:], uint32(event.value))
+-		keyboard.handle(raw, dropped, kept)
++	keyboard := newKeyboard(&output, layout)
++	for _, event := range []inputsource.Key{
++		{Code: 29, Down: true}, {Code: 16, Down: true}, {Code: 16}, {Code: 29},
++	} {
++		keyboard.handle(event)
+ 	}
+ 	_ = keyboard.writer.Flush()
+ 	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+@@ -324,15 +317,9 @@ func TestLegacyCharacterSymbolsStayOutOfTheKeyLog(t *testing.T) {
+ 	}
+ 
+ 	var output bytes.Buffer
+-	keyboard := &Keyboard{writer: bufio.NewWriter(&output), mods: make(map[string]int), layout: layout}
+-	dropped := map[uint16]bool{}
+-	kept := map[uint16]bool{}
+-	for _, value := range []int32{1, 0} {
+-		raw := make([]byte, inputEventSize)
+-		binary.NativeEndian.PutUint16(raw[16:], evKey)
+-		binary.NativeEndian.PutUint16(raw[18:], 16)
+-		binary.NativeEndian.PutUint32(raw[20:], uint32(value))
+-		keyboard.handle(raw, dropped, kept)
++	keyboard := newKeyboard(&output, layout)
++	for _, down := range []bool{true, false} {
++		keyboard.handle(inputsource.Key{Code: 16, Down: down})
+ 	}
+ 	_ = keyboard.writer.Flush()
+ 	if output.Len() != 0 {
+--- /dev/null
++++ b/recorder/internal/inputsource/controller.lua
+@@ -0,0 +1,81 @@
++-- Take-scoped input telemetry inside Hyprland. source.go prepends `reel_input_path` and `reel_input_lease_ms`.
++-- Keys pressed without Ctrl, Alt or Super are discarded here and never written.
++if reel_input_stop then reel_input_stop() end
++
++-- Reel creates the file with mode 0600; "r+" never creates one.
++local out = assert(io.open(reel_input_path, "r+"))
++out:seek("end")
++local handles, held, kept = {}, {}, {}
++local shift = {}
++-- evdev codes. AltGr types text and Shift alone makes no shortcut, so neither is listed here.
++local shortcut_keys = { [29] = true, [97] = true, [56] = true, [125] = true, [126] = true }
++
++local function write(...)
++  out:write(table.concat({ ... }, " "), "\n")
++  out:flush()
++end
++
++local function button(name, state)
++  return function()
++    local p = hl.get_cursor_pos()
++    -- Whole numbers, like cursorpos: a locale could print a decimal comma.
++    write("button", name, state, p and math.floor(p.x) or "-", p and math.floor(p.y) or "-")
++  end
++end
++
++local function options(release)
++  return { non_consuming = true, transparent = true, ignore_mods = true, dont_inhibit = true, release = release,
++    description = "Reel input telemetry" }
++end
++
++local function stop()
++  reel_input_stop, reel_input_renew = nil, nil
++  for _, handle in ipairs(handles) do pcall(function() handle:remove() end) end
++  out:close()
++end
++reel_input_stop = stop
++
++-- Without a renewal, for example after Reel is killed, the controller removes itself.
++local lease = 0
++function reel_input_renew()
++  lease = lease + 1
++  local mine = lease
++  hl.timer(function()
++    if lease == mine and reel_input_stop == stop then stop() end
++  end, { timeout = reel_input_lease_ms, type = "oneshot" })
++end
++
++local ok, err = pcall(function()
++  for code, name in pairs({ [272] = "left", [273] = "right", [274] = "middle" }) do
++    handles[#handles + 1] = hl.bind("mouse:" .. code, button(name, "down"), options(false))
++    handles[#handles + 1] = hl.bind("mouse:" .. code, button(name, "up"), options(true))
++  end
++
++  handles[#handles + 1] = hl.on("input.keyboard.key", function(keycode, _, state)
++    local code = keycode - 8
++    if state == 0 then
++      held[code], shift[code] = nil, nil
++      if kept[code] then
++        kept[code] = nil
++        write("key", code, "up")
++      end
++      return
++    end
++    if state ~= 1 then return end
++    if code == 42 or code == 54 then
++      shift[code] = true
++      return
++    end
++    if shortcut_keys[code] then held[code] = true end
++    if next(held) == nil then return end
++    kept[code] = true
++    write("key", code, "down", next(shift) and "shift" or "-")
++  end)
++  reel_input_renew()
++end)
++if not ok then
++  stop()
++  error(err)
++end
++-- Tells the reader that state held before this installation is unknown.
++write("reset")
+--- /dev/null
++++ b/recorder/internal/inputsource/source.go
+@@ -0,0 +1,308 @@
++// Package inputsource supplies a take's clicks and shortcut keys from Hyprland,
++// without reading /dev/input. A Lua controller inside the compositor filters
++// the events and appends them to a private runtime file that Source follows.
++package inputsource
++
++import (
++	"bufio"
++	"bytes"
++	_ "embed"
++	"fmt"
++	"io"
++	"net"
++	"os"
++	"path/filepath"
++	"strconv"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/omacom/reel/internal/platform"
++	"golang.org/x/sys/unix"
++)
++
++//go:embed controller.lua
++var controllerLua string
++
++const (
++	// PollInterval bounds how late an event is stamped: Hyprland's mouse binds
++	// report no time, so events are stamped when they are read.
++	PollInterval = 8 * time.Millisecond
++	// The controller removes itself when it is not renewed within the lease.
++	leaseDuration = 20 * time.Second
++	renewInterval = 5 * time.Second
++	evalTimeout   = 2 * time.Second
++
++	stopLua = "if reel_input_stop then reel_input_stop() end"
++	// Refused when the controller is gone, so a missed reload is noticed too.
++	renewLua = "assert(reel_input_renew, 'reel input controller is gone')()"
++)
++
++// Button is one mouse button event. A Reset reports that a new controller
++// started, so releases of buttons held before it may be missing.
++type Button struct {
++	At     time.Time
++	Reset  bool
++	Name   string
++	Down   bool
++	X, Y   float64
++	HasPos bool
++}
++
++// Key is one shortcut key event. MonoUS is CLOCK_MONOTONIC in microseconds.
++type Key struct {
++	MonoUS int64
++	Reset  bool
++	Code   uint16
++	Down   bool
++	Shift  bool
++}
++
++// Source follows one take's controller. A nil Source reports no events.
++type Source struct {
++	paths  platform.Paths
++	path   string
++	file   *os.File
++	eval   func(string) bool
++	stop   chan struct{}
++	done   sync.WaitGroup
++	once   sync.Once
++	events net.Conn
++
++	tail []byte
++
++	mu      sync.Mutex
++	buttons []Button
++	keys    []Key
++}
++
++// Start creates the runtime file and installs the controller. It never fails
++// the take: without a controller the take continues with the cursor only.
++func Start(paths platform.Paths) *Source {
++	return start(paths, eventSocketPath(), func(lua string) bool {
++		reply, err := platform.RunStdoutWithin(evalTimeout, "hyprctl", "eval", lua)
++		return err == nil && strings.TrimSpace(reply) == "ok"
++	})
++}
++
++func start(paths platform.Paths, eventSocket string, eval func(string) bool) *Source {
++	path := filepath.Join(paths.Runtime, "session.input")
++	// A killed take can leave its file behind.
++	platform.RemoveQuiet(path)
++	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDONLY, 0o600)
++	if err != nil {
++		platform.Log(paths, "input: cannot create the runtime file: "+err.Error())
++		return nil
++	}
++	source := &Source{paths: paths, path: path, file: file, eval: eval, stop: make(chan struct{})}
++	// Listen before installing, so a reload in between is not missed.
++	reloads := make(chan struct{}, 1)
++	if eventSocket != "" {
++		if conn, err := net.DialTimeout("unix", eventSocket, 500*time.Millisecond); err == nil {
++			source.events = conn
++			source.done.Add(1)
++			go source.followReloads(conn, reloads)
++		}
++	}
++	source.done.Add(2)
++	go source.follow()
++	go source.keepInstalled(reloads)
++	return source
++}
++
++func (s *Source) followReloads(conn net.Conn, reloads chan<- struct{}) {
++	defer s.done.Done()
++	reader := bufio.NewReader(conn)
++	for {
++		line, err := reader.ReadString('\n')
++		if err != nil {
++			return
++		}
++		if strings.HasPrefix(line, "configreloaded>>") {
++			select {
++			case reloads <- struct{}{}:
++			default:
++			}
++		}
++	}
++}
++
++// keepInstalled installs the controller, renews its lease and installs it
++// again after a configuration reload removed it.
++func (s *Source) keepInstalled(reloads <-chan struct{}) {
++	defer s.done.Done()
++	installed := s.install()
++	if installed {
++		platform.Log(s.paths, "input: controller installed")
++	} else {
++		platform.Log(s.paths, "input: controller unavailable; clicks and shortcuts are not recorded")
++	}
++	ticker := time.NewTicker(renewInterval)
++	defer ticker.Stop()
++	for {
++		reloaded := false
++		select {
++		case <-s.stop:
++			return
++		case <-reloads:
++			reloaded = true
++		case <-ticker.C:
++		}
++		if !reloaded && installed && s.eval(renewLua) {
++			continue
++		}
++		was := installed
++		installed = s.install()
++		if installed {
++			platform.Log(s.paths, "input: controller reinstalled")
++		} else if was {
++			platform.Log(s.paths, "input: controller lost; clicks and shortcuts are not recorded")
++		}
++	}
++}
++
++func (s *Source) install() bool {
++	return s.eval(fmt.Sprintf("reel_input_path = %s\nreel_input_lease_ms = %d\n%s",
++		luaString(s.path), leaseDuration.Milliseconds(), controllerLua))
++}
++
++// luaString quotes any path as a Lua string literal.
++func luaString(text string) string {
++	var out strings.Builder
++	out.WriteByte('"')
++	for _, b := range []byte(text) {
++		if b == '/' || b == '.' || b == '-' || b == '_' ||
++			(b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') {
++			out.WriteByte(b)
++		} else {
++			fmt.Fprintf(&out, "\\%03d", b)
++		}
++	}
++	out.WriteByte('"')
++	return out.String()
++}
++
++func (s *Source) follow() {
++	defer s.done.Done()
++	ticker := time.NewTicker(PollInterval)
++	defer ticker.Stop()
++	for {
++		select {
++		case <-s.stop:
++			return
++		case <-ticker.C:
++			s.read()
++		}
++	}
++}
++
++// read queues every complete line written since the last call.
++func (s *Source) read() {
++	data, _ := io.ReadAll(s.file)
++	if len(data) == 0 {
++		return
++	}
++	at, monoUS := time.Now(), monotonicMicros()
++	s.tail = append(s.tail, data...)
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	for {
++		line, rest, found := bytes.Cut(s.tail, []byte("\n"))
++		if !found {
++			return
++		}
++		s.tail = rest
++		s.queue(string(line), at, monoUS)
++	}
++}
++
++func (s *Source) queue(line string, at time.Time, monoUS int64) {
++	fields := strings.Fields(line)
++	switch {
++	case len(fields) == 1 && fields[0] == "reset":
++		s.buttons = append(s.buttons, Button{At: at, Reset: true})
++		s.keys = append(s.keys, Key{MonoUS: monoUS, Reset: true})
++	case len(fields) == 5 && fields[0] == "button":
++		if fields[2] != "down" && fields[2] != "up" {
++			return
++		}
++		x, errX := strconv.ParseFloat(fields[3], 64)
++		y, errY := strconv.ParseFloat(fields[4], 64)
++		s.buttons = append(s.buttons, Button{
++			At: at, Name: fields[1], Down: fields[2] == "down", X: x, Y: y,
++			HasPos: errX == nil && errY == nil && platform.Finite(x) && platform.Finite(y),
++		})
++	case len(fields) >= 3 && fields[0] == "key":
++		code, err := strconv.ParseUint(fields[1], 10, 16)
++		if err != nil || (fields[2] != "down" && fields[2] != "up") {
++			return
++		}
++		s.keys = append(s.keys, Key{
++			MonoUS: monoUS, Code: uint16(code), Down: fields[2] == "down",
++			Shift: len(fields) == 4 && fields[3] == "shift",
++		})
++	}
++}
++
++// Buttons returns the button events queued since the last call.
++func (s *Source) Buttons() []Button {
++	if s == nil {
++		return nil
++	}
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	events := s.buttons
++	s.buttons = nil
++	return events
++}
++
++// Keys returns the key events queued since the last call.
++func (s *Source) Keys() []Key {
++	if s == nil {
++		return nil
++	}
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	events := s.keys
++	s.keys = nil
++	return events
++}
++
++// Close removes the controller and the runtime file. Events already written
++// stay queued for Buttons and Keys.
++func (s *Source) Close() {
++	if s == nil {
++		return
++	}
++	s.once.Do(func() {
++		close(s.stop)
++		if s.events != nil {
++			_ = s.events.Close()
++		}
++		s.done.Wait()
++		// A refused install can leave a part behind, so always ask.
++		if !s.eval(stopLua) {
++			platform.Log(s.paths, "input: could not remove the controller; it expires on its own")
++		}
++		s.read()
++		_ = s.file.Close()
++		platform.RemoveQuiet(s.path)
++	})
++}
++
++func eventSocketPath() string {
++	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
++	signature := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE")
++	if runtimeDir == "" || signature == "" {
++		return ""
++	}
++	return filepath.Join(runtimeDir, "hypr", signature, ".socket2.sock")
++}
++
++func monotonicMicros() int64 {
++	var ts unix.Timespec
++	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts); err != nil {
++		return 0
++	}
++	return ts.Sec*1_000_000 + ts.Nsec/1_000
++}
+--- /dev/null
++++ b/recorder/internal/inputsource/source_test.go
+@@ -0,0 +1,169 @@
++package inputsource
++
++import (
++	"net"
++	"os"
++	"path/filepath"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/omacom/reel/internal/platform"
++)
++
++// fakeHyprland records what Reel asks the compositor to run.
++type fakeHyprland struct {
++	mu     sync.Mutex
++	calls  []string
++	accept bool
++}
++
++func (f *fakeHyprland) eval(lua string) bool {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	switch lua {
++	case stopLua:
++		f.calls = append(f.calls, "stop")
++	case renewLua:
++		f.calls = append(f.calls, "renew")
++	default:
++		f.calls = append(f.calls, "install")
++	}
++	return f.accept
++}
++
++func (f *fakeHyprland) count(call string) int {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	total := 0
++	for _, made := range f.calls {
++		if made == call {
++			total++
++		}
++	}
++	return total
++}
++
++func testPaths(t *testing.T) platform.Paths {
++	t.Helper()
++	paths := platform.ForTest(t.TempDir())
++	if err := os.MkdirAll(paths.Runtime, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	return paths
++}
++
++func eventually(t *testing.T, what string, check func() bool) {
++	t.Helper()
++	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
++		if check() {
++			return
++		}
++	}
++	t.Fatalf("timed out waiting for %s", what)
++}
++
++func appendInput(t *testing.T, path, text string) {
++	t.Helper()
++	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer file.Close()
++	if _, err := file.WriteString(text); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func TestSourceQueuesCompleteLines(t *testing.T) {
++	paths := testPaths(t)
++	hyprland := &fakeHyprland{accept: true}
++	source := start(paths, "", hyprland.eval)
++	info, err := os.Stat(source.path)
++	if err != nil || info.Mode().Perm() != 0o600 {
++		t.Fatalf("runtime file = %v, %v; want mode 0600", info, err)
++	}
++	before := time.Now()
++	appendInput(t, source.path, "reset\nbutton left down 10 20\nbutton middle up - -\nkey 46 down shift\nnonsense\nbutton left side 1 2\nkey x down -\nkey 46")
++	// The unfinished line is completed by a later write.
++	time.Sleep(3 * PollInterval)
++	appendInput(t, source.path, " up\n")
++	source.Close()
++
++	buttons, keys := source.Buttons(), source.Keys()
++	if len(buttons) != 3 || !buttons[0].Reset {
++		t.Fatalf("buttons = %+v", buttons)
++	}
++	if b := buttons[1]; b.Name != "left" || !b.Down || !b.HasPos || b.X != 10 || b.Y != 20 || b.At.Before(before) {
++		t.Errorf("press = %+v", b)
++	}
++	if b := buttons[2]; b.Name != "middle" || b.Down || b.HasPos {
++		t.Errorf("release = %+v", b)
++	}
++	if len(keys) != 3 || !keys[0].Reset || keys[1].Code != 46 || !keys[1].Down || !keys[1].Shift || keys[2].Down {
++		t.Fatalf("keys = %+v", keys)
++	}
++	if keys[1].MonoUS == 0 || len(source.Buttons()) != 0 {
++		t.Error("events need a time and are returned once")
++	}
++}
++
++func TestSourceReinstallsAfterAReloadAndCleansUp(t *testing.T) {
++	// Unix socket paths are limited to about 108 bytes.
++	dir, err := os.MkdirTemp("/tmp", "reel-")
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = os.RemoveAll(dir) })
++	socket := filepath.Join(dir, "events.sock")
++	listener, err := net.Listen("unix", socket)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = listener.Close() })
++	conns := make(chan net.Conn, 1)
++	go func() {
++		if conn, err := listener.Accept(); err == nil {
++			conns <- conn
++		}
++	}()
++
++	hyprland := &fakeHyprland{accept: true}
++	source := start(testPaths(t), socket, hyprland.eval)
++	eventually(t, "the first install", func() bool { return hyprland.count("install") == 1 })
++	conn := <-conns
++	defer conn.Close()
++	_, _ = conn.Write([]byte("workspace>>2\nconfigreloaded>>\n"))
++	eventually(t, "the reinstall", func() bool { return hyprland.count("install") == 2 })
++
++	source.Close()
++	source.Close()
++	if hyprland.count("stop") != 1 {
++		t.Errorf("stop ran %d times, want 1", hyprland.count("stop"))
++	}
++	if platform.PathExists(source.path) {
++		t.Error("the runtime file survived the take")
++	}
++}
++
++func TestSourceSurvivesAMissingController(t *testing.T) {
++	hyprland := &fakeHyprland{}
++	source := start(testPaths(t), "", hyprland.eval)
++	eventually(t, "the install attempt", func() bool { return hyprland.count("install") == 1 })
++	source.Close()
++	if len(source.Buttons()) != 0 || len(source.Keys()) != 0 {
++		t.Error("a missing controller produced events")
++	}
++
++	var missing *Source
++	missing.Close()
++	if missing.Buttons() != nil || missing.Keys() != nil {
++		t.Error("a nil source produced events")
++	}
++}
++
++func TestLuaStringEscapesEveryPath(t *testing.T) {
++	if got := luaString(`/run/a"b\ñ`); got != `"/run/a\034b\092\195\177"` {
++		t.Errorf("luaString = %s", got)
++	}
++}
+--- a/recorder/internal/recorder/take.go
++++ b/recorder/internal/recorder/take.go
+@@ -15,6 +15,7 @@ import (
+ 	"github.com/omacom/reel/internal/bundle"
+ 	"github.com/omacom/reel/internal/capture"
+ 	"github.com/omacom/reel/internal/config"
++	"github.com/omacom/reel/internal/inputsource"
+ 	"github.com/omacom/reel/internal/platform"
+ 	"github.com/omacom/reel/internal/process"
+ 	"github.com/omacom/reel/internal/state"
+@@ -233,7 +234,7 @@ func (s *Service) runTake(ctx context.Context, settings *config.Settings, choice
+ 	platform.RemoveQuiet(s.paths.SessionKeys)
+ 	var prepared *telemetry.PreparedTelemetry
+ 	if space != nil {
+-		prepared = telemetry.NewPreparedTelemetry(s.paths, space)
++		prepared = telemetry.NewPreparedTelemetry(s.paths)
+ 	}
+ 	telemetryReady := prepared != nil && prepared.Available()
+ 	if trackPointer && !telemetryReady {
+@@ -245,14 +246,7 @@ func (s *Service) runTake(ctx context.Context, settings *config.Settings, choice
+ 				code = telemetry.SourceErrorNoDevice
+ 			}
+ 		}
+-		message := fmt.Sprintf(
+-			"telemetry: unavailable (%s); the take continues without pointer data",
+-			code.Code(),
+-		)
+-		if hint, ok := code.Hint(); ok {
+-			message += " — " + hint
+-		}
+-		s.logf("%s", message)
++		s.logf("telemetry: unavailable (%s); the take continues without pointer data", code.Code())
+ 	}
+ 
+ 	platform.RemoveQuiet(s.paths.Socket)
+@@ -508,12 +502,17 @@ func (s *Service) runTake(ctx context.Context, settings *config.Settings, choice
+ 		firstFrameOffset = float64(launched.firstFrameUS)/1_000_000 - float64(launched.t0ns)/1_000_000_000
+ 	}
+ 
++	// Clicks and shortcut keys come from a controller inside Hyprland. It must
++	// be gone on every way out of the take.
++	input := inputsource.Start(s.paths)
++	defer input.Close()
++
+ 	// The encoder is live. Start the listener when this take needs pointer data.
+ 	var listener *telemetry.Listener
+ 	if trackPointer {
+ 		switch {
+ 		case prepared != nil && space != nil && telemetryReady:
+-			listener = prepared.Start(*space, captureFPS, launched.t0, launched.t0ns)
++			listener = prepared.Start(input, *space, captureFPS, launched.t0, launched.t0ns)
+ 			if listener == nil {
+ 				s.logf("telemetry: listener did not start; the take has no pointer data")
+ 			}
+@@ -534,9 +533,9 @@ func (s *Service) runTake(ctx context.Context, settings *config.Settings, choice
+ 	if listener != nil && firstFrameOffset >= 0 && platform.Finite(firstFrameOffset) {
+ 		listener.NoteVideoStart(firstFrameOffset)
+ 	}
+-	keyboard := bundle.StartKeyboard(s.paths, launched.t0ns)
++	keyboard := bundle.StartKeyboard(s.paths, input)
+ 	// The live zoom trace is independent of the pointer telemetry: a take can
+-	// have manual zoom keyframes even when evdev was not readable.
++	// have manual zoom keyframes even when the pointer was not readable.
+ 	zoomTrace := zoompkg.StartTrace(s.paths)
+ 	defer zoomTrace.Stop()
+ 	takeState.StartedUS = int64(launched.t0ns / 1000)
+@@ -574,6 +573,7 @@ func (s *Service) runTake(ctx context.Context, settings *config.Settings, choice
+ 				file:     file,
+ 				produced: true,
+ 			})
++			input.Close()
+ 			stopListener(listener, "process.Cancelled", nil)
+ 			cameraRecorder.Stop()
+ 			_ = state.SaveState(s.paths, state.IdleState())
+@@ -627,6 +627,7 @@ func (s *Service) runTake(ctx context.Context, settings *config.Settings, choice
+ 		// A shell reload or logout should not orphan a take. This process is
+ 		// its own take owner, so close its listeners before Stop snapshots
+ 		// the logs and publishes idle.
++		input.Close()
+ 		stopListener(listener, "stopped", nil)
+ 		keyboard.Close()
+ 		cameraRecorder.Stop()
+@@ -644,6 +645,7 @@ func (s *Service) runTake(ctx context.Context, settings *config.Settings, choice
+ 		} else if sig, ok := process.SyscallSignal(waitErr); ok && (sig == platform.SIGINT || sig == platform.SIGTERM) {
+ 			reason = "stopped"
+ 		}
++		input.Close()
+ 		stopListener(listener, reason, nil)
+ 		keyboard.Close()
+ 		cameraRecorder.Stop()
+--- a/recorder/internal/telemetry/evdev.go
++++ /dev/null
+@@ -1,323 +0,0 @@
+-package telemetry
+-
+-import (
+-	"encoding/binary"
+-	"errors"
+-	"os"
+-	"path/filepath"
+-	"sort"
+-	"strconv"
+-	"strings"
+-	"time"
+-
+-	"unsafe"
+-
+-	"golang.org/x/sys/unix"
+-)
+-
+-// Evdev event types and codes.
+-const (
+-	evSyn = 0x00
+-	evKey = 0x01
+-	evRel = 0x02
+-	evAbs = 0x03
+-
+-	relX         = 0x00
+-	relY         = 0x01
+-	relWheel     = 0x08
+-	relWheelHi   = 0x0b
+-	absX         = 0x00
+-	absY         = 0x01
+-	absMTPosX    = 0x35
+-	absMTPosY    = 0x36
+-	synReport    = 0x00
+-	btnLeft      = 0x110
+-	btnRight     = 0x111
+-	btnMiddle    = 0x112
+-	btnToolTwo   = 0x14d
+-	btnToolThree = 0x14e
+-	btnToolFour  = 0x14f
+-	btnToolFive  = 0x148
+-	btnTouch     = 0x14a
+-)
+-
+-const (
+-	// The longest contact that still counts as a tap.
+-	tapMaxSecs = 0.3
+-	// Contact movement (in raw touchpad units) that turns a tap into a drag.
+-	tapSlop = 60.0
+-	// Wait for the compositor to move the cursor onto a tap.
+-	tapSettle = 15 * time.Millisecond
+-	// Capability bitmaps are queried in eight 64-bit words, covering codes up
+-	// to 511, including BTN_TOUCH.
+-	capabilityWords = 8
+-	syncInterval    = 100 * time.Millisecond
+-	pollTimeoutMS   = 10
+-	// Command socket queries must not stall the pointer listener.
+-	cursorQueryTimeout = 100 * time.Millisecond
+-	// Movement samples ask the compositor at most this often (125 Hz): a
+-	// 1000 Hz mouse must not turn every device report into a Hyprland query,
+-	// while 8 ms still keeps samples ahead of a 120 fps recording.
+-	moveSampleInterval = 8 * time.Millisecond
+-	inputEventSize     = 24
+-	inputEventBatch    = 64
+-)
+-
+-// inputEvent is one evdev event as the kernel writes it on 64-bit Linux:
+-// timeval (16 bytes), type, code, value.
+-type inputEvent struct {
+-	Type  uint16
+-	Code  uint16
+-	Value int32
+-}
+-
+-func decodeInputEvent(raw []byte) inputEvent {
+-	return inputEvent{
+-		Type:  binary.NativeEndian.Uint16(raw[16:]),
+-		Code:  binary.NativeEndian.Uint16(raw[18:]),
+-		Value: int32(binary.NativeEndian.Uint32(raw[20:])),
+-	}
+-}
+-
+-// pointerCaps is what a device can report.
+-type pointerCaps struct {
+-	relative bool
+-	absolute bool
+-	touch    bool
+-}
+-
+-type inputDevice struct {
+-	file *os.File
+-	name string
+-	caps pointerCaps
+-	tap  tapState
+-}
+-
+-// discoverInputDevices opens every pointer event node it can.
+-func discoverInputDevices(byID, eventDir string) ([]*inputDevice, SourceError) {
+-	byIDPaths := readDirSorted(byID, func(name string) bool {
+-		return strings.HasSuffix(name, "-event-mouse")
+-	})
+-	eventPaths := readDirSorted(eventDir, func(name string) bool {
+-		rest, found := strings.CutPrefix(name, "event")
+-		if !found || rest == "" {
+-			return false
+-		}
+-		for _, ch := range rest {
+-			if ch < '0' || ch > '9' {
+-				return false
+-			}
+-		}
+-		return true
+-	})
+-
+-	seen := make(map[string]bool)
+-	permissionDenied := false
+-	openedAny := false
+-	candidates := 0
+-	// Watch both: by-id only lists USB mice, so a laptop touchpad (an i2c
+-	// device) exists only as a raw event node.
+-	devices := openInputCandidates(byIDPaths, seen, &permissionDenied, &openedAny, &candidates)
+-	devices = append(devices, openInputCandidates(eventPaths, seen, &permissionDenied, &openedAny, &candidates)...)
+-	if len(devices) > 0 {
+-		return devices, ""
+-	}
+-	return nil, classifySourceError(permissionDenied, candidates, openedAny)
+-}
+-
+-func openInputCandidates(
+-	paths []string,
+-	seen map[string]bool,
+-	permissionDenied *bool,
+-	openedAny *bool,
+-	candidates *int,
+-) []*inputDevice {
+-	var devices []*inputDevice
+-	for _, path := range paths {
+-		key := path
+-		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+-			key = resolved
+-		}
+-		if seen[key] {
+-			continue
+-		}
+-		seen[key] = true
+-		// Opening every event node costs several milliseconds each. The
+-		// capability files answer the same question without opening the node;
+-		// sysfs is only a prefilter, so the evdev ioctls still confirm.
+-		if candidate, ok := sysfsPointerCandidate(path); ok && !candidate {
+-			continue
+-		}
+-		*candidates++
+-		fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+-		if err != nil {
+-			if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) {
+-				*permissionDenied = true
+-			}
+-			continue
+-		}
+-		*openedAny = true
+-		file := os.NewFile(uintptr(fd), path)
+-		caps, ok := pointerCapsOf(file)
+-		if !ok {
+-			_ = file.Close()
+-			continue
+-		}
+-		devices = append(devices, &inputDevice{
+-			file: file,
+-			name: deviceName(path),
+-			caps: caps,
+-		})
+-	}
+-	return devices
+-}
+-
+-func readDirSorted(dir string, keep func(string) bool) []string {
+-	entries, err := os.ReadDir(dir)
+-	if err != nil {
+-		return nil
+-	}
+-	paths := make([]string, 0, len(entries))
+-	for _, entry := range entries {
+-		if keep(entry.Name()) {
+-			paths = append(paths, filepath.Join(dir, entry.Name()))
+-		}
+-	}
+-	sort.Strings(paths)
+-	return paths
+-}
+-
+-func classifySourceError(permissionDenied bool, candidates int, openedAny bool) SourceError {
+-	if permissionDenied {
+-		return SourceErrorInputGroup
+-	}
+-	if candidates == 0 || openedAny {
+-		return SourceErrorNoDevice
+-	}
+-	return SourceErrorOpenFailed
+-}
+-
+-// pointerCapsOf reports what a pointer device can report, or ok=false when the
+-// node is not a pointer.
+-func pointerCapsOf(file *os.File) (pointerCaps, bool) {
+-	types := capabilityBits(file, 0)
+-	if !hasCapability(types, evKey) {
+-		return pointerCaps{}, false
+-	}
+-	relative := hasCapability(types, evRel) &&
+-		hasCapability(capabilityBits(file, evRel), relX) &&
+-		hasCapability(capabilityBits(file, evRel), relY)
+-	absoluteBits := capabilityBits(file, evAbs)
+-	absolute := hasCapability(types, evAbs) &&
+-		(hasCapability(absoluteBits, absX) || hasCapability(absoluteBits, absMTPosX)) &&
+-		(hasCapability(absoluteBits, absY) || hasCapability(absoluteBits, absMTPosY))
+-	if !relative && !absolute {
+-		return pointerCaps{}, false
+-	}
+-	keys := capabilityBits(file, evKey)
+-	touch := hasCapability(keys, btnTouch)
+-	if !touch && !hasCapability(keys, btnLeft) {
+-		return pointerCaps{}, false
+-	}
+-	return pointerCaps{relative: relative, absolute: absolute, touch: touch}, true
+-}
+-
+-func capabilityBits(file *os.File, ev uint32) [capabilityWords]uint64 {
+-	var bits [capabilityWords]uint64
+-	length := uint64(unsafe.Sizeof(bits))
+-	// Linux _IOC(_IOC_READ, 'E', 0x20+ev, length), the EVIOCGBIT request.
+-	request := (uint64(2) << 30) | (length << 16) | (uint64('E') << 8) | (0x20 + uint64(ev))
+-	_, _, errno := unix.Syscall(
+-		unix.SYS_IOCTL,
+-		file.Fd(),
+-		uintptr(request),
+-		uintptr(unsafe.Pointer(&bits[0])),
+-	)
+-	if errno != 0 {
+-		return [capabilityWords]uint64{}
+-	}
+-	return bits
+-}
+-
+-func hasCapability(bits [capabilityWords]uint64, code uint16) bool {
+-	word := int(code) / 64
+-	bit := uint(code) % 64
+-	if word < 0 || word >= len(bits) {
+-		return false
+-	}
+-	return bits[word]&(uint64(1)<<bit) != 0
+-}
+-
+-// sysfsPointerCandidate reports whether /sys/class/input says this node could
+-// be a pointer, without opening it.
+-func sysfsPointerCandidate(path string) (bool, bool) {
+-	node := filepath.Base(path)
+-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+-		node = filepath.Base(resolved)
+-	}
+-	caps := filepath.Join("/sys/class/input", node, "device/capabilities")
+-	keys, ok := readCapabilityBits(filepath.Join(caps, "key"))
+-	if !ok {
+-		return false, false
+-	}
+-	relative, ok := readCapabilityBits(filepath.Join(caps, "rel"))
+-	if !ok {
+-		return false, false
+-	}
+-	absolute, ok := readCapabilityBits(filepath.Join(caps, "abs"))
+-	if !ok {
+-		return false, false
+-	}
+-	hasButton := bitmapHas(keys, btnLeft) || bitmapHas(keys, btnTouch)
+-	hasRelative := bitmapHas(relative, relX) && bitmapHas(relative, relY)
+-	hasAbsolute := (bitmapHas(absolute, absX) || bitmapHas(absolute, absMTPosX)) &&
+-		(bitmapHas(absolute, absY) || bitmapHas(absolute, absMTPosY))
+-	return hasButton && (hasRelative || hasAbsolute), true
+-}
+-
+-// readCapabilityBits parses a sysfs bitmap such as `ff0000 0 0 0 0`. The
+-// kernel prints the most significant word first, so reverse it into bit order.
+-func readCapabilityBits(path string) ([]uint64, bool) {
+-	text, err := os.ReadFile(path)
+-	if err != nil {
+-		return nil, false
+-	}
+-	fields := strings.Fields(string(text))
+-	words := make([]uint64, 0, len(fields))
+-	for _, field := range fields {
+-		word, err := strconv.ParseUint(field, 16, 64)
+-		if err != nil {
+-			return nil, false
+-		}
+-		words = append(words, word)
+-	}
+-	for left, right := 0, len(words)-1; left < right; left, right = left+1, right-1 {
+-		words[left], words[right] = words[right], words[left]
+-	}
+-	return words, true
+-}
+-
+-func bitmapHas(bits []uint64, code uint16) bool {
+-	word := int(code) / 64
+-	bit := uint(code) % 64
+-	if word < 0 || word >= len(bits) {
+-		return false
+-	}
+-	return bits[word]&(uint64(1)<<bit) != 0
+-}
+-
+-// deviceName is the human name of an event node, for the take log.
+-func deviceName(path string) string {
+-	node := filepath.Base(path)
+-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+-		node = filepath.Base(resolved)
+-	}
+-	text, err := os.ReadFile(filepath.Join("/sys/class/input", node, "device/name"))
+-	if err == nil {
+-		name := strings.TrimSpace(string(text))
+-		if name != "" {
+-			return name
+-		}
+-	}
+-	return node
+-}
+--- a/recorder/internal/telemetry/telemetry.go
++++ b/recorder/internal/telemetry/telemetry.go
+@@ -2,7 +2,6 @@ package telemetry
+ 
+ import (
+ 	"encoding/json"
+-	"fmt"
+ 	"math"
+ 	"os"
+ 	"strconv"
+@@ -11,6 +10,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/omacom/reel/internal/capture"
++	"github.com/omacom/reel/internal/inputsource"
+ 	"github.com/omacom/reel/internal/platform"
+ 	"golang.org/x/sys/unix"
+ )
+@@ -25,7 +25,6 @@ const (
+ type SourceError string
+ 
+ const (
+-	SourceErrorInputGroup        SourceError = "input-group"
+ 	SourceErrorNoDevice          SourceError = "no-device"
+ 	SourceErrorOpenFailed        SourceError = "open-failed"
+ 	SourceErrorNoMonitor         SourceError = "no-monitor"
+@@ -39,14 +38,6 @@ func (e SourceError) Code() string {
+ 	return string(e)
+ }
+ 
+-// hint is the fix a user can act on, when there is one.
+-func (e SourceError) Hint() (string, bool) {
+-	if e == SourceErrorInputGroup {
+-		return "add your user to the input group, then log in again", true
+-	}
+-	return "", false
+-}
+-
+ // CaptureSpace is the source rectangle and the encoded frame it becomes.
+ type CaptureSpace struct {
+ 	kind         string
+@@ -284,54 +275,27 @@ func (w *telemetryWriter) write(value map[string]any) {
+ // before the encoder launches.
+ type PreparedTelemetry struct {
+ 	file     *os.File
+-	devices  []*inputDevice
+ 	err      SourceError
+ 	zoomFile string
+ }
+ 
+-// NewPreparedTelemetry opens the runtime file and the pointer devices. It
+-// never fails the take.
+-func NewPreparedTelemetry(paths platform.Paths, space *CaptureSpace) *PreparedTelemetry {
++// NewPreparedTelemetry opens the runtime file. It never fails the take.
++func NewPreparedTelemetry(paths platform.Paths) *PreparedTelemetry {
+ 	// Every take starts at 1x. A crashed take can leave its last mirror
+ 	// behind, and the listener's first sync must not inherit it.
+ 	writeTelemetryZoom(paths.ZoomFactor, 1)
+ 	file, err := os.OpenFile(paths.SessionTelemetry, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+ 	if err != nil {
+-		file = nil
+-	}
+-	devices, deviceErr := discoverInputDevices("/dev/input/by-id", "/dev/input")
+-	if file == nil && deviceErr == "" {
+ 		return &PreparedTelemetry{
+ 			err:      SourceErrorOpenFailed,
+ 			zoomFile: paths.ZoomFactor,
+ 		}
+ 	}
+-	if len(devices) == 0 {
+-		if deviceErr == "" {
+-			deviceErr = SourceErrorNoDevice
+-		}
+-		platform.Log(paths, fmt.Sprintf(
+-			"telemetry: pointer source unavailable (%s), capture space %s",
+-			deviceErr.Code(), space.target,
+-		))
+-	} else {
+-		deviceErr = ""
+-		names := make([]string, 0, len(devices))
+-		for _, device := range devices {
+-			names = append(names, device.name)
+-		}
+-		platform.Log(paths, "telemetry: watching "+strings.Join(names, ", "))
+-	}
+-	return &PreparedTelemetry{
+-		file:     file,
+-		devices:  devices,
+-		err:      deviceErr,
+-		zoomFile: paths.ZoomFactor,
+-	}
++	return &PreparedTelemetry{file: file, zoomFile: paths.ZoomFactor}
+ }
+ 
+ func (p *PreparedTelemetry) Available() bool {
+-	return p != nil && p.err == "" && len(p.devices) > 0
++	return p != nil && p.err == ""
+ }
+ 
+ func (p *PreparedTelemetry) ErrorCode() (SourceError, bool) {
+@@ -357,21 +321,19 @@ func (p *PreparedTelemetry) RecordFailure(space CaptureSpace, fps int64, code So
+ }
+ 
+ // start begins the listener. t0 is the moment the encoder was launched.
+-func (p *PreparedTelemetry) Start(space CaptureSpace, fps int64, t0 time.Time, t0ns uint64) *Listener {
++func (p *PreparedTelemetry) Start(source *inputsource.Source, space CaptureSpace, fps int64, t0 time.Time, t0ns uint64) *Listener {
+ 	if p == nil || p.file == nil {
+ 		return nil
+ 	}
+ 	file := p.file
+ 	p.file = nil
+-	if p.err != "" || len(p.devices) == 0 {
++	if p.err != "" {
+ 		_ = file.Close()
+ 		return nil
+ 	}
+ 	writer := &telemetryWriter{file: file, t0: t0, t0ns: t0ns}
+-	writer.write(startValue(&space, fps, "evdev", "", t0ns))
++	writer.write(startValue(&space, fps, "hyprland", "", t0ns))
+ 
+-	devices := p.devices
+-	p.devices = nil
+ 	zoomFile := p.zoomFile
+ 	listener := &Listener{
+ 		stopCh: make(chan struct{}),
+@@ -380,7 +342,7 @@ func (p *PreparedTelemetry) Start(space CaptureSpace, fps int64, t0 time.Time, t
+ 	}
+ 	go func() {
+ 		defer close(listener.doneCh)
+-		runListener(devices, space, zoomFile, writer, listener.stopCh)
++		runListener(source, space, zoomFile, writer, listener.stopCh)
+ 	}()
+ 	return listener
+ }
+--- a/recorder/internal/telemetry/telemetry_evdev.go
++++ b/recorder/internal/telemetry/telemetry_evdev.go
+@@ -1,101 +1,27 @@
+ package telemetry
+ 
+ import (
+-	"errors"
+ 	"io"
+-	"math"
+ 	"net"
+ 	"os"
+ 	"path/filepath"
+-	"sort"
+ 	"strconv"
+ 	"strings"
+-	"syscall"
+ 	"time"
+ 
++	"github.com/omacom/reel/internal/inputsource"
+ 	"github.com/omacom/reel/internal/platform"
+ 	"github.com/omacom/reel/internal/process"
+-	"golang.org/x/sys/unix"
+ )
+ 
+-// tapState is the in-progress contact on a touch device, used to turn a tap
+-// into a click. Taps never reach evdev; libinput turns them into a button
+-// press above the device node.
+-type tapState struct {
+-	downAt   time.Time
+-	hasDown  bool
+-	xSet     bool
+-	xMin     float64
+-	xMax     float64
+-	ySet     bool
+-	yMin     float64
+-	yMax     float64
+-	multi    bool
+-	physical bool
+-}
+-
+-func (t *tapState) begin() {
+-	t.downAt = time.Now()
+-	t.hasDown = true
+-	t.xSet, t.ySet = false, false
+-	t.multi, t.physical = false, false
+-}
+-
+-func tapTrack(set *bool, low, high *float64, value float64) {
+-	if !*set {
+-		*low, *high, *set = value, value, true
+-		return
+-	}
+-	*low = math.Min(*low, value)
+-	*high = math.Max(*high, value)
+-}
+-
+-func (t *tapState) trackX(value float64) { tapTrack(&t.xSet, &t.xMin, &t.xMax, value) }
+-func (t *tapState) trackY(value float64) { tapTrack(&t.ySet, &t.yMin, &t.yMax, value) }
+-
+-func (t *tapState) travelled() float64 {
+-	span := func(set bool, low, high float64) float64 {
+-		if !set {
+-			return 0
+-		}
+-		return math.Abs(high - low)
+-	}
+-	return math.Hypot(span(t.xSet, t.xMin, t.xMax), span(t.ySet, t.yMin, t.yMax))
+-}
+-
+-func (t *tapState) isTap() bool {
+-	return t.hasDown &&
+-		time.Since(t.downAt).Seconds() <= tapMaxSecs &&
+-		!t.multi &&
+-		!t.physical &&
+-		t.travelled() <= tapSlop
+-}
+-
+-// pointerTracker holds the fallback pointer position between compositor
+-// queries. Raw movement is integrated only when the compositor cannot report
+-// its own position: Hyprland applies pointer sensitivity and acceleration, so
+-// raw deltas are not logical movement.
+-type pointerTracker struct {
+-	x float64
+-	y float64
+-}
+-
+-func knownTracker(x, y float64) *pointerTracker {
+-	return &pointerTracker{x: x, y: y}
+-}
+-
+-func (p *pointerTracker) apply(dx, dy float64) {
+-	p.x += dx
+-	p.y += dy
+-}
+-
+-func (p *pointerTracker) resync(x, y float64) {
+-	p.x, p.y = x, y
+-}
+-
+-func (p *pointerTracker) position() (float64, float64) {
+-	return p.x, p.y
+-}
++const (
++	syncInterval = 100 * time.Millisecond
++	// Command socket queries must not stall the pointer listener.
++	cursorQueryTimeout = 100 * time.Millisecond
++	// The cursor position is sampled at most this often (125 Hz): 8 ms keeps
++	// samples ahead of a 120 fps recording.
++	moveSampleInterval = 8 * time.Millisecond
++)
+ 
+ // cursorVisibilityTracker records the source pointer's visibility timeline
+ // (whether a client cursor surface is visible, not Hyprland's own key/idle
+@@ -115,401 +41,126 @@ func (v *cursorVisibilityTracker) poll(writer *telemetryWriter, visible, ok bool
+ 	writer.write(cursorValue(writer.t(), visible))
+ }
+ 
+-// pointerSampler bounds how often pointer movement asks Hyprland for the
+-// cursor position. High-polling mice can report every millisecond; querying
+-// the compositor once per report would keep its main thread busy and let the
+-// input reader fall behind. Clicks force a fresh sample; movement uses at most
+-// one query per interval and keeps the pending delta until the next allowance.
+-type pointerSampler struct {
+-	query    func() (float64, float64, bool)
+-	interval time.Duration
+-	clock    func() time.Time
+-	next     time.Time
+-	x, y     float64
+-	valid    bool
+-}
++// pointerListener turns cursor samples and the compositor's button events into
++// telemetry lines.
++type pointerListener struct {
++	space  CaptureSpace
++	writer *telemetryWriter
++	cursor func() (float64, float64, bool)
++	zoom   func() float64
+ 
+-func newPointerSampler(query func() (float64, float64, bool), interval time.Duration) *pointerSampler {
+-	return &pointerSampler{query: query, interval: interval, clock: time.Now}
+-}
+-
+-func (s *pointerSampler) due() bool {
+-	return !s.clock().Before(s.next)
+-}
+-
+-func (s *pointerSampler) sample(force bool) (float64, float64, bool) {
+-	now := s.clock()
+-	if !force && now.Before(s.next) {
+-		return s.x, s.y, s.valid
+-	}
+-	s.next = now.Add(s.interval)
+-	x, y, ok := s.query()
+-	if !ok {
+-		// The old coordinates belong to the previous interval: keeping them
+-		// valid would let a scroll query reset the tracker back over fallback
+-		// movement that happened after the failed query.
+-		s.valid = false
+-		return 0, 0, false
+-	}
+-	s.x, s.y, s.valid = x, y, true
+-	return x, y, true
+-}
+-
+-// pendingInput is the events gathered between two SYN_REPORTs.
+-type pendingInput struct {
+-	dx      float64
+-	dy      float64
+-	moved   bool
+-	wheel   float64
+-	wheelHi float64
++	// The last known logical position.
++	x, y  float64
++	known bool
+ 	// A press that started inside the capture must still report its release,
+ 	// even when the pointer was dragged out of frame.
+-	pressed [3]bool
++	pressed map[string]bool
+ }
+ 
+-func (p *pendingInput) flushMove(
+-	tracker *pointerTracker,
+-	space *CaptureSpace,
+-	sampler *pointerSampler,
+-	writer *telemetryWriter,
+-	force bool,
+-) (float64, float64, bool) {
+-	// Opposite relative reports can cancel dx/dy (for example at a monitor
+-	// edge) while the pointer still moved; `moved` keeps that movement pending
+-	// until the next compositor sample.
+-	if !p.moved {
+-		return 0, 0, false
++// sample asks the compositor for the cursor and records a movement.
++func (p *pointerListener) sample() bool {
++	x, y, ok := p.cursor()
++	if !ok {
++		return false
+ 	}
+-	if !force && !sampler.due() {
+-		return 0, 0, false
++	if p.known && (x != p.x || y != p.y) {
++		captureX, captureY := p.space.toCapture(x, y)
++		p.writer.write(moveValue(p.writer.t(), captureX, captureY))
+ 	}
+-	tracker.apply(p.dx, p.dy)
+-	p.dx, p.dy, p.moved = 0, 0, false
+-	var x, y float64
+-	if logicalX, logicalY, ok := sampler.sample(true); ok {
+-		tracker.resync(logicalX, logicalY)
+-		x, y = space.toCapture(logicalX, logicalY)
+-	} else {
+-		logicalX, logicalY := tracker.position()
+-		x, y = space.toCapture(logicalX, logicalY)
+-	}
+-	writer.write(moveValue(writer.t(), x, y))
+-	return x, y, true
++	p.x, p.y, p.known = x, y, true
++	return true
+ }
+ 
+-func (p *pendingInput) flushScroll(
+-	tracker *pointerTracker,
+-	space *CaptureSpace,
+-	sampler *pointerSampler,
+-	writer *telemetryWriter,
+-) {
+-	if p.wheel == 0 && p.wheelHi == 0 {
+-		return
+-	}
+-	delta := p.wheel
+-	if p.wheelHi != 0 {
+-		delta = p.wheelHi / 120
+-	}
+-	p.wheel, p.wheelHi = 0, 0
+-	x, y := pointerPosition(tracker, space, sampler, false)
+-	if !space.bounds().Contains(x, y) {
+-		// A wheel event on another monitor is not part of this take.
+-		return
+-	}
+-	writer.write(scrollValue(writer.t(), x, y, delta))
++func (p *pointerListener) sync() {
++	x, y := p.space.toCapture(p.x, p.y)
++	p.writer.write(syncValue(p.writer.t(), x, y, "hyprctl", p.zoom()))
+ }
+ 
+-// runListener reads pointer events until stopped.
+-func runListener(devices []*inputDevice, space CaptureSpace, zoomFile string, writer *telemetryWriter, stop <-chan struct{}) {
+-	defer func() {
+-		for _, device := range devices {
+-			_ = device.file.Close()
++func (p *pointerListener) button(event inputsource.Button) {
++	at := event.At.Sub(p.writer.t0).Seconds()
++	if event.Reset {
++		// The controller was replaced, so these releases may never arrive.
++		for _, name := range []string{"left", "right", "middle"} {
++			if p.pressed[name] {
++				x, y := p.space.toCapture(p.x, p.y)
++				p.writer.write(buttonValue(at, name, "up", x, y, nil))
++				delete(p.pressed, name)
++			}
+ 		}
+-	}()
+-	zoomNow := func() float64 { return readTelemetryZoom(zoomFile) }
+-	sampler := newPointerSampler(cursorPosition, moveSampleInterval)
+-
+-	// The initial position is not a movement; record one sync so consumers can
+-	// distinguish a fresh start from a corrected drift.
+-	var tracker *pointerTracker
+-	initialSync := false
+-	if x, y, ok := sampler.sample(true); ok {
+-		tracker = knownTracker(x, y)
+-		initialSync = true
+-	} else {
+-		x, y := space.centreLogical()
+-		tracker = knownTracker(x, y)
++		return
+ 	}
+-	if initialSync {
+-		x, y := tracker.position()
+-		x, y = space.toCapture(x, y)
+-		writer.write(syncValue(writer.t(), x, y, "hyprctl", zoomNow()))
++	logicalX, logicalY := event.X, event.Y
++	if !event.HasPos {
++		if !p.sample() && !p.known {
++			return
++		}
++		logicalX, logicalY = p.x, p.y
++	}
++	x, y := p.space.toCapture(logicalX, logicalY)
++	if !event.Down {
++		// An orphan release has its press outside the capture.
++		if p.pressed[event.Name] {
++			delete(p.pressed, event.Name)
++			p.writer.write(buttonValue(at, event.Name, "up", x, y, nil))
++		}
++		return
++	}
++	// A press outside a window/area take, or on another monitor, must never
++	// become a zoom target inside the recorded frame.
++	if !p.space.bounds().Contains(x, y) {
++		return
++	}
++	p.pressed[event.Name] = true
++	factor := p.zoom()
++	p.writer.write(buttonValue(at, event.Name, "down", x, y, &factor))
++}
++
++// runListener samples the pointer and records button events until stopped. It
++// keeps recording the cursor when source is nil or its controller is missing.
++func runListener(source *inputsource.Source, space CaptureSpace, zoomFile string, writer *telemetryWriter, stop <-chan struct{}) {
++	pointer := &pointerListener{
++		space:   space,
++		writer:  writer,
++		cursor:  cursorPosition,
++		zoom:    func() float64 { return readTelemetryZoom(zoomFile) },
++		pressed: make(map[string]bool),
+ 	}
+ 	var visibility cursorVisibilityTracker
+-	if visible, ok := process.CapturePluginCursorVisible(); ok {
+-		visibility.poll(writer, visible, true)
+-	}
+-
+-	nextSync := time.Now()
+-	input := pendingInput{}
+-	// Taps are synthesized above evdev by the compositor, so only look for
+-	// them when the compositor turns taps into clicks.
+-	tapsEnabled := tapToClick()
+-
+-	for len(devices) > 0 {
+-		select {
+-		case <-stop:
+-			return
+-		default:
++	var nextSync, nextSample time.Time
++	ticker := time.NewTicker(moveSampleInterval)
++	defer ticker.Stop()
++	for {
++		for _, event := range source.Buttons() {
++			pointer.button(event)
+ 		}
+-		fds := make([]unix.PollFd, len(devices))
+-		for index, device := range devices {
+-			fds[index] = unix.PollFd{Fd: int32(device.file.Fd()), Events: unix.POLLIN}
+-		}
+-		_, err := unix.Poll(fds, pollTimeoutMS)
+-		if err != nil {
+-			if errors.Is(err, unix.EINTR) {
+-				continue
+-			}
+-			return
+-		}
+-
+-		var dead []int
+-		for index, fd := range fds {
+-			if fd.Revents&(unix.POLLERR|unix.POLLHUP|unix.POLLNVAL) != 0 {
+-				dead = append(dead, index)
+-				continue
+-			}
+-			if fd.Revents&unix.POLLIN == 0 {
+-				continue
+-			}
+-			events, count, err := readInputEvents(devices[index])
+-			if err == nil {
+-				caps := devices[index].caps
+-				tap := &devices[index].tap
+-				for eventIndex := 0; eventIndex < count; eventIndex++ {
+-					handleInputEvent(
+-						events[eventIndex], &space, tracker, tap, caps, tapsEnabled,
+-						writer, sampler, zoomNow, &input,
+-					)
+-				}
+-			} else if !errors.Is(err, syscall.EAGAIN) &&
+-				!errors.Is(err, syscall.EWOULDBLOCK) &&
+-				!errors.Is(err, syscall.EINTR) {
+-				dead = append(dead, index)
++		now := time.Now()
++		sampled := false
++		if !now.Before(nextSample) {
++			sampled = pointer.sample()
++			if !sampled {
++				// Do not spawn hyprctl at the sampling rate when it fails.
++				nextSample = now.Add(syncInterval)
+ 			}
+ 		}
+-		sort.Ints(dead)
+-		for index := len(dead) - 1; index >= 0; index-- {
+-			deviceIndex := dead[index]
+-			_ = devices[deviceIndex].file.Close()
+-			devices = append(devices[:deviceIndex], devices[deviceIndex+1:]...)
+-		}
+-
+-		// A throttled movement report waits for the next sampling allowance;
+-		// poll's timeout wakes this even when the mouse stopped moving so the
+-		// final position is still recorded.
+-		input.flushMove(tracker, &space, sampler, writer, false)
+-
+ 		// Periodic sync anchors the still pointer, the live zoom, and cursor
+-		// visibility at about 10 Hz. Movement samples already use the
+-		// compositor-reported position.
+-		if !time.Now().Before(nextSync) {
+-			if x, y, ok := sampler.sample(true); ok {
+-				tracker.resync(x, y)
+-				x, y = space.toCapture(x, y)
+-				writer.write(syncValue(writer.t(), x, y, "hyprctl", zoomNow()))
++		// visibility at about 10 Hz.
++		if !now.Before(nextSync) {
++			if sampled {
++				pointer.sync()
+ 			}
+ 			if visible, ok := process.CapturePluginCursorVisible(); ok {
+ 				visibility.poll(writer, visible, true)
+ 			}
+-			nextSync = time.Now().Add(syncInterval)
++			nextSync = now.Add(syncInterval)
+ 		}
+-	}
+-}
+-
+-func readInputEvents(device *inputDevice) ([]inputEvent, int, error) {
+-	buffer := make([]byte, inputEventSize*inputEventBatch)
+-	read, err := device.file.Read(buffer)
+-	if err != nil {
+-		return nil, 0, err
+-	}
+-	count := read / inputEventSize
+-	if count > inputEventBatch {
+-		count = inputEventBatch
+-	}
+-	events := make([]inputEvent, count)
+-	for index := 0; index < count; index++ {
+-		events[index] = decodeInputEvent(buffer[index*inputEventSize:])
+-	}
+-	return events, count, nil
+-}
+-
+-func handleInputEvent(
+-	event inputEvent,
+-	space *CaptureSpace,
+-	tracker *pointerTracker,
+-	tap *tapState,
+-	caps pointerCaps,
+-	tapsEnabled bool,
+-	writer *telemetryWriter,
+-	sampler *pointerSampler,
+-	zoom func() float64,
+-	input *pendingInput,
+-) {
+-	switch event.Type {
+-	case evRel:
+-		switch event.Code {
+-		case relX:
+-			input.dx += float64(event.Value)
+-			if event.Value != 0 {
+-				input.moved = true
+-			}
+-		case relY:
+-			input.dy += float64(event.Value)
+-			if event.Value != 0 {
+-				input.moved = true
+-			}
+-		case relWheel:
+-			input.wheel += float64(event.Value)
+-		case relWheelHi:
+-			input.wheelHi += float64(event.Value)
+-		}
+-	case evAbs:
+-		if event.Code == absX || event.Code == absMTPosX {
+-			tap.trackX(float64(event.Value))
+-		} else if event.Code == absY || event.Code == absMTPosY {
+-			tap.trackY(float64(event.Value))
+-		}
+-	case evKey:
+-		// A tap only exists as a contact: libinput turns it into a button
+-		// press above evdev, so watch BTN_TOUCH and synthesize the click.
+-		if event.Code == btnTouch {
+-			if event.Value == 1 {
+-				tap.begin()
+-			} else if event.Value == 0 {
+-				if tap.hasDown {
+-					click := tapsEnabled && caps.touch && tap.isTap()
+-					tap.hasDown = false
+-					if click {
+-						emitTap(writer, space, tracker, sampler, zoom)
+-					}
+-				}
++		select {
++		case <-stop:
++			for _, event := range source.Buttons() {
++				pointer.button(event)
+ 			}
+ 			return
++		case <-ticker.C:
+ 		}
+-		if event.Code == btnToolTwo || event.Code == btnToolThree ||
+-			event.Code == btnToolFour || event.Code == btnToolFive {
+-			if event.Value >= 1 {
+-				tap.multi = true
+-			}
+-			return
+-		}
+-		button, ok := buttonName(event.Code)
+-		if !ok {
+-			return
+-		}
+-		slot := 2
+-		if button == "left" {
+-			slot = 0
+-		} else if button == "right" {
+-			slot = 1
+-		}
+-		var state string
+-		if event.Value == 0 {
+-			state = "up"
+-		} else if event.Value == 1 {
+-			state = "down"
+-		} else {
+-			return
+-		}
+-		if state == "down" {
+-			tap.physical = true
+-		}
+-		x, y, sampled := input.flushMove(tracker, space, sampler, writer, true)
+-		if !sampled {
+-			x, y = pointerPosition(tracker, space, sampler, true)
+-		}
+-		if state == "down" {
+-			// A press outside a window/area take, or on another monitor, must
+-			// never become a zoom target inside the recorded frame.
+-			if !space.bounds().Contains(x, y) {
+-				return
+-			}
+-			input.pressed[slot] = true
+-		} else if !input.pressed[slot] {
+-			// An orphan release (the press was outside the capture).
+-			return
+-		} else {
+-			input.pressed[slot] = false
+-		}
+-		var factor *float64
+-		if state == "down" {
+-			value := zoom()
+-			factor = &value
+-		}
+-		writer.write(buttonValue(writer.t(), button, state, x, y, factor))
+-	case evSyn:
+-		if event.Code == synReport {
+-			input.flushMove(tracker, space, sampler, writer, false)
+-			input.flushScroll(tracker, space, sampler, writer)
+-		}
+-	}
+-}
+-
+-// pointerPosition is where the pointer is right now, in capture pixels. The
+-// compositor-reported position is authoritative; the integrated tracker is
+-// only a fallback when it cannot be reached.
+-func pointerPosition(
+-	tracker *pointerTracker,
+-	space *CaptureSpace,
+-	sampler *pointerSampler,
+-	force bool,
+-) (float64, float64) {
+-	if x, y, ok := sampler.sample(force); ok {
+-		tracker.resync(x, y)
+-		return space.toCapture(x, y)
+-	}
+-	x, y := tracker.position()
+-	return space.toCapture(x, y)
+-}
+-
+-// emitTap emits one left click for a tap. The contact had no evdev button
+-// event, so the compositor is asked for the cursor position.
+-func emitTap(
+-	writer *telemetryWriter,
+-	space *CaptureSpace,
+-	tracker *pointerTracker,
+-	sampler *pointerSampler,
+-	zoom func() float64,
+-) {
+-	clickT := writer.t()
+-	// The zoom at the contact, before the settle wait can see a later step.
+-	factor := zoom()
+-	// The compositor sees the same kernel event after this process; give it a
+-	// moment to move the cursor onto the tap.
+-	time.Sleep(tapSettle)
+-	x, y := pointerPosition(tracker, space, sampler, true)
+-	writer.write(buttonValue(clickT, "left", "down", x, y, &factor))
+-	writer.write(buttonValue(clickT, "left", "up", x, y, nil))
+-}
+-
+-// tapToClick reports whether the compositor turns touchpad taps into clicks.
+-func tapToClick() bool {
+-	out, err := platform.RunStdoutWithin(300*time.Millisecond, "hyprctl", "getoption", "input:touchpad:tap-to-click")
+-	return err == nil && strings.Contains(out, "bool: true")
+-}
+-
+-func buttonName(code uint16) (string, bool) {
+-	switch code {
+-	case btnLeft:
+-		return "left", true
+-	case btnRight:
+-		return "right", true
+-	case btnMiddle:
+-		return "middle", true
+-	default:
+-		return "", false
+ 	}
+ }
+ 
+--- a/recorder/internal/telemetry/telemetry_evdev_test.go
++++ b/recorder/internal/telemetry/telemetry_evdev_test.go
+@@ -7,6 +7,8 @@ import (
+ 	"path/filepath"
+ 	"testing"
+ 	"time"
++
++	"github.com/omacom/reel/internal/inputsource"
+ )
+ 
+ func testFlatSpace() CaptureSpace {
+@@ -28,48 +30,6 @@ func newTestTelemetryWriter(t *testing.T) (*telemetryWriter, string) {
+ 	return &telemetryWriter{file: file, t0: time.Now(), t0ns: 1}, path
+ }
+ 
+-func testInputEvent(kind, code uint16, value int32) inputEvent {
+-	return inputEvent{Type: kind, Code: code, Value: value}
+-}
+-
+-func applyTestEvents(
+-	t *testing.T,
+-	writer *telemetryWriter,
+-	space CaptureSpace,
+-	tracker *pointerTracker,
+-	tap *tapState,
+-	caps pointerCaps,
+-	tapsEnabled bool,
+-	cursor func() (float64, float64, bool),
+-	zoom func() float64,
+-	input *pendingInput,
+-	events []inputEvent,
+-) {
+-	t.Helper()
+-	sampler := newPointerSampler(cursor, 0)
+-	for _, event := range events {
+-		handleInputEvent(event, &space, tracker, tap, caps, tapsEnabled, writer, sampler, zoom, input)
+-	}
+-}
+-
+-func mouseCaps() pointerCaps {
+-	return pointerCaps{relative: true}
+-}
+-
+-func touchpadCaps() pointerCaps {
+-	return pointerCaps{absolute: true, touch: true}
+-}
+-
+-func noCursor() (float64, float64, bool) {
+-	return 0, 0, false
+-}
+-
+-func fixedCursor(x, y float64) func() (float64, float64, bool) {
+-	return func() (float64, float64, bool) { return x, y, true }
+-}
+-
+-func oneZoom() float64 { return 1 }
+-
+ func TestCursorVisibilityTrackerWritesOnlyChanges(t *testing.T) {
+ 	writer, path := newTestTelemetryWriter(t)
+ 	var tracker cursorVisibilityTracker
+@@ -91,406 +51,119 @@ func TestCursorVisibilityTrackerWritesOnlyChanges(t *testing.T) {
+ 	}
+ }
+ 
+-func TestWheelReportBecomesNormalizedScrollLines(t *testing.T) {
++func testPointerListener(t *testing.T, space CaptureSpace, cursor func() (float64, float64, bool)) (*pointerListener, string) {
++	t.Helper()
+ 	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	tracker := knownTracker(100, 200)
+-	input := pendingInput{}
+-	tap := tapState{}
++	return &pointerListener{
++		space:   space,
++		writer:  writer,
++		cursor:  cursor,
++		zoom:    func() float64 { return 1.5 },
++		pressed: make(map[string]bool),
++	}, path
++}
+ 
+-	applyTestEvents(t, writer, space, tracker, &tap, mouseCaps(), true, noCursor, oneZoom, &input, []inputEvent{
+-		testInputEvent(evRel, relWheelHi, 120),
+-		testInputEvent(evSyn, synReport, 0),
+-		testInputEvent(evRel, relWheelHi, -240),
+-		testInputEvent(evSyn, synReport, 0),
++func testButton(t0 time.Time, at time.Duration, name string, down bool, x, y float64) inputsource.Button {
++	return inputsource.Button{At: t0.Add(at), Name: name, Down: down, X: x, Y: y, HasPos: true}
++}
++
++func TestSamplesRecordOnlyMovement(t *testing.T) {
++	positions := [][2]float64{{100, 200}, {100, 200}, {110, 205}}
++	calls := 0
++	pointer, path := testPointerListener(t, testFlatSpace(), func() (float64, float64, bool) {
++		position := positions[calls]
++		calls++
++		return position[0], position[1], true
+ 	})
++	for range positions {
++		pointer.sample()
++	}
++	lines := readTelemetryLines(t, path)
++	if len(lines) != 1 || lines[0]["type"] != "move" || lines[0]["x"] != 110.0 || lines[0]["y"] != 205.0 {
++		t.Fatalf("lines = %#v, want one move to (110, 205)", lines)
++	}
++}
++
++func TestButtonsUseTheirOwnTimeAndPosition(t *testing.T) {
++	pointer, path := testPointerListener(t, testFlatSpace(), func() (float64, float64, bool) { return 900, 900, true })
++	t0 := pointer.writer.t0
++	pointer.button(testButton(t0, 1500*time.Millisecond, "left", true, 300, 150))
++	pointer.button(testButton(t0, 1600*time.Millisecond, "left", false, 310, 150))
+ 
+ 	lines := readTelemetryLines(t, path)
+ 	if len(lines) != 2 {
+ 		t.Fatalf("got %d lines, want 2: %#v", len(lines), lines)
+ 	}
+-	if lines[0]["type"] != "scroll" || lines[0]["delta"] != 1.0 || lines[0]["x"] != 100.0 {
+-		t.Errorf("first scroll = %#v", lines[0])
++	if lines[0]["state"] != "down" || lines[0]["t"] != 1.5 || lines[0]["x"] != 300.0 || lines[0]["zoom"] != 1.5 {
++		t.Errorf("down = %#v", lines[0])
+ 	}
+-	if lines[1]["delta"] != -2.0 {
+-		t.Errorf("second scroll = %#v", lines[1])
++	if lines[1]["state"] != "up" || lines[1]["t"] != 1.6 || lines[1]["x"] != 310.0 || lines[1]["zoom"] != nil {
++		t.Errorf("up = %#v", lines[1])
+ 	}
+ }
+ 
+-func TestRelativeMovementAndClickBecomeLines(t *testing.T) {
+-	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	tracker := knownTracker(100, 200)
+-	input := pendingInput{}
+-	tap := tapState{}
+-
+-	applyTestEvents(t, writer, space, tracker, &tap, mouseCaps(), true, noCursor, oneZoom, &input, []inputEvent{
+-		testInputEvent(evRel, relX, 10),
+-		testInputEvent(evRel, relY, 5),
+-		testInputEvent(evSyn, synReport, 0),
+-		testInputEvent(evKey, btnLeft, 1),
+-	})
+-
++func TestButtonWithoutPositionAsksTheCompositor(t *testing.T) {
++	pointer, path := testPointerListener(t, testFlatSpace(), func() (float64, float64, bool) { return 640, 480, true })
++	pointer.button(inputsource.Button{At: pointer.writer.t0, Name: "right", Down: true})
+ 	lines := readTelemetryLines(t, path)
+-	if len(lines) != 2 {
+-		t.Fatalf("got %d lines, want 2: %#v", len(lines), lines)
+-	}
+-	if lines[0]["type"] != "move" || lines[0]["x"] != 110.0 || lines[0]["y"] != 205.0 {
+-		t.Errorf("move = %#v", lines[0])
+-	}
+-	if lines[1]["type"] != "button" || lines[1]["state"] != "down" ||
+-		lines[1]["x"] != 110.0 || lines[1]["y"] != 205.0 {
+-		t.Errorf("button = %#v", lines[1])
++	if len(lines) != 1 || lines[0]["button"] != "right" || lines[0]["x"] != 640.0 || lines[0]["y"] != 480.0 {
++		t.Fatalf("lines = %#v, want a right press at (640, 480)", lines)
+ 	}
+ }
+ 
+-func TestMovementSamplesAreRateLimited(t *testing.T) {
+-	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	tracker := knownTracker(100, 200)
+-	clock := time.Unix(0, 0)
+-	queries := 0
+-	sampler := newPointerSampler(func() (float64, float64, bool) {
+-		queries++
+-		return 300, 150, true
+-	}, moveSampleInterval)
+-	sampler.clock = func() time.Time { return clock }
+-	input := pendingInput{dx: 10, dy: 5, moved: true}
+-
+-	input.flushMove(tracker, &space, sampler, writer, false)
+-	if queries != 1 || input.dx != 0 || input.dy != 0 || input.moved {
+-		t.Fatalf("first flush: queries=%d pending=(%v, %v, %t)", queries, input.dx, input.dy, input.moved)
+-	}
+-
+-	clock = clock.Add(moveSampleInterval / 2)
+-	input.dx, input.dy, input.moved = 10, 5, true
+-	input.flushMove(tracker, &space, sampler, writer, false)
+-	if queries != 1 {
+-		t.Fatalf("mid-interval flush queried %d times, want 1", queries)
+-	}
+-	if input.dx != 10 || input.dy != 5 || !input.moved {
+-		t.Fatalf("throttled movement was dropped: pending=(%v, %v, %t)", input.dx, input.dy, input.moved)
+-	}
+-
+-	clock = clock.Add(moveSampleInterval / 2)
+-	input.flushMove(tracker, &space, sampler, writer, false)
+-	if queries != 2 || input.dx != 0 || input.dy != 0 || input.moved {
+-		t.Fatalf("due flush: queries=%d pending=(%v, %v, %t)", queries, input.dx, input.dy, input.moved)
+-	}
+-
+-	lines := readTelemetryLines(t, path)
+-	if len(lines) != 2 {
+-		t.Fatalf("got %d move lines, want 2: %#v", len(lines), lines)
+-	}
+-	for index, line := range lines {
+-		if line["type"] != "move" || line["x"] != 300.0 || line["y"] != 150.0 {
+-			t.Errorf("line %d = %#v, want compositor move (300, 150)", index, line)
+-		}
+-	}
+-}
+-
+-func TestQuickPointerReversalsStillTakeASample(t *testing.T) {
+-	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	tracker := knownTracker(100, 200)
+-	clock := time.Unix(0, 0)
+-	queries := 0
+-	sampler := newPointerSampler(func() (float64, float64, bool) {
+-		queries++
+-		return 300 + float64(queries), 150, true
+-	}, moveSampleInterval)
+-	sampler.clock = func() time.Time { return clock }
+-	input := pendingInput{}
+-	tap := tapState{}
+-
+-	// First movement establishes the throttle interval.
+-	apply := func(events ...inputEvent) {
+-		for _, event := range events {
+-			handleInputEvent(event, &space, tracker, &tap, mouseCaps(), true, writer, sampler, oneZoom, &input)
+-		}
+-	}
+-	apply(testInputEvent(evRel, relX, 10), testInputEvent(evSyn, synReport, 0))
+-
+-	// Within the interval an equal outward/inward pair cancels dx, but the
+-	// compositor can still have moved the pointer (for example at an edge).
+-	clock = clock.Add(moveSampleInterval / 2)
+-	apply(
+-		testInputEvent(evRel, relX, 10),
+-		testInputEvent(evRel, relX, -10),
+-		testInputEvent(evSyn, synReport, 0),
+-	)
+-	if queries != 1 || input.dx != 0 || !input.moved {
+-		t.Fatalf("mid-interval reversal: queries=%d pending=(%v, %v, %t)", queries, input.dx, input.dy, input.moved)
+-	}
+-
+-	clock = clock.Add(moveSampleInterval / 2)
+-	input.flushMove(tracker, &space, sampler, writer, false)
+-	if queries != 2 || input.moved {
+-		t.Fatalf("due reversal: queries=%d moved=%t, want 2 and false", queries, input.moved)
+-	}
+-	lines := readTelemetryLines(t, path)
+-	if len(lines) != 2 {
+-		t.Fatalf("got %d move lines, want 2: %#v", len(lines), lines)
+-	}
+-	if lines[1]["type"] != "move" || lines[1]["x"] != 302.0 || lines[1]["y"] != 150.0 {
+-		t.Errorf("reversal move = %#v, want compositor (302, 150)", lines[1])
+-	}
+-}
+-
+-func TestFailedPointerQueryDoesNotRestoreOldCache(t *testing.T) {
+-	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	tracker := knownTracker(300, 150)
+-	clock := time.Unix(0, 0)
+-	calls := 0
+-	sampler := newPointerSampler(func() (float64, float64, bool) {
+-		calls++
+-		if calls == 1 {
+-			return 300, 150, true
+-		}
+-		return 0, 0, false
+-	}, moveSampleInterval)
+-	sampler.clock = func() time.Time { return clock }
+-	sampler.sample(true)
+-	clock = clock.Add(moveSampleInterval)
+-	input := pendingInput{}
+-	tap := tapState{}
+-
+-	for _, event := range []inputEvent{
+-		testInputEvent(evRel, relX, 10),
+-		testInputEvent(evRel, relY, 5),
+-		testInputEvent(evRel, relWheel, 1),
+-		testInputEvent(evSyn, synReport, 0),
+-	} {
+-		handleInputEvent(event, &space, tracker, &tap, mouseCaps(), true, writer, sampler, oneZoom, &input)
+-	}
+-
+-	lines := readTelemetryLines(t, path)
+-	if len(lines) != 2 {
+-		t.Fatalf("got %d lines, want move + scroll: %#v", len(lines), lines)
+-	}
+-	for index, line := range lines {
+-		if line["type"] != "move" && line["type"] != "scroll" {
+-			t.Fatalf("line %d type = %v, want move/scroll", index, line["type"])
+-		}
+-		if line["x"] != 310.0 || line["y"] != 155.0 {
+-			t.Errorf("line %d position = (%v, %v), want fallback (310, 155)", index, line["x"], line["y"])
+-		}
+-	}
+-	if x, y := tracker.position(); x != 310 || y != 155 {
+-		t.Errorf("tracker = (%v, %v), want fallback (310, 155)", x, y)
+-	}
+-}
+-
+-func TestButtonForcesAFreshPointerSample(t *testing.T) {
+-	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	tracker := knownTracker(100, 200)
+-	clock := time.Unix(0, 0)
+-	calls := 0
+-	sampler := newPointerSampler(func() (float64, float64, bool) {
+-		calls++
+-		return 300 + float64(calls), 150, true
+-	}, moveSampleInterval)
+-	sampler.clock = func() time.Time { return clock }
+-	input := pendingInput{}
+-	tap := tapState{}
+-
+-	sampler.sample(true)
+-	clock = clock.Add(time.Millisecond)
+-	handleInputEvent(testInputEvent(evRel, relX, 10), &space, tracker, &tap, mouseCaps(), true, writer, sampler, oneZoom, &input)
+-	handleInputEvent(testInputEvent(evSyn, synReport, 0), &space, tracker, &tap, mouseCaps(), true, writer, sampler, oneZoom, &input)
+-	handleInputEvent(testInputEvent(evKey, btnLeft, 1), &space, tracker, &tap, mouseCaps(), true, writer, sampler, oneZoom, &input)
+-
+-	lines := readTelemetryLines(t, path)
+-	if len(lines) != 2 {
+-		t.Fatalf("got %d lines, want throttled move + click: %#v", len(lines), lines)
+-	}
+-	if lines[1]["type"] != "button" || lines[1]["state"] != "down" || lines[1]["x"] != 302.0 {
+-		t.Errorf("click = %#v, want fresh compositor position (302, 150)", lines[1])
+-	}
+-	if calls != 2 {
+-		t.Errorf("compositor queries = %d, want 2 (initial and clicked move)", calls)
+-	}
+-}
+-
+-func TestCompositorPositionsDriveMoveClickAndScroll(t *testing.T) {
+-	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	tracker := knownTracker(100, 200)
+-	input := pendingInput{}
+-	tap := tapState{}
+-
+-	applyTestEvents(t, writer, space, tracker, &tap, mouseCaps(), true, fixedCursor(300, 150), oneZoom, &input, []inputEvent{
+-		testInputEvent(evRel, relX, 10),
+-		testInputEvent(evRel, relY, 5),
+-		testInputEvent(evSyn, synReport, 0),
+-		testInputEvent(evKey, btnLeft, 1),
+-		testInputEvent(evKey, btnLeft, 0),
+-		testInputEvent(evRel, relWheel, 1),
+-		testInputEvent(evSyn, synReport, 0),
+-	})
+-
+-	lines := readTelemetryLines(t, path)
+-	if len(lines) != 4 {
+-		t.Fatalf("got %d lines, want 4: %#v", len(lines), lines)
+-	}
+-	wantTypes := []string{"move", "button", "button", "scroll"}
+-	for index, wantType := range wantTypes {
+-		if lines[index]["type"] != wantType {
+-			t.Errorf("line %d type = %v, want %s", index, lines[index]["type"], wantType)
+-		}
+-		if lines[index]["x"] != 300.0 || lines[index]["y"] != 150.0 {
+-			t.Errorf(
+-				"line %d position = (%v, %v), want compositor (300, 150)",
+-				index, lines[index]["x"], lines[index]["y"],
+-			)
+-		}
+-	}
+-	if x, y := tracker.position(); x != 300 || y != 150 {
+-		t.Errorf("tracker = (%v, %v), want resynced to compositor (300, 150)", x, y)
+-	}
+-}
+-
+-func TestPressInsideReportsReleaseOutside(t *testing.T) {
+-	writer, path := newTestTelemetryWriter(t)
++func TestButtonsRespectTheCaptureBounds(t *testing.T) {
+ 	space := testFlatSpace()
+ 	space.width, space.height = 640, 360
+ 	space.sourceWidth, space.sourceHeight = 640, 360
+-	tracker := knownTracker(600, 300)
+-	input := pendingInput{}
+-	tap := tapState{}
+-
+-	applyTestEvents(t, writer, space, tracker, &tap, mouseCaps(), true, noCursor, oneZoom, &input, []inputEvent{
+-		testInputEvent(evKey, btnLeft, 1),
+-		testInputEvent(evRel, relX, 200),
+-		testInputEvent(evSyn, synReport, 0),
+-		testInputEvent(evKey, btnLeft, 0),
+-	})
+-
+-	var states []string
+-	for _, line := range readTelemetryLines(t, path) {
+-		if line["type"] == "button" {
+-			state, _ := line["state"].(string)
+-			states = append(states, state)
+-		}
+-	}
+-	if len(states) != 2 || states[0] != "down" || states[1] != "up" {
+-		t.Errorf("button states = %v, want [down up]", states)
+-	}
+-}
+-
+-func TestClickOutsideCaptureIsNotRecorded(t *testing.T) {
+-	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	space.width, space.height = 640, 360
+-	space.sourceWidth, space.sourceHeight = 640, 360
+-	tracker := knownTracker(900, 500)
+-	input := pendingInput{}
+-	tap := tapState{}
+-
+-	applyTestEvents(t, writer, space, tracker, &tap, mouseCaps(), true, noCursor, oneZoom, &input, []inputEvent{
+-		testInputEvent(evKey, btnLeft, 1),
+-		testInputEvent(evKey, btnLeft, 0),
+-	})
+-
+-	if lines := readTelemetryLines(t, path); len(lines) != 0 {
+-		t.Errorf("outside click recorded: %#v", lines)
+-	}
+-}
+-
+-func TestTouchpadTapBecomesALeftClickAtTheCursor(t *testing.T) {
+-	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	tracker := knownTracker(0, 0)
+-	input := pendingInput{}
+-	tap := tapState{}
+-
+-	applyTestEvents(t, writer, space, tracker, &tap, touchpadCaps(), true, fixedCursor(640, 480), oneZoom, &input, []inputEvent{
+-		testInputEvent(evAbs, absX, 1200),
+-		testInputEvent(evAbs, absY, 800),
+-		testInputEvent(evKey, btnTouch, 1),
+-		testInputEvent(evSyn, synReport, 0),
+-		testInputEvent(evAbs, absX, 1201),
+-		testInputEvent(evKey, btnTouch, 0),
+-	})
++	pointer, path := testPointerListener(t, space, func() (float64, float64, bool) { return 0, 0, false })
++	t0 := pointer.writer.t0
++	// Pressed and released outside: nothing. Pressed inside, released outside: both.
++	pointer.button(testButton(t0, 0, "left", true, 900, 500))
++	pointer.button(testButton(t0, 0, "left", false, 100, 100))
++	pointer.button(testButton(t0, 0, "left", true, 600, 300))
++	pointer.button(testButton(t0, 0, "left", false, 900, 300))
+ 
+ 	lines := readTelemetryLines(t, path)
+-	if len(lines) != 2 {
+-		t.Fatalf("a tap is a press and a release, got %d: %#v", len(lines), lines)
+-	}
+-	if lines[0]["type"] != "button" || lines[0]["button"] != "left" ||
+-		lines[0]["state"] != "down" || lines[0]["x"] != 640.0 || lines[0]["y"] != 480.0 {
+-		t.Errorf("tap down = %#v", lines[0])
+-	}
+-	if lines[1]["state"] != "up" {
+-		t.Errorf("tap up = %#v", lines[1])
++	if len(lines) != 2 || lines[0]["state"] != "down" || lines[0]["x"] != 600.0 || lines[1]["state"] != "up" {
++		t.Fatalf("lines = %#v, want the press inside and its release", lines)
+ 	}
+ }
+ 
+-func TestDragOrSecondFingerIsNotATap(t *testing.T) {
+-	cases := map[string][]inputEvent{
+-		"drag": {
+-			testInputEvent(evAbs, absX, 1200),
+-			testInputEvent(evAbs, absX, 1800),
+-		},
+-		"two fingers": {
+-			testInputEvent(evKey, btnToolTwo, 1),
+-		},
+-	}
+-	for name, middle := range cases {
+-		writer, path := newTestTelemetryWriter(t)
+-		space := testFlatSpace()
+-		tracker := knownTracker(0, 0)
+-		input := pendingInput{}
+-		tap := tapState{}
+-		events := []inputEvent{testInputEvent(evKey, btnTouch, 1)}
+-		events = append(events, middle...)
+-		events = append(events, testInputEvent(evKey, btnTouch, 0))
+-
+-		applyTestEvents(t, writer, space, tracker, &tap, touchpadCaps(), true, fixedCursor(640, 480), oneZoom, &input, events)
+-		if lines := readTelemetryLines(t, path); len(lines) != 0 {
+-			t.Errorf("%s became a click: %#v", name, lines)
+-		}
+-	}
+-}
+-
+-func TestPhysicalClickDoesNotAlsoEmitATap(t *testing.T) {
+-	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	tracker := knownTracker(0, 0)
+-	input := pendingInput{}
+-	tap := tapState{}
+-
+-	applyTestEvents(t, writer, space, tracker, &tap, touchpadCaps(), true, fixedCursor(640, 480), oneZoom, &input, []inputEvent{
+-		testInputEvent(evKey, btnTouch, 1),
+-		testInputEvent(evKey, btnLeft, 1),
+-		testInputEvent(evKey, btnLeft, 0),
+-		testInputEvent(evKey, btnTouch, 0),
+-	})
++func TestResetReleasesHeldButtons(t *testing.T) {
++	pointer, path := testPointerListener(t, testFlatSpace(), func() (float64, float64, bool) { return 300, 150, true })
++	t0 := pointer.writer.t0
++	pointer.sample()
++	pointer.button(testButton(t0, 0, "left", true, 300, 150))
++	pointer.button(inputsource.Button{At: t0.Add(time.Second), Reset: true})
++	pointer.button(testButton(t0, 2*time.Second, "left", false, 300, 150))
+ 
+ 	lines := readTelemetryLines(t, path)
+-	if len(lines) != 2 {
+-		t.Fatalf("press and release expected, got %d: %#v", len(lines), lines)
+-	}
+-	if lines[0]["state"] != "down" || lines[1]["state"] != "up" {
+-		t.Errorf("states = %#v %#v", lines[0], lines[1])
++	if len(lines) != 2 || lines[1]["state"] != "up" || lines[1]["t"] != 1.0 {
++		t.Fatalf("lines = %#v, want one release at the reset", lines)
+ 	}
+ }
+ 
+-func TestTapsStaySilentWhenTapToClickIsOff(t *testing.T) {
++func TestListenerRecordsTheCursorWithoutAController(t *testing.T) {
++	bin := t.TempDir()
++	script := "#!/bin/sh\n[ \"$1\" = cursorpos ] && echo '640, 480'\n"
++	if err := os.WriteFile(filepath.Join(bin, "hyprctl"), []byte(script), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
++	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+ 	writer, path := newTestTelemetryWriter(t)
+-	space := testFlatSpace()
+-	tracker := knownTracker(0, 0)
+-	input := pendingInput{}
+-	tap := tapState{}
+-
+-	applyTestEvents(t, writer, space, tracker, &tap, touchpadCaps(), false, fixedCursor(640, 480), oneZoom, &input, []inputEvent{
+-		testInputEvent(evKey, btnTouch, 1),
+-		testInputEvent(evKey, btnTouch, 0),
+-	})
+-	if lines := readTelemetryLines(t, path); len(lines) != 0 {
+-		t.Errorf("tap recorded while tap-to-click is off: %#v", lines)
++	stop := make(chan struct{})
++	done := make(chan struct{})
++	go func() {
++		defer close(done)
++		runListener(nil, testFlatSpace(), filepath.Join(bin, "zoom"), writer, stop)
++	}()
++	time.Sleep(150 * time.Millisecond)
++	close(stop)
++	<-done
++	lines := readTelemetryLines(t, path)
++	if len(lines) == 0 || lines[0]["type"] != "sync" || lines[0]["x"] != 640.0 || lines[0]["y"] != 480.0 {
++		t.Fatalf("lines = %#v, want a cursor sync at (640, 480)", lines)
+ 	}
+ }
+ 
+@@ -564,59 +237,3 @@ func TestParseCursorPosition(t *testing.T) {
+ 		})
+ 	}
+ }
+-
+-func TestSysfsCapabilityWordsKeepKernelOrder(t *testing.T) {
+-	root := t.TempDir()
+-	keyPath := filepath.Join(root, "key")
+-	relPath := filepath.Join(root, "rel")
+-	absPath := filepath.Join(root, "abs")
+-
+-	write := func(path, body string) {
+-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+-			t.Fatal(err)
+-		}
+-	}
+-	write(keyPath, "ff0000 0 0 0 0\n")
+-	write(relPath, "1943\n")
+-	write(absPath, "0\n")
+-
+-	keys, ok := readCapabilityBits(keyPath)
+-	if !ok {
+-		t.Fatal("cannot read key bits")
+-	}
+-	if !bitmapHas(keys, btnLeft) || bitmapHas(keys, btnTouch) {
+-		t.Errorf("mouse key bits = %v", keys)
+-	}
+-	relative, ok := readCapabilityBits(relPath)
+-	if !ok {
+-		t.Fatal("cannot read rel bits")
+-	}
+-	if !bitmapHas(relative, relX) || !bitmapHas(relative, relY) || !bitmapHas(relative, relWheel) {
+-		t.Errorf("rel bits = %v", relative)
+-	}
+-	absolute, ok := readCapabilityBits(absPath)
+-	if !ok {
+-		t.Fatal("cannot read abs bits")
+-	}
+-	if bitmapHas(absolute, absX) {
+-		t.Errorf("abs bits = %v", absolute)
+-	}
+-
+-	write(keyPath, "e520 10000 0 0 0 0\n")
+-	write(absPath, "2e0800000000003\n")
+-	keys, _ = readCapabilityBits(keyPath)
+-	if !bitmapHas(keys, btnLeft) || !bitmapHas(keys, btnTouch) {
+-		t.Errorf("touchpad key bits = %v", keys)
+-	}
+-	absolute, _ = readCapabilityBits(absPath)
+-	if !bitmapHas(absolute, absX) || !bitmapHas(absolute, absY) ||
+-		!bitmapHas(absolute, absMTPosX) || !bitmapHas(absolute, absMTPosY) {
+-		t.Errorf("touchpad abs bits = %v", absolute)
+-	}
+-
+-	write(keyPath, "0\n")
+-	keys, _ = readCapabilityBits(keyPath)
+-	if bitmapHas(keys, btnLeft) {
+-		t.Errorf("empty key bits = %v", keys)
+-	}
+-}
+--- a/recorder/internal/telemetry/telemetry_test.go
++++ b/recorder/internal/telemetry/telemetry_test.go
+@@ -87,29 +87,8 @@ func TestParseCaptureResolution(t *testing.T) {
+ 	}
+ }
+ 
+-func TestClassifySourceError(t *testing.T) {
+-	cases := []struct {
+-		name             string
+-		permissionDenied bool
+-		candidates       int
+-		openedAny        bool
+-		want             SourceError
+-	}{
+-		{"permission denied wins", true, 2, true, SourceErrorInputGroup},
+-		{"no candidates", false, 0, false, SourceErrorNoDevice},
+-		{"opened but not a pointer", false, 2, true, SourceErrorNoDevice},
+-		{"candidates all failed", false, 2, false, SourceErrorOpenFailed},
+-	}
+-	for _, test := range cases {
+-		if got := classifySourceError(test.permissionDenied, test.candidates, test.openedAny); got != test.want {
+-			t.Errorf("%s: got %q, want %q", test.name, got, test.want)
+-		}
+-	}
+-}
+-
+-func TestSourceErrorCodesAndHints(t *testing.T) {
++func TestSourceErrorCodes(t *testing.T) {
+ 	expected := map[SourceError]string{
+-		SourceErrorInputGroup:        "input-group",
+ 		SourceErrorNoDevice:          "no-device",
+ 		SourceErrorOpenFailed:        "open-failed",
+ 		SourceErrorNoMonitor:         "no-monitor",
+@@ -120,12 +99,6 @@ func TestSourceErrorCodesAndHints(t *testing.T) {
+ 			t.Errorf("code() = %q, want %q", got, want)
+ 		}
+ 	}
+-	if hint, ok := SourceErrorInputGroup.Hint(); !ok || !strings.Contains(hint, "input group") {
+-		t.Errorf("input-group hint = %q, %t", hint, ok)
+-	}
+-	if _, ok := SourceErrorNoDevice.Hint(); ok {
+-		t.Error("no-device unexpectedly has a hint")
+-	}
+ }
+ 
+ func TestCaptureSpaceMapping(t *testing.T) {
+@@ -252,8 +225,8 @@ func TestTelemetryLinesMatchTheContract(t *testing.T) {
+ 	if stop["type"] != "stop" || stop["reason"] != "stopped" || stop["error"] != nil {
+ 		t.Errorf("stop = %#v", stop)
+ 	}
+-	failed := stopValue(10, "error", SourceErrorInputGroup)
+-	if failed["error"] != "input-group" {
++	failed := stopValue(10, "error", SourceErrorOpenFailed)
++	if failed["error"] != "open-failed" {
+ 		t.Errorf("failed stop = %#v", failed)
+ 	}
+ 
+@@ -288,13 +261,13 @@ func TestPreparedFailureWritesStartThenStop(t *testing.T) {
+ 	}
+ 	prepared := &PreparedTelemetry{file: file}
+ 	space := testMonitorSpace()
+-	prepared.RecordFailure(space, 60, SourceErrorInputGroup)
++	prepared.RecordFailure(space, 60, SourceErrorOpenFailed)
+ 
+ 	lines := readTelemetryLines(t, path)
+ 	if len(lines) != 2 {
+ 		t.Fatalf("got %d lines, want 2", len(lines))
+ 	}
+-	if lines[0]["type"] != "start" || lines[0]["source"] != "none" || lines[0]["error"] != "input-group" {
++	if lines[0]["type"] != "start" || lines[0]["source"] != "none" || lines[0]["error"] != "open-failed" {
+ 		t.Errorf("start = %#v", lines[0])
+ 	}
+ 	if lines[1]["type"] != "stop" || lines[1]["reason"] != "error" {

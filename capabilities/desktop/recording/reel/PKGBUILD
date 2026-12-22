@@ -1,7 +1,7 @@
 # Reviewed MirrorOS recipe for the merged Reel recorder and editor; see ../sources.md.
 pkgname=reel
 pkgver=0.7.0
-pkgrel=4
+pkgrel=5
 pkgdesc='Screen recorder and editor with replay, live zoom and webcam overlay'
 arch=('x86_64')
 url='https://github.com/omacom/omareel'
@@ -18,7 +18,8 @@ _patches=('0001-capture-region.patch'
           '0003-camera-ir-filter.patch'
           '0004-doctor-and-hints.patch'
           '0005-editor-background.patch'
-          '0006-reel-paths.patch')
+          '0006-reel-paths.patch'
+          '0007-compositor-input-telemetry.patch')
 source=("${_archive}::https://codeload.github.com/omacom/omareel/tar.gz/${_commit}" "${_patches[@]}")
 sha256sums=('413c03465d9023181c7f2400ed45edc74a457486bb86ca07b9738d09cae3cff7'
             '7d7ffad9ec18d2f894d33a3d56139ab94f51ce8021d0cc70b2305f5ce0b643a1'
@@ -26,7 +27,8 @@ sha256sums=('413c03465d9023181c7f2400ed45edc74a457486bb86ca07b9738d09cae3cff7'
             '3eb142b8030b621b985d0bc5ae3dcf36ecd1ba4af788dab3182f582f43061611'
             '529e80df78bad4dc775a7d9575366e7edbaf7a2bf98242b7a375aa34dbc18592'
             'c0e0dd3a19bdae5aac57e0c86017c6e6541af31e8d8b8aa9058830e94009875b'
-            '900362cb5760584062dabbcbba05662b3a9d4e91106ecc52ca5c445736fcd79e')
+            '900362cb5760584062dabbcbba05662b3a9d4e91106ecc52ca5c445736fcd79e'
+            '1b5022b89c46468dcd936b3e2b41dbbe324f2026b894739d319f481a47738fcc')
 
 prepare() {
   cd "$srcdir/omareel-${_commit}"

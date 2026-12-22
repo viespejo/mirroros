@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 # desktop/recording through configure with disposable roots and package/build doubles.
+bats_require_minimum_version 1.5.0
 load ../../support
 
 setup() {
@@ -19,7 +20,7 @@ printf 'pacman %s\n' "$*" >> "$CFG_TEST_CALLS"
 root="$CFG_TEST_REEL_ROOT"
 installed=$(cat "$CFG_TEST_INSTALLED/reel" 2> /dev/null || true)
 # Like pacman, reject plugin files still owned by a reel release that this transaction does not replace.
-if [[ "$installed" == 0.7.0-3 && "$*" == */reel-hyprland-plugin-* && "$*" != */reel-0.7.0-4-* ]]; then
+if [[ "$installed" == 0.7.0-3 && "$*" == */reel-hyprland-plugin-* && "$*" != */reel-0.7.0-5-* ]]; then
   printf 'error: failed to commit transaction (conflicting files)\n' >&2
   exit 1
 fi
@@ -65,7 +66,7 @@ EOF
 
 teardown() { cfg_test_teardown; }
 
-reel_package() { printf '%s/.cache/mirroros/reel/reel-0.7.0-4-x86_64.pkg.tar.zst' "$CFG_TEST_HOME"; }
+reel_package() { printf '%s/.cache/mirroros/reel/reel-0.7.0-5-x86_64.pkg.tar.zst' "$CFG_TEST_HOME"; }
 plugin_package() { printf '%s/.cache/mirroros/reel-hyprland-plugin/reel-hyprland-plugin-0.7.0-1-x86_64.pkg.tar.zst' "$CFG_TEST_HOME"; }
 
 @test "running configure builds both packages as the user, verifies the bridge, and reruns unchanged" {
@@ -75,7 +76,7 @@ plugin_package() { printf '%s/.cache/mirroros/reel-hyprland-plugin/reel-hyprland
   grep -qxF 'runuser -u alice' "$CFG_TEST_CALLS"
   grep -qxF 'makepkg --force --noconfirm --nocolor' "$CFG_TEST_CALLS"
   grep -qxF "pacman -U --needed --noconfirm -- $(reel_package) $(plugin_package)" "$CFG_TEST_CALLS"
-  grep -qx $'reel\t0.7.0-4\tlocal' "$CFG_TEST_DIR/first/packages.tsv"
+  grep -qx $'reel\t0.7.0-5\tlocal' "$CFG_TEST_DIR/first/packages.tsv"
   grep -qx $'reel-hyprland-plugin\t0.7.0-1\tlocal' "$CFG_TEST_DIR/first/packages.tsv"
   grep -q $'^reel\thttps' "$CFG_TEST_DIR/first/sources.tsv"
   grep -q $'^reel-hyprland-plugin\thttps' "$CFG_TEST_DIR/first/sources.tsv"
@@ -86,7 +87,7 @@ plugin_package() { printf '%s/.cache/mirroros/reel-hyprland-plugin/reel-hyprland
   [ "$status" -eq 0 ]
   [[ "$output" == *'desktop/recording: unchanged'* ]]
   cfg_test_no_install
-  ! grep -Eq '^(pacman -U |makepkg )' "$CFG_TEST_CALLS"
+  run ! grep -Eq '^(pacman -U |makepkg )' "$CFG_TEST_CALLS"
   rm "$CFG_TEST_HOME/.local/state/omarchy/current/theme"
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/conflict"
   [ "$status" -ne 0 ]
@@ -115,7 +116,7 @@ plugin_package() { printf '%s/.cache/mirroros/reel-hyprland-plugin/reel-hyprland
   [ "$status" -eq 0 ] || { cat "$CFG_TEST_DIR/rebuild/configure.log" >&3; return 1; }
   [[ "$output" == *'desktop/recording: changed'* ]]
   grep -qxF 'build reel-hyprland-plugin' "$CFG_TEST_CALLS"
-  ! grep -qxF 'build reel' "$CFG_TEST_CALLS"
+  run ! grep -qxF 'build reel' "$CFG_TEST_CALLS"
   grep -qxF "pacman -U --noconfirm -- $(plugin_package)" "$CFG_TEST_CALLS"
   [ "$(< "$plugin.hash")" = "$CFG_TEST_REEL_COMMIT" ]
 }
@@ -131,7 +132,7 @@ plugin_package() { printf '%s/.cache/mirroros/reel-hyprland-plugin/reel-hyprland
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/transition"
   [ "$status" -eq 0 ] || { cat "$CFG_TEST_DIR/transition/configure.log" >&3; return 1; }
   [ "$(grep -c '^pacman -U ' "$CFG_TEST_CALLS")" -eq 1 ]
-  [ "$(< "$CFG_TEST_INSTALLED/reel")" = 0.7.0-4 ]
+  [ "$(< "$CFG_TEST_INSTALLED/reel")" = 0.7.0-5 ]
   [ "$(< "$CFG_TEST_INSTALLED/reel-hyprland-plugin")" = 0.7.0-1 ]
 }
 
@@ -144,10 +145,10 @@ plugin_package() { printf '%s/.cache/mirroros/reel-hyprland-plugin/reel-hyprland
   run env MIRROROS_MAINTENANCE_RECIPES='' "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/unapproved"
   [ "$status" -ne 0 ]
   grep -q 'reel-hyprland-plugin needs a build outside the approved maintenance plan' "$CFG_TEST_DIR/unapproved/configure.log"
-  ! grep -Eq '^(pacman -U |makepkg )' "$CFG_TEST_CALLS"
+  run ! grep -Eq '^(pacman -U |makepkg )' "$CFG_TEST_CALLS"
   run env MIRROROS_MAINTENANCE_RECIPES=reel-hyprland-plugin "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/approved"
   [ "$status" -eq 0 ] || { cat "$CFG_TEST_DIR/approved/configure.log" >&3; return 1; }
-  ! grep -qxF 'build reel' "$CFG_TEST_CALLS"
+  run ! grep -qxF 'build reel' "$CFG_TEST_CALLS"
   grep -qxF "pacman -U --noconfirm -- $(plugin_package)" "$CFG_TEST_CALLS"
   sum=$(sha256sum < "$CFG_SOURCE_ROOT/capabilities/desktop/recording/reel-hyprland-plugin/PKGBUILD")
   grep -qxF "reel-hyprland-plugin"$'\t'"0.7.0-1"$'\t'"${sum%% *}" "$CFG_TEST_DIR/approved/local-rebuilds.tsv"

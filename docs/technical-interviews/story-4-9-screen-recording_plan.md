@@ -55,17 +55,13 @@ qualification stays pending. [DEC-004, DEC-010, RISK-001, RISK-002, NOTE-001]
 
 ## Input telemetry
 
-Reel's click auto-zooms, click rings, editor shortcut keys and probably its synthetic cursor depend on evdev telemetry
-that the engine reads in the user's process, which upstream obtains by adding the user to the `input` group. MirrorOS
-does not grant that group, because it would let every user process read every keyboard permanently. It follows the
-ADR 0033 Kanata pattern instead: a dedicated system user receives the keyboard and pointer event nodes through a udev
-rule, a reviewed helper under that UID reads evdev and publishes only clicks, wheel, taps and modifier shortcuts,
-never typing text, on a Unix socket restricted to the session user, the helper runs only while a take records or is
-bound to the graphical session through a narrow polkit rule with the ADR 0033 logind check, and an engine patch makes
-Reel read that socket instead of `/dev/input`. Unlike Kanata it must cover every keyboard and pointer, including
-hotplugged devices. Compositor-sourced events were considered, but Hyprland offers no general Lua mouse-button event.
-This needs its own ADR, 0050, with a privilege prototype gate, delivered in its own gated section of this plan;
-until then Reel records without input telemetry. [DEC-005, DEC-009]
+Reel's cursor, click auto-zooms, click rings and editor shortcut keys depend on telemetry that upstream reads from
+`/dev/input` in the user's process, which requires the `input` group. MirrorOS does not grant that group, because it
+would let every user process read every keyboard permanently. Instead, during each take Reel installs a temporary Lua
+controller in Hyprland that records clicks and Ctrl/Alt/Super shortcuts, discards every other key before
+writing anything and leaves input to applications unchanged. Reel samples the cursor position itself. This adds no
+privilege and replaces the evdev helper first chosen on the ADR 0033 pattern. ADR 0050 records it and was accepted
+after its prototype gate; until it is implemented, Reel records without input telemetry. [DEC-018, DEC-005, DEC-009]
 
 ## Compositor plugin
 
@@ -108,7 +104,7 @@ plugin and the validation venue; it is drafted `Proposed`, and Reel implementati
 then builds the pinned `0d8ed4d` tree through a local recipe (the Go engine from source without `reel-native`, the
 Qt/Rust editor and the plugin) with dependencies and provenance, and integration patches the Omarchy commands and
 theme paths, ports the panel into the shell and adds the Capture menu entry, keybindings and notifications. The input
-telemetry section follows ADR 0050, modelled on ADR 0033 with a privilege prototype gate, and starts only after that
+telemetry section follows ADR 0050, with a prototype gate, and starts only after that
 ADR is accepted; a blocked section does not hold the earlier ones. Documentation and verification close the plan, and
 re-pinning to the `omacom/reel` release is maintenance once it exists. [DEC-009, TODO-005]
 
@@ -121,8 +117,8 @@ and the ADR 0050 gate. The reference VM keeps configure convergence with an unch
 target-root contract tests, and the clean installation stays transferred to the Story 4.8 closure. T14s results do not
 qualify the Framework target. To avoid harming the current host, each checkpoint first confirms a Limine
 pre-transaction snapshot entry, records an inventory of changes and documents rollback: the privileged files ship in
-recipe packages so removing them reverts them, the plugin unloads with `hyprctl plugin unload`, the helper is
-session-bound, and `sudo` runs in a tmux window as `.agents/lab-access.md` prescribes. [DEC-010, RISK-002]
+recipe packages so removing them reverts them, the plugin unloads with `hyprctl plugin unload`, telemetry is
+limited to a take, and `sudo` runs in a tmux window as `.agents/lab-access.md` prescribes. [DEC-010, RISK-002]
 
 ## Bar widget and panel
 
@@ -203,8 +199,8 @@ notices; `docs/architecture.md` and the ADR index reference both ADRs. [DEC-016]
 Automated tests pin the recipe and prove the patches apply cleanly, check the `capture-region` contract with fake
 `slurp` and `hyprctl`, the infrared filter, notification app names, the closed menu action and smoke run, binding
 uniqueness, the widget position, `qmllint` of the ported QML and the `desktop/recording` step in both configure
-contexts with the unprivileged in-target build; the ADR 0050 section adds a helper test proving typing keys are never
-emitted and contracts for its polkit rule, udev rule and unit. The reference VM runs configure and an unchanged rerun.
+contexts with the unprivileged in-target build; the ADR 0050 section adds tests proving typing keys are never
+written and that its Hyprland controller is removed. The reference VM runs configure and an unchanged rerun.
 On the host, checkpoint A follows delivery and integration and covers KMS capture of a monitor, window and area,
 desktop and microphone audio, pause, the infrared-free webcam overlay, replay, live zoom with the plugin and no baked
 cursor or reload, the editor with MP4 and GIF export, notifications under Do Not Disturb, the keyboard panel and the

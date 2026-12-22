@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Prototype only: plan 01-05 track 9 (ADR 0050). Never used by production paths.
+# No sudo, no installation, no configuration files changed.
+set -euo pipefail
+dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+log=$XDG_RUNTIME_DIR/reel-input-trial.log
+
+case "${1:-}" in
+  start) umask 077; rm -f -- "$log"; install -m 600 /dev/null "$log"
+         hyprctl eval "dofile('$dir/controller.lua')"; cat -- "$log" ;;
+  stop) hyprctl eval 'if ReelInputTrialStop then ReelInputTrialStop() end'
+        printf 'trial binds left: '; hyprctl binds | grep -c 'Reel input trial' || true ;;
+  status) printf 'trial binds: '; hyprctl binds | grep -c 'Reel input trial' || true ;;
+  report) echo 'Events by type and held modifiers:'; awk '$1 == "pointer" { n[$2 " " $5]++ } $1 == "key" { n["key-" $3]++ }
+            END { for (k in n) print "  " k, n[k] }' "$log" | sort
+          echo 'Shortcuts (evdev code, modifiers):'; awk '$1 == "key" && $3 == "down" { print "  " $2, $4 }' "$log"
+          grep -E '^(dropped|stopped)' "$log" || echo 'still running' ;;
+  *) echo "Usage: ${0##*/} start|stop|status|report" >&2; exit 2 ;;
+esac

@@ -49,6 +49,19 @@ passes the recipe and patches to the selected build user in both contexts; only 
 6. `0006-reel-paths.patch`: share `$XDG_CONFIG_HOME/reel/reel.json` between recorder and editor, and use
    `$XDG_STATE_HOME/reel` for durable state and the runtime fallback. The editor uses the same fallback to find
    the live recorder lock; legacy settings and recording lookup are unchanged.
+7. `0007-compositor-input-telemetry.patch`: replace every `/dev/input` reader with a take-scoped Hyprland controller
+   ([ADR 0050](../../../docs/adr/0050-compositor-sourced-input-telemetry-for-reel.md)). `internal/inputsource` embeds
+   `controller.lua`, installs it with `hyprctl eval` once the encoder runs, reinstalls it after `configreloaded`, and
+   removes it and its `0600` file `$XDG_RUNTIME_DIR/reel/session.input` on every way out of the take. The controller
+   also removes itself 20 seconds after its last renewal, in case Reel is killed. Reel samples `cursorpos` at up to
+   125 Hz with or without the controller. The session files keep upstream's format, so saving and the editor are
+   unchanged.
+   - The presses of Ctrl, Alt and Super themselves are recorded, as upstream does: without a readable layout, the
+     editor shows Alt shortcuts only when it sees Left Alt pressed.
+   - The controller recognises modifiers by physical key. Reel repeats the filter with the active layout, which
+     discards typing when that layout turns one of those keys into AltGr. If the layout cannot be read, only the
+     controller's filter applies. A modifier moved to another key is not recognised, so its shortcuts are missing.
+   - Mouse binds carry no time, so events are stamped when read, every 8 ms.
 
 ## Arch packages
 

@@ -27,6 +27,21 @@
   [shell record](../capabilities/desktop/shell/UPSTREAM.md#capture-extras-plan-02-41), and
   [MIT notice](../capabilities/desktop/compositor/providers/hyprland/capture-extras/LICENSE.omarchy).
 
+## Screen recording
+
+- **Projects:** [Reel/Omareel](https://github.com/omacom/omareel), [Omarchy](https://github.com/omacom/omarchy).
+- **License (SPDX):** `MIT`. Reel's bundled third-party components keep their own licenses.
+- **Incorporated material:** Reel's bar widget, panel, countdown, webcam preview and paste helper, adapted into the
+  desktop shell; its suggested key choices, adapted into the Hyprland bindings; and local patches over its source, which
+  is downloaded and checksum-verified at build time, not stored. Omarchy's region picker, adapted as the Hyprland
+  provider's `capture-region`.
+- **Notices and provenance:** The packages install Reel's MIT notice, and `reel` also installs its third-party licenses.
+  See the [recording sources](../capabilities/desktop/recording/sources.md),
+  [shell record](../capabilities/desktop/shell/UPSTREAM.md),
+  [Reel MIT notice](../capabilities/desktop/shell/sources.md#reel-mit-notice),
+  [picker record](../capabilities/desktop/compositor/providers/hyprland/UPSTREAM.md#reel-region-picker-story-49-plan-01-05) and
+  [Omarchy MIT notice](../capabilities/desktop/compositor/providers/hyprland/capture-extras/LICENSE.omarchy).
+
 ## Policy
 
 This index covers all externally incorporated material in the repository. Each entry records the project, its SPDX license identifier, the material incorporated into MirrorOS, and a link to a detailed provenance record. Version-specific values belong in that provenance record and are not duplicated in this index.

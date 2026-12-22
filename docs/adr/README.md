@@ -76,6 +76,10 @@ The maintainer separately accepted the documented C920 limitations for the Story
 recording panel to ADR 0025 and bounds Reel's provider pin, local state, capture privilege, on-demand compositor
 plugin and native validation venue. Input telemetry is deferred to ADR 0050.
 
+[ADR 0050: Compositor-Sourced Input Telemetry for Reel](0050-compositor-sourced-input-telemetry-for-reel.md) is
+Accepted. It supplies Reel's clicks and shortcuts from a take-scoped Hyprland controller, without access to
+input devices or a new privilege.
+
 ## Authentication agent extension
 
 [ADR 0030: Shell-Hosted Polkit Agent and Fingerprint](0030-shell-hosted-polkit-agent-and-fingerprint.md) is

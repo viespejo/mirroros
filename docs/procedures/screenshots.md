@@ -15,7 +15,7 @@ second-press dismissal; 1 means capture failure; 2 means usage error. Success an
 
 - PRINT or SUPER+CTRL+ALT+C opens smart capture; pressing again dismisses a running overlay.
 - SUPER+CTRL+C opens Capture in the existing session menu. Trigger → Capture contains **Screenshot**,
-  **Screenshot with annotation**, **Text**, **QR Code** and **Color**, in that order. The aliases `capture`
+  **Screenshot with annotation**, **Screen recording**, **Recordings**, **Text**, **QR Code** and **Color**, in that order. The aliases `capture`
   and `screenshot` resolve to the submenu. Capture has a wider,
   screen-clamped card; its actions close the menu and immediately dispatch fixed argv. The Hyprland provider
   disables animations only for `mirroros-menu`, following Omarchy, so a closing-menu fade does not enter the capture.
@@ -24,7 +24,8 @@ second-press dismissal; 1 means capture failure; 2 means usage error. Success an
   region, window, full-screen and scrolling capture without additional shortcuts. Scroll selects a region and
   direction, stitches the scrolled content, then allows annotation. In the selector, `A` or `E` toggles annotation
   before output; the guide shows whether it is enabled. Defaults remain automatic save/copy without annotation.
-- SUPER+PRINT opens Color and SUPER+ALT+PRINT starts direct OCR. QR Code has no dedicated shortcut. Recording is excluded.
+- SUPER+PRINT opens Color and SUPER+ALT+PRINT starts direct OCR. QR Code has no dedicated shortcut.
+  For video, see [screen recording](screen-recording.md).
 
 Normal capture uses upstream autosave and copy defaults: a flattened PNG in the XDG Pictures directory's
 `Screenshots` child (normally `~/Pictures/Screenshots`), plus the current clipboard. The managed filename is

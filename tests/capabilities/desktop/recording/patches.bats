@@ -27,8 +27,8 @@ setup() {
   grep -qF 'DREEL_BUILD_HYPRLAND_PLUGIN=OFF' "$recipe"
 }
 
-@test "the six integration patches are listed in order and checksummed" {
-  [ "${_patches[*]}" = '0001-capture-region.patch 0002-notifications.patch 0003-camera-ir-filter.patch 0004-doctor-and-hints.patch 0005-editor-background.patch 0006-reel-paths.patch' ]
+@test "the seven integration patches are listed in order and checksummed" {
+  [ "${_patches[*]}" = '0001-capture-region.patch 0002-notifications.patch 0003-camera-ir-filter.patch 0004-doctor-and-hints.patch 0005-editor-background.patch 0006-reel-paths.patch 0007-compositor-input-telemetry.patch' ]
   local index
   for index in "${!_patches[@]}"; do
     [ "${source[index + 1]}" = "${_patches[index]}" ]
@@ -48,5 +48,9 @@ setup() {
   done
   cd "$tree"
   run rg -n 'omarchy-(capture-region|notification-send|osd|pkg-add|capture-webcam-list)' recorder qml editor/crates --glob '!*_test.go' --glob '!**/tests/**'
+  [ "$status" -eq 1 ]
+  # Input telemetry comes from Hyprland; no device access may remain in the engine.
+  [ ! -e recorder/internal/telemetry/evdev.go ]
+  run rg -n '"/dev/input|EVIOC|input group' recorder --glob '*.go'
   [ "$status" -eq 1 ]
 }

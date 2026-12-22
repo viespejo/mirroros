@@ -715,8 +715,9 @@ control persistence across device resume or another application's capture is not
 
 [ADR 0049: Screen Recording with Reel](adr/0049-screen-recording-with-reel.md) is Accepted. It extends the owned
 shell's panel list with Reel and bounds its local state, the Arch package's KMS capture privilege, the on-demand
-Hyprland plugin and native validation. Implementation and validation remain with plan 01-05; input telemetry is
-deferred to ADR 0050.
+Hyprland plugin and native validation. Implementation and validation remain with plan 01-05; input telemetry
+follows [ADR 0050](adr/0050-compositor-sourced-input-telemetry-for-reel.md), which is Accepted: a take-scoped Hyprland
+controller without access to input devices or a new privilege.
 
 Do not rewrite simple shell operations in JavaScript for uniformity. Do not retain complex parsing or state models in Bash when JavaScript materially reduces risk.
 
