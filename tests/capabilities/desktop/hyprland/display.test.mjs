@@ -53,10 +53,16 @@ esac
 [[ "\${BACKLIGHT:-}" != '' ]] || exit 1
 printf 'intel_backlight,backlight,48000,%s%%,96000\\n' "$BACKLIGHT"
 `, { mode: 0o755 });
+  // The probe exits LID_STATUS (0 closed) and records whether the display lock was held when it ran.
+  fs.writeFileSync(path.join(dir, 'lid-closed'), `#!/usr/bin/bash
+if flock -n "$XDG_RUNTIME_DIR/mirroros-display.lock" true; then printf 'lid unlocked\\n'; else printf 'lid locked\\n'; fi >> "$TEST_DIR/calls"
+exit "\${LID_STATUS:-1}"
+`, { mode: 0o755 });
   return dir;
 }
 function env(dir, options = {}) {
-  return { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH}`, TEST_DIR: dir, XDG_RUNTIME_DIR: dir, ...options };
+  return { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH}`, TEST_DIR: dir, XDG_RUNTIME_DIR: dir,
+    MIRROROS_LID_CLOSED: path.join(dir, 'lid-closed'), ...options };
 }
 function run(args, monitors = [internal, external], options = {}, record) {
   const dir = fixture(monitors);
@@ -79,7 +85,7 @@ function run(args, monitors = [internal, external], options = {}, record) {
 
 test('invalid argv is rejected before contacting Hyprland', () => {
   for (const args of [[], ['unknown'], ['laptop', 'extra'], ['mirror', 'extra'], ['scale'], ['scale', 'up', 'extra'], ['scale', '5'], ['scale', '0.5'], ['scale', '1.25;bad()'], ['clamshell'], ['clamshell', 'toggle'],
-    ['clamshell', 'open', 'extra'], ['output'], ['output', 'eDP-1'], ['output', 'eDP-1', 'toggle'], ['output', 'bad name', 'off'],
+    ['clamshell', 'open', 'extra'], ['clamshell', 'sync', 'extra'], ['output'], ['output', 'eDP-1'], ['output', 'eDP-1', 'toggle'], ['output', 'bad name', 'off'],
     ['output', 'HDMI-A-1")', 'off'], ['output', 'eDP-1', 'off', 'extra'], ['state', 'extra']]) {
     const result = run(args);
     assert.equal(result.status, 2, args.join(' '));
@@ -120,6 +126,27 @@ test('clamshell leaves undocked suspend to logind, disables docked panel, and re
   const opened = run(['clamshell', 'open'], [{ ...internal, disabled: true }, external]);
   assert.equal(opened.status, 0, opened.stderr);
   assert.match(opened.actions, /disabled = false/);
+});
+
+test('clamshell sync disables the panel only with the lid closed and an active external display', () => {
+  const closed = run(['clamshell', 'sync'], undefined, { LID_STATUS: '0' });
+  assert.equal(closed.status, 0, closed.stderr);
+  assert.equal(closed.actions, 'hl.monitor({ output = "eDP-1", disabled = true }); ');
+  assert.match(closed.calls, /^lid locked$/m);
+  assert.doesNotMatch(closed.calls, /reload/);
+  for (const [monitors, options] of [
+    [[internal, external], { LID_STATUS: '1' }],
+    [[internal, external], { MIRROROS_LID_CLOSED: '/nonexistent/lid-closed' }],
+    [[internal], { LID_STATUS: '0' }],
+    [[internal, { ...external, disabled: true }], { LID_STATUS: '0' }],
+    [[{ ...internal, disabled: true }, external], { LID_STATUS: '0' }],
+    [[external], { LID_STATUS: '0' }],
+  ]) {
+    const result = run(['clamshell', 'sync'], monitors, options);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.equal(result.actions, '');
+  }
 });
 
 test('no internal display or usable external display is reported unavailable rather than blanking', () => {

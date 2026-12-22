@@ -39,6 +39,7 @@ hl = {
     out[#out + 1] = keys .. "\\t" .. tostring(opts and opts.description) .. "\\t" .. table.concat(flags, ",") .. "\\t" .. text
   end,
   config = function() end, dispatch = function() end, get_config = function() end, layer_rule = function() end,
+  on = function() end,
 }
 local mode = arg[1]
 for load = 1, 2 do
@@ -325,6 +326,26 @@ test('hardware bindings use only owned commands with the approved chords and opt
   const entry = fs.readFileSync(path.join(provider, 'hyprland.lua'), 'utf8');
   assert.ok(entry.indexOf('/hypr/defaults.lua') < entry.indexOf('/hypr/hardware-bindings.lua'));
   assert.ok(entry.indexOf('/hypr/hardware-bindings.lua') < entry.indexOf('/hypr/personal-loader.lua'));
+});
+
+test('a configuration reload syncs the clamshell state only once monitors exist', { skip: !lua && 'no Lua interpreter' }, () => {
+  execFileSync(lua, ['-e', `
+    local events, commands, monitors = {}, {}, {}
+    MirrorOSKeys = { staged = true, bind = function() end }
+    hl = {
+      dsp = { exec_cmd = function(command) return command end },
+      on = function(name, fn) assert(events[name] == nil); events[name] = fn end,
+      get_monitors = function() return monitors end,
+      exec_cmd = function(command) commands[#commands + 1] = command end,
+    }
+    dofile(arg[1] .. '/hardware-bindings.lua')
+    assert(#commands == 0)
+    events['config.reloaded']()
+    assert(#commands == 0)
+    monitors = { {} }
+    events['config.reloaded']()
+    assert(#commands == 1 and commands[1] == '/usr/share/mirroros/hardware/display clamshell sync')
+  `, '-', provider], { input: '', encoding: 'utf8' });
 });
 
 test('personal registry additions require a new export and reject product chords', { skip: !lua && 'no Lua interpreter' }, () => {

@@ -30,7 +30,8 @@ Both stacks place `auth [success=1 default=ignore] pam_exec.so quiet /usr/share/
 immediately before `auth sufficient pam_fprintd.so`, followed by the vendor `system-auth` includes. With the lid
 closed the gate skips exactly `pam_fprintd`; any other result, including a probe error, continues to `pam_fprintd`
 and then the password. Without enrolled prints `pam_fprintd` returns at once and the password prompt follows.
-`lid-closed` is the only MirrorOS-owned code in a PAM stack; `pam_exec` needs its literal root-owned path.
+`lid-closed` is the only MirrorOS-owned code in a PAM stack; `pam_exec` needs its literal root-owned path. The
+Hyprland provider's `display clamshell sync` also runs it, unprivileged and with the same contract.
 
 The `polkit` package (128-1) ships its stack as `/usr/lib/pam.d/polkit-1`; a file in `/etc/pam.d` takes precedence,
 so configure creates `/etc/pam.d/polkit-1` with the same four `system-auth` includes after the gate and

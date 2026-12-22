@@ -186,6 +186,14 @@ Command interface (active graphical session required):
   only the internal panel when an external output is active; undocked close leaves suspend and lock to logind
   and hypridle. Open explicitly restores the panel with `disabled = false`. Mirrors are detached before their
   source is disabled so the external output remains usable.
+- `display clamshell sync` repeats `close` after a configuration reload, which reapplies the monitor rules and so
+  re-enables the panel. It acts only when `/usr/share/mirroros/hardware/lid-closed` (`system/fingerprint`) reports a
+  closed lid, read inside the lock; with the lid open or unknown, no active external output, no internal panel or
+  the panel already disabled it changes nothing and exits 0. `hardware-bindings.lua` runs it on the native
+  `config.reloaded` event. In Hyprland 0.57.2 (source commit `11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947`) a reload
+  applies the monitor rules before emitting that event, and loading or unloading a plugin schedules a reload. The
+  event also fires on the first load and under `--verify-config`, so the hook requires an existing monitor; a
+  deferred `hl.timer` is not used because it crashes `--verify-config`.
 
 Every mutating action runs under one `flock` on `$XDG_RUNTIME_DIR/mirroros-display.lock` (10 s wait, otherwise
 unavailable); the monitor state is read, validated and applied in a single `hyprctl eval` inside the lock, so
@@ -198,7 +206,8 @@ re-reads settled state, and the panel's refresh on exit shows the result (labora
 `bin/omarchy-hyprland-monitor-scaling` clean-scale rule and `bin/omarchy-monitor-state` fields as behavior
 references only; no upstream code, text-size, DDC, Apple or audit-log path is incorporated.
 
-All actions are runtime-only and disappear on reload or reboot. No monitor configuration is written, no
+All actions are runtime-only and disappear on reload or reboot; only the lid-closed state is applied again, by
+`clamshell sync`. No monitor configuration is written, no
 session process is restarted or reloaded, and no persistent layout manager or hotplug watcher is introduced.
 Native monitor-rule defaults apply to omitted fields; runtime layout changes are not a backup of personal rules.
 Unsafe connector names and invalid arguments are rejected before mutation; absent hardware is unavailable.

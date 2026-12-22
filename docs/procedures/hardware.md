@@ -185,7 +185,10 @@ setting. The display panel offers the same toggle
 these helpers do not introduce a persistent layout editor. Lid close with an external monitor disables only the
 internal panel; lid open restores it explicitly. Without an external monitor, logind's suspend behavior remains.
 Runtime layout/scale changes disappear on configuration reload or a new session and never rewrite `monitors.lua`
-or `personal-monitors.lua`. Untrusted connector names are rejected before mutation.
+or `personal-monitors.lua`. A reload, including the one from a theme change, re-enables the internal panel; with the
+lid closed and an external monitor active it is disabled again right after and may light up briefly. A panel turned
+off with the lid open comes back on after a reload. Starting a session with the lid already closed is not covered.
+Untrusted connector names are rejected before mutation.
 
 Power-profile changes are occasional terminal actions, not reserved frequent-action bindings:
 

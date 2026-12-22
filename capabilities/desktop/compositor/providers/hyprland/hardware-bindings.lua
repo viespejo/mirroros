@@ -32,4 +32,10 @@ MirrorOSKeys.bind("display.scale-down", "SUPER + ALT + slash", "Decrease monitor
 MirrorOSKeys.bind("display.lid-close", "switch:on:Lid Switch", "Clamshell close", action("display clamshell close"), { locked = true, launchable = false })
 MirrorOSKeys.bind("display.lid-open", "switch:off:Lid Switch", "Clamshell open", action("display clamshell open"), { locked = true, launchable = false })
 
+-- A reload reapplies the monitor rules, which re-enables a panel disabled by the lid switch. The event also fires on
+-- the first load and under --verify-config, before any monitor exists; the command must not run then.
+hl.on("config.reloaded", function()
+    if #hl.get_monitors() > 0 then hl.exec_cmd(hardware .. "display clamshell sync") end
+end)
+
 if not MirrorOSKeys.staged then MirrorOSKeys.export() end

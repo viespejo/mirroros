@@ -6,7 +6,7 @@
 set -Eeuo pipefail
 
 usage() {
-  printf 'Usage: display laptop|mirror|scale up|down|<value>|clamshell close|open|output <name> on|off|state\n' >&2
+  printf 'Usage: display laptop|mirror|scale up|down|<value>|clamshell close|open|sync|output <name> on|off|state\n' >&2
   exit 2
 }
 unavailable() { printf 'Display unavailable: %s\n' "$1" >&2; exit 4; }
@@ -15,7 +15,7 @@ action="$1"
 case "$action" in
   laptop|mirror) (( $# == 1 )) || usage ;;
   scale) (( $# == 2 )) && [[ "$2" == up || "$2" == down || "$2" =~ ^[1-4]([.][0-9]{1,6})?$ ]] || usage ;;
-  clamshell) (( $# == 2 )) && [[ "$2" == close || "$2" == open ]] || usage ;;
+  clamshell) (( $# == 2 )) && [[ "$2" == close || "$2" == open || "$2" == sync ]] || usage ;;
   output) (( $# == 3 )) && [[ "$2" =~ ^[A-Za-z0-9._-]+$ && ( "$3" == on || "$3" == off ) ]] || usage ;;
   state) (( $# == 1 )) || usage ;;
   *) usage ;;
@@ -30,6 +30,8 @@ if [[ "$action" != state ]]; then
 fi
 record_action=''
 record_json=''
+# The override exists for tests only.
+lid_closed="${MIRROROS_LID_CLOSED:-/usr/share/mirroros/hardware/lid-closed}"
 if ! monitors=$(hyprctl monitors all -j); then unavailable 'cannot query the graphical session.'; fi
 # Validate every connector before constructing Lua, including outputs created by untrusted clients.
 if ! jq -e 'type == "array" and all(.[]; (.name | type == "string" and test("^[A-Za-z0-9._-]+\\z"))
@@ -91,8 +93,14 @@ unmirror() {
 }
 case "$action" in
   laptop|clamshell)
+    # After a configuration reload: repeat `close` only if the lid is closed now, read inside the lock so a
+    # concurrent `open` is not undone from an older reading. An unknown lid state counts as open.
+    if [[ "$action" == clamshell && "$2" == sync ]]; then
+      [[ -n "$internal" ]] && "$lid_closed" 2> /dev/null || exit 0
+    fi
     [[ -n "$internal" ]] || unavailable 'no internal laptop display.'
     disabled=$(jq -r --arg name "$internal" '.[] | select(.name == $name) | .disabled == true' <<< "$monitors")
+    [[ "${2:-}" != sync || "$disabled" != true ]] || exit 0
     if [[ "$action" == clamshell && "$2" == open ]] || [[ "$action" == laptop && "$disabled" == true ]]; then
       restore_internal
     else
