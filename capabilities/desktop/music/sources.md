@@ -12,6 +12,8 @@
 - `build-cliamp` follows the MirrorOS-owned `desktop/files/build-strata` pattern. The target user builds with `makepkg`
   in `$XDG_CACHE_HOME/mirroros/cliamp` (default: `~/.cache/mirroros/cliamp`), without dependency installation. Configure
   installs only the resulting package with privileges, including when building inside the installer target.
+- `cliamp` is registered in `system/maintenance/external-packages.json`; maintenance rebuilds it when its recipe or
+  builder changes.
 
 ## Arch packages
 

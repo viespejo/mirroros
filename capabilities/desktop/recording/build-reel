@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# Runs as the target user through cfg_user_script: bash -s -- build <base64 recipe> [<base64 patch archive>].
+# Output: "built <package path>" for privileged installation by configure.
+set -Eeuo pipefail
+
+mode=${1:?}
+recipe=${2:?}
+sources=${3-}
+[[ "$mode" == build ]] || exit 6
+name=$(printf '%s' "$recipe" | base64 -d | awk -F= '$1 == "pkgname" { print $2; exit }')
+case "$name" in reel|reel-hyprland-plugin) ;; *) exit 6 ;; esac
+cache_home="${XDG_CACHE_HOME:-$HOME/.cache}"
+[[ "$cache_home" == /* ]] || exit 6
+packages="$cache_home/mirroros/$name"
+staging=''
+
+fail() { printf 'recording: %s\n' "$*" >&2; exit 4; }
+
+cleanup() {
+  [[ -z "$staging" || "$staging" != "$packages"/.build.* ]] || rm -rf -- "$staging"
+  return 0
+}
+trap cleanup EXIT
+trap 'exit 3' INT
+trap 'exit 5' TERM HUP
+
+(( EUID != 0 )) || fail 'the recipe must be built as the target user, not root'
+command -v makepkg > /dev/null 2>&1 || fail 'makepkg is missing; install base-devel before rerunning'
+mkdir -p -- "$packages"
+[[ ! -L "$packages" && -O "$packages" ]] || fail "$packages is not an owned directory; preserved unchanged"
+staging="$(mktemp -d "$packages/.build.XXXXXXXX")"
+printf '%s' "$recipe" | base64 -d > "$staging/PKGBUILD" || fail 'the recipe is not valid base64'
+if [[ -n "$sources" ]]; then
+  printf '%s' "$sources" | base64 -d | tar -xzf - -C "$staging" || fail 'could not unpack the local patches'
+fi
+
+export PKGDEST="$packages" SRCDEST="$staging/sources" BUILDDIR="$staging/build"
+cd "$staging"
+package="$(makepkg --packagelist)" || fail 'the recipe cannot be built on this system'
+[[ "$package" == "$packages"/*.pkg.tar.* && "$package" != *$'\n'* ]] || fail 'unexpected package list from makepkg'
+makepkg --force --noconfirm --nocolor < /dev/null >&2 || fail 'makepkg failed; review its output above'
+[[ -f "$package" ]] || fail "makepkg did not produce $package"
+printf 'built %s\n' "$package"

@@ -1,0 +1,140 @@
+--- a/recorder/internal/webcam/webcams.go
++++ b/recorder/internal/webcam/webcams.go
+@@ -1,6 +1,8 @@
+ package webcam
+
+ import (
++	"encoding/json"
++	"fmt"
+ 	"os"
+ 	"path/filepath"
+ 	"sort"
+@@ -45,12 +47,14 @@
+ 	return platform.Result{Text: strings.Join(lines, "\n")}
+ }
+
+-// listWebcams discovers the camera nodes with the tools Omarchy ships, in order
+-// of preference, and resolves each to its stable by-id link.
++const webcamList = "/usr/share/mirroros/camera/webcam-list"
++
++// listWebcams discovers the camera nodes with the MirrorOS list, falling back
++// to GSR, drops IR nodes and resolves each to its stable by-id link.
+ func listWebcams() []webcamChoice {
+ 	var pairs [][2]string
+-	if platform.ToolAvailable("omarchy-capture-webcam-list") {
+-		if list, err := platform.RunStdout("omarchy-capture-webcam-list"); err == nil {
++	if platform.ToolAvailable(webcamList) {
++		if list, err := platform.RunStdout(webcamList); err == nil {
+ 			pairs = parseOmarchyCameras(list)
+ 		}
+ 	}
+@@ -61,6 +65,19 @@
+ 		}
+ 		pairs = parseGSRCameras(list)
+ 	}
++	ids, err := platform.RunStdout("/usr/share/mirroros/camera/camera-control", "ir-nodes")
++	if err != nil {
++		return []webcamChoice{}
++	}
++	dump, err := platform.RunStdout("pw-dump")
++	if err != nil {
++		return []webcamChoice{}
++	}
++	pairs, err = visibleCameras(pairs, ids, dump)
++	if err != nil {
++		platform.Debugf("webcam: %v", err)
++		return []webcamChoice{}
++	}
+
+ 	cameras := make([]webcamChoice, 0, len(pairs))
+ 	for _, pair := range pairs {
+@@ -74,6 +91,47 @@
+ 	return cameras
+ }
+
++// visibleCameras maps camera-control's PipeWire IDs to V4L2 paths and removes them.
++func visibleCameras(pairs [][2]string, ids, dump string) ([][2]string, error) {
++	var irIDs []int
++	if err := json.Unmarshal([]byte(ids), &irIDs); err != nil {
++		return nil, err
++	}
++	var nodes []struct {
++		ID   int    `json:"id"`
++		Type string `json:"type"`
++		Info struct {
++			Props struct {
++				Path string `json:"api.v4l2.path"`
++			} `json:"props"`
++		} `json:"info"`
++	}
++	if err := json.Unmarshal([]byte(dump), &nodes); err != nil {
++		return nil, err
++	}
++	paths := make(map[int]string)
++	for _, node := range nodes {
++		if node.Type == "PipeWire:Interface:Node" && node.Info.Props.Path != "" {
++			paths[node.ID] = node.Info.Props.Path
++		}
++	}
++	ir := make(map[string]bool)
++	for _, id := range irIDs {
++		path, ok := paths[id]
++		if !ok {
++			return nil, fmt.Errorf("IR camera node %d has no V4L2 path", id)
++		}
++		ir[path] = true
++	}
++	visible := make([][2]string, 0, len(pairs))
++	for _, pair := range pairs {
++		if !ir[pair[0]] {
++			visible = append(visible, pair)
++		}
++	}
++	return visible, nil
++}
++
+ // parseOmarchyCameras reads `"/dev/video0  Some Camera: (usb-...)"`.
+ func parseOmarchyCameras(list string) [][2]string {
+ 	pairs := make([][2]string, 0)
+@@ -89,6 +147,10 @@
+ 		}
+ 		label := strings.TrimSpace(line[split:])
+ 		label = strings.TrimRight(label, ":")
++		// Drop the bus suffix first: its USB path contains colons.
++		if open := strings.LastIndex(label, " ("); open >= 0 && strings.HasSuffix(label, ")") {
++			label = label[:open]
++		}
+ 		if before, _, found := strings.Cut(label, ":"); found {
+ 			label = strings.TrimSpace(before)
+ 		} else {
+--- a/recorder/internal/webcam/webcams_test.go
++++ b/recorder/internal/webcam/webcams_test.go
+@@ -5,14 +5,28 @@
+ 	"testing"
+ )
+
++func TestVisibleCameras(t *testing.T) {
++	pairs := [][2]string{{"/dev/video0", "RGB"}, {"/dev/video2", "IR"}}
++	dump := `[{"id":42,"type":"PipeWire:Interface:Node","info":{"props":{"api.v4l2.path":"/dev/video2"}}}]`
++	got, err := visibleCameras(pairs, "[42]", dump)
++	if want := [][2]string{{"/dev/video0", "RGB"}}; err != nil || !reflect.DeepEqual(got, want) {
++		t.Fatalf("visibleCameras = %#v, %v; want %#v", got, err, want)
++	}
++	if _, err := visibleCameras(pairs, "[43]", dump); err == nil {
++		t.Fatal("an unresolvable IR node must fail classification")
++	}
++}
++
+ func TestParseOmarchyCameras(t *testing.T) {
+ 	list := "/dev/video0  Some Camera: (usb-0000:00:14.0-1)\n" +
+ 		"/dev/video2\tAnother Camera: (usb-2)\n" +
++		"/dev/video4  HD Pro Webcam C920 (usb-0000:06:00.4-2):\n" +
+ 		"\n"
+ 	got := parseOmarchyCameras(list)
+ 	want := [][2]string{
+ 		{"/dev/video0", "Some Camera"},
+ 		{"/dev/video2", "Another Camera"},
++		{"/dev/video4", "HD Pro Webcam C920"},
+ 	}
+ 	if !reflect.DeepEqual(got, want) {
+ 		t.Fatalf("parseOmarchyCameras = %#v, want %#v", got, want)

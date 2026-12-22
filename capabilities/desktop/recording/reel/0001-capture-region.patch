@@ -1,0 +1,69 @@
+--- a/recorder/internal/recorder/target.go
++++ b/recorder/internal/recorder/target.go
+@@ -283,13 +283,19 @@
+ 	return errors.As(err, &exit) && exit.ExitCode() == 1
+ }
+
+-// pickWith runs the shared Omarchy picker. A process.Cancelled pick is ok=false; a
++const captureRegion = "/usr/share/mirroros/compositor/capture-region"
++
++// pickWith runs the MirrorOS picker. A process.Cancelled pick is ok=false; a
+ // broken picker is an error.
+ func pickWith(ctx context.Context) (string, bool, error) {
+-	if !platform.ToolAvailable("omarchy-capture-region") {
+-		return "", false, errors.New("omarchy-capture-region is missing.")
+-	}
+-	result, err := platform.RunContext(ctx, "omarchy-capture-region", "smart", "--match-monitor")
++	return pickWithCommand(ctx, captureRegion)
++}
++
++func pickWithCommand(ctx context.Context, picker string) (string, bool, error) {
++	if !platform.ToolAvailable(picker) {
++		return "", false, errors.New("The MirrorOS screen picker is missing; rerun mirroros-configure.")
++	}
++	result, err := platform.RunContext(ctx, picker, "smart", "--match-monitor")
+ 	if ctx.Err() != nil {
+ 		return "", false, ctx.Err()
+ 	}
+--- a/recorder/internal/recorder/target_test.go
++++ b/recorder/internal/recorder/target_test.go
+@@ -12,20 +12,20 @@
+ 	"github.com/omacom/reel/internal/platform"
+ )
+
+-func fakePicker(t *testing.T, body string) {
++func fakePicker(t *testing.T, body string) string {
+ 	t.Helper()
+ 	dir := t.TempDir()
+-	script := filepath.Join(dir, "omarchy-capture-region")
++	script := filepath.Join(dir, "capture-region")
+ 	if err := os.WriteFile(script, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+ 		t.Fatal(err)
+ 	}
+-	t.Setenv("PATH", dir)
++	return script
+ }
+
+ func TestPickWithStaysQuietOnEscape(t *testing.T) {
+-	fakePicker(t, "exit 1")
+-
+-	raw, picked, err := pickWith(context.Background())
++	picker := fakePicker(t, "test \"$*\" = \"smart --match-monitor\" || exit 99; exit 1")
++
++	raw, picked, err := pickWithCommand(context.Background(), picker)
+ 	if err != nil {
+ 		t.Fatalf("cancelled pick returned an error: %v", err)
+ 	}
+@@ -35,9 +35,9 @@
+ }
+
+ func TestPickWithReportsABrokenPicker(t *testing.T) {
+-	fakePicker(t, "exit 2")
+-
+-	if _, picked, err := pickWith(context.Background()); err == nil || picked ||
++	picker := fakePicker(t, "test \"$*\" = \"smart --match-monitor\" || exit 99; exit 2")
++
++	if _, picked, err := pickWithCommand(context.Background(), picker); err == nil || picked ||
+ 		!strings.Contains(err.Error(), "could not be started") {
+ 		t.Errorf("broken picker = (picked %t, err %v), want a start error", picked, err)
+ 	}

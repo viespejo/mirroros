@@ -178,6 +178,49 @@ bind("cursor.zoom-reset", "SUPER + CTRL + ALT + Z", "Reset zoom", function()
   hl.config({ cursor = { zoom_factor = 1 } })
 end) -- [O]
 
+-- Recording. The CTRL + ALT chords are globally reserved. Physical keys and
+-- hold semantics follow Reel bin/reel-binds.lua (0d8ed4d, MIT).
+bind("recording.toggle", "ALT + PRINT", "Start or stop screen recording", dsp.exec_cmd("reel toggle"))
+bind("recording.pause", "SUPER + ALT + O", "Pause or resume screen recording", dsp.exec_cmd("reel toggle-pause"))
+bind("recording.replay-save", "SUPER + ALT + R", "Save recording replay", dsp.exec_cmd("reel replay save"))
+bind("recording.zoom-in", "CTRL + ALT + code:21", "Zoom recording in", dsp.exec_cmd("reel zoom-in"))
+bind("recording.zoom-out", "CTRL + ALT + code:20", "Zoom recording out", dsp.exec_cmd("reel zoom-out"))
+bind("recording.zoom-reset", "CTRL + ALT + code:19", "Reset recording zoom", dsp.exec_cmd("reel zoom-reset"))
+bind("recording.zoom-toggle", "CTRL + ALT + code:17", "Toggle recording zoom", dsp.exec_cmd("reel zoom-toggle"))
+bind("recording.zoom-scroll-in", "CTRL + ALT + mouse_up", "Scroll to zoom recording in",
+  dsp.exec_cmd("reel zoom-in --step 0.15"), not_launchable)
+bind("recording.zoom-scroll-out", "CTRL + ALT + mouse_down", "Scroll to zoom recording out",
+  dsp.exec_cmd("reel zoom-out --step 0.15"), not_launchable)
+
+-- Keep the stop callback across config reloads, not in an on-disk config.
+if MirrorOSStopRecordingPan then MirrorOSStopRecordingPan() end
+local active_pan
+local function stop_recording_pan()
+  if not active_pan then return end
+  active_pan = nil
+  hl.dispatch(dsp.exec_cmd("reel zoom-pan --stop"))
+end
+MirrorOSStopRecordingPan = stop_recording_pan
+
+local function recording_pan(id, keys, description, command)
+  bind(id, keys, description, function()
+    active_pan = id
+    hl.dispatch(dsp.exec_cmd(command))
+  end, not_launchable)
+  bind(id .. "-release", keys, "Release: " .. description, function()
+    if active_pan == id then stop_recording_pan() end
+  end, { release = true, transparent = true, ignore_mods = true, non_consuming = true, launchable = false })
+end
+
+for _, direction in ipairs({ { "left", 113 }, { "right", 114 }, { "up", 111 }, { "down", 116 } }) do
+  local name, code = direction[1], direction[2]
+  local id = "recording.pan-" .. name
+  local description = "Pan recording " .. name
+  local command = "reel zoom-pan " .. name .. " --hold"
+  recording_pan(id, "CTRL + ALT + code:" .. code, description, command)
+  recording_pan(id .. "-fast", "CTRL + ALT + SHIFT + code:" .. code, description .. " fast", command .. " --fast")
+end
+
 -- Terminal (applications.lua:2; previously the only terminal binding of the managed hyprland.lua).
 bind("terminal.open", "SUPER + RETURN", "Terminal", dsp.exec_cmd("uwsm app -- foot"))
 

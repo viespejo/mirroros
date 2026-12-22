@@ -1,0 +1,60 @@
+# Reviewed MirrorOS recipe for the merged Reel recorder and editor; see ../sources.md.
+pkgname=reel
+pkgver=0.7.0
+pkgrel=4
+pkgdesc='Screen recorder and editor with replay, live zoom and webcam overlay'
+arch=('x86_64')
+url='https://github.com/omacom/omareel'
+license=('MIT')
+depends=('gpu-screen-recorder' 'ffmpeg' 'gifsicle' 'hyprland' 'qt6-base' 'qt6-declarative'
+         'qt6-multimedia' 'qt6-svg' 'libva' 'libdrm' 'mesa' 'xdg-desktop-portal' 'hicolor-icon-theme')
+optdepends=('reel-hyprland-plugin: keep Reel overlays and the software cursor out of the capture')
+makedepends=('go' 'rust' 'cmake' 'corrosion' 'ninja' 'pkgconf' 'qt6-shadertools')
+options=('!debug' '!lto')
+_commit=0d8ed4d
+_archive="reel-${_commit}.tar.gz"
+_patches=('0001-capture-region.patch'
+          '0002-notifications.patch'
+          '0003-camera-ir-filter.patch'
+          '0004-doctor-and-hints.patch'
+          '0005-editor-background.patch'
+          '0006-reel-paths.patch')
+source=("${_archive}::https://codeload.github.com/omacom/omareel/tar.gz/${_commit}" "${_patches[@]}")
+sha256sums=('413c03465d9023181c7f2400ed45edc74a457486bb86ca07b9738d09cae3cff7'
+            '7d7ffad9ec18d2f894d33a3d56139ab94f51ce8021d0cc70b2305f5ce0b643a1'
+            'bffc89b084abc0eb72fde818a12926d3a25b6d75a08b9b60d3add8bc58f52e9a'
+            '3eb142b8030b621b985d0bc5ae3dcf36ecd1ba4af788dab3182f582f43061611'
+            '529e80df78bad4dc775a7d9575366e7edbaf7a2bf98242b7a375aa34dbc18592'
+            'c0e0dd3a19bdae5aac57e0c86017c6e6541af31e8d8b8aa9058830e94009875b'
+            '900362cb5760584062dabbcbba05662b3a9d4e91106ecc52ca5c445736fcd79e')
+
+prepare() {
+  cd "$srcdir/omareel-${_commit}"
+  local patch
+  for patch in "${_patches[@]}"; do
+    patch -Np1 -i "$srcdir/$patch"
+  done
+  export GOTOOLCHAIN=local
+  (cd recorder && go mod download && go mod verify)
+  local host
+  host=$(rustc -vV | awk '$1 == "host:" { print $2 }')
+  (cd editor && cargo fetch --locked --target "$host")
+}
+
+build() {
+  cd "$srcdir/omareel-${_commit}"
+  (cd recorder && GOTOOLCHAIN=local GOPROXY=off go build -mod=readonly -trimpath -buildmode=pie -o "$srcdir/reel" ./cmd/reel)
+  # The upstream CMake project imports the Rust workspace with LOCKED.
+  # reel-hyprland-plugin builds the plugin, so a Hyprland update does not rebuild the editor.
+  cmake -S editor -B build-pkg -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DREEL_BUILD_HYPRLAND_PLUGIN=OFF
+  CARGO_NET_OFFLINE=true cmake --build build-pkg
+}
+
+package() {
+  cd "$srcdir/omareel-${_commit}"
+  DESTDIR="$pkgdir" cmake --install build-pkg
+  install -Dm755 "$srcdir/reel" "$pkgdir/usr/bin/reel"
+  install -Dm644 LICENSE THIRD-PARTY.md -t "$pkgdir/usr/share/licenses/$pkgname"
+  cp -R -- licenses/. "$pkgdir/usr/share/licenses/$pkgname/"
+}

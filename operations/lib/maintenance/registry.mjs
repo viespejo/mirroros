@@ -22,6 +22,10 @@ export function validateRegistry(registry, hasPath) {
         entry.check.some(arg => typeof arg !== 'string' || !/^[a-zA-Z0-9@._+-]+$/.test(arg))) {
       throw new MaintenanceError('Invalid or duplicate external package registry entry.');
     }
+    if (Object.hasOwn(entry, 'rebuild_with') && (entry.action !== 'configure' || !Array.isArray(entry.rebuild_with) ||
+        !entry.rebuild_with.length || entry.rebuild_with.some(name => typeof name !== 'string' || !packageName.test(name)))) {
+      throw new MaintenanceError(`Invalid rebuild trigger for ${entry.name}.`);
+    }
     for (const path of [entry.owner, entry.source, entry.provenance, ...entry.identity]) {
       if (!safePath(path) || !hasPath(path)) throw new MaintenanceError(`Invalid registry path for ${entry.name}: ${path}`);
     }
@@ -59,6 +63,7 @@ export function resolveRegistry(repo, commit, fallback, { required = false } = {
     const literal = key => recipe.match(new RegExp(`^${key}=['"]?([a-zA-Z0-9_.+]+)['"]?$`, 'm'))?.[1];
     const version = literal('pkgver') && literal('pkgrel')
       ? `${literal('epoch') ? `${literal('epoch')}:` : ''}${literal('pkgver')}-${literal('pkgrel')}` : null;
-    return { name: entry.name, action: entry.action, scope: packageScope(entry), identity: digest(tree), version };
+    return { name: entry.name, action: entry.action, scope: packageScope(entry), identity: digest(tree), version,
+      ...(entry.rebuild_with ? { rebuild_with: entry.rebuild_with } : {}) };
   });
 }

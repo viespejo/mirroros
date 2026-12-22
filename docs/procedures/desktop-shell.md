@@ -81,7 +81,9 @@ hyprctl dispatch 'hl.dsp.global("mirroros:panel.audio")'  # GlobalShortcut, appi
 ```
 
 Global shortcuts are `mirroros:panel.bluetooth`, `panel.network`, `panel.audio`, `panel.display`, `panel.power`, `panel.clock`, `panel.weather`, `panel.worldclock` and
-`panel-at-1` to `panel-at-9` (the Nth panel of the focused monitor's right bar section). The IPC result is
+`panel-at-1` to `panel-at-9` (the Nth panel of the focused monitor's right bar section). The globals
+`mirroros:panel.reel` (SUPER+CTRL+PRINT) and `mirroros:panel.camera` (SUPER+CTRL+W) toggle their respective panels.
+The IPC result is
 `opened`, `closed` or `unavailable` (no panel instance, for example the power panel without a battery). Requests
 follow "focused monitor wins": `open` shows the panel on the focused monitor, moving it there if needed; `close`
 closes it wherever it is; `toggle` closes it only when open on the focused monitor; a focus change alone moves

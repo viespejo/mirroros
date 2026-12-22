@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { classifyPackages, makeDecisions } from '../../../operations/lib/maintenance/changes.mjs';
 import { readChrome } from '../../../operations/lib/maintenance/main.mjs';
-import { registryPath, resolveRegistry } from '../../../operations/lib/maintenance/registry.mjs';
+import { registryPath, resolveRegistry, validateRegistry } from '../../../operations/lib/maintenance/registry.mjs';
 import { repository } from '../../../operations/lib/maintenance/revision.mjs';
 
 const digest = 'a'.repeat(64);
@@ -46,6 +47,37 @@ test('an installed-only recipe never becomes an installation when its recipe cha
   const installed = classify(previous, next, [{ name: 'optional', version: '1' }]);
   assert.equal(installed.mirroros_managed[0].applicable, true);
   assert.deepEqual(makeDecisions({ ...decision, packages: installed }).actions.find(action => action.kind === 'configure').packages, ['optional']);
+});
+
+test('every local capability recipe is registered for maintenance', () => {
+  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  const registry = JSON.parse(readFileSync(join(root, registryPath), 'utf8'));
+  const entries = validateRegistry(registry, path => existsSync(join(root, path)));
+  const recipes = globSync('capabilities/**/PKGBUILD', { cwd: root }).sort();
+  assert.ok(recipes.length);
+  assert.deepEqual(entries.map(({ source }) => source).filter(source => source.endsWith('/PKGBUILD')).sort(), recipes);
+});
+
+test('a Hyprland upgrade plans an approved rebuild of the Reel plugin, not of Reel', () => {
+  const registry = JSON.parse(readFileSync(new URL(`../../../${registryPath}`, import.meta.url), 'utf8'));
+  const repo = { has: () => true, read: (command, path) => command === 'ls-tree' ? 'tree'
+    : path.endsWith(registryPath) ? JSON.stringify(registry) : 'pkgver=1\npkgrel=1\n' };
+  const entries = resolveRegistry(repo, 'B').filter(({ name }) => name.startsWith('reel'));
+  assert.deepEqual(entries.map(({ name }) => name), ['reel', 'reel-hyprland-plugin']);
+  const packages = classify(entries, entries, entries.map(({ name }) => ({ name, version: '1-1' })));
+  const plan = (name, approvals) => makeDecisions({ ...decision, packages, approvals,
+    arch: { ...decision.arch, updates: [{ name, installed: '1', candidate: '2' }] } });
+  const recipes = result => result.actions.find(action => action.kind === 'configure').packages;
+  const pending = plan('hyprland', ['external-compatibility']);
+  assert.deepEqual(recipes(pending), ['reel-hyprland-plugin']);
+  assert.equal(pending.ready, false);
+  assert.equal(plan('hyprland', ['external-compatibility', 'recipe-rebuild-reel-hyprland-plugin']).ready, true);
+  assert.deepEqual(recipes(plan('ffmpeg', [])), []);
+  const plugin = registry.packages.find(({ name }) => name === 'reel-hyprland-plugin');
+  for (const rebuild_with of [[], 'hyprland', ['bad name']]) {
+    assert.throws(() => validateRegistry({ schema_version: 1, packages: [{ ...plugin, rebuild_with }] },
+      () => true), /Invalid rebuild trigger/);
+  }
 });
 
 test('Omasnap rebuilds for build input changes, not Hyprland integration changes', t => {

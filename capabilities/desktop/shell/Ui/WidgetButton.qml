@@ -25,6 +25,7 @@ Item {
   property bool useActiveColor: true
   property bool maintainIndicatorReveal: false
   property bool labelVisible: true
+  property real labelVerticalOffset: 0
   // Kept for upstream callers; it has no effect, since labels are not offset.
   property bool centerFigures: true
   property bool opticalIcons: false
@@ -102,6 +103,7 @@ Item {
     textFormat: Text.PlainText
     visible: root.labelVisible && !root.iconLabel
     anchors.centerIn: parent
+    anchors.verticalCenterOffset: root.labelVerticalOffset
     text: root.text
     color: root.active && root.useActiveColor ? root.activeColor : root.foreground
     font.family: root.fontFamily

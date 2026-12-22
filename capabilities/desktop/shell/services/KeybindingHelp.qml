@@ -135,6 +135,7 @@ Item {
     // US keycap labels for physical XKB codes and readable names for input events.
     var labels = {
       "code:20": "-", "code:21": "=", "code:34": "[", "code:35": "]", "code:49": "`", "code:201": "F23",
+      "code:111": "Up", "code:113": "Left", "code:114": "Right", "code:116": "Down",
       "mouse:272": "Left mouse button", "mouse:273": "Right mouse button", "mouse:274": "Middle mouse button",
       mouse_up: "Scroll up", mouse_down: "Scroll down",
       "switch:on:lid switch": "Lid closed", "switch:off:lid switch": "Lid opened",

@@ -15,7 +15,7 @@ function build(binds) {
     bindsJson: binds,
     parseRegistry: () => ({ byKeys: { 'SUPER+D': 'menu.apps', 'SUPER+C': 'clipboard.copy', 'SUPER+V': 'clipboard.paste',
       PRINT: 'screenshot.capture', 'SUPER+CTRL+ALT+C': 'screenshot.capture-alt', 'SUPER+CTRL+C': 'menu.capture',
-      'SUPER+PRINT': 'screenshot.color', 'SUPER+CTRL+PRINT': 'screenshot.ocr' }, entries: [] }),
+      'SUPER+PRINT': 'screenshot.color', 'SUPER+ALT+PRINT': 'screenshot.ocr' }, entries: [] }),
     keysFor: bind => bind.keys || (bind.key ? `SUPER + ${bind.key}` : 'SUPER + '),
     canonicalKeys: keys => keys.replaceAll(' ', '').toUpperCase(),
     matchWithoutKey: bind => bind.description === 'Workspace' ? { id: 'workspace.2', keys: 'SUPER + code:11' } : null,
@@ -48,7 +48,7 @@ test('screenshot help lists unique capture actions and refuses duplicate chords'
     { key: 'C', keys: 'SUPER + CTRL + ALT + C', description: 'Screenshot' },
     { key: 'C', keys: 'SUPER + CTRL + C', description: 'Capture menu' },
     { key: 'PRINT', keys: 'SUPER + PRINT', description: 'Color' },
-    { key: 'PRINT', keys: 'SUPER + CTRL + PRINT', description: 'Text' },
+    { key: 'PRINT', keys: 'SUPER + ALT + PRINT', description: 'Text' },
   ];
   assert.deepEqual(build(binds).map(row => [row.id, row.launchable]), [
     ['screenshot.capture', true], ['screenshot.capture-alt', true], ['menu.capture', true],
@@ -99,7 +99,7 @@ test('physical keycodes use readable labels only in help options', () => {
     .map(name => `root.${name} = ${qmlFunction(name)};`).join('\n'), { root });
   const labels = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
   const codes = Object.fromEntries(labels.map((label, index) => [index + 10, label]));
-  for (const [code, label] of Object.entries({ ...codes, 34: '[', 35: ']', 49: '`', 201: 'F23', 999: 'code:999' })) {
+  for (const [code, label] of Object.entries({ ...codes, 34: '[', 35: ']', 49: '`', 111: 'Up', 113: 'Left', 114: 'Right', 116: 'Down', 201: 'F23', 999: 'code:999' })) {
     assert.equal(root.displayKeys(`SUPER + SHIFT + code:${code}`), `SUPER + SHIFT + ${label}`);
   }
   assert.equal(root.displayKeys('code:49'), '`');

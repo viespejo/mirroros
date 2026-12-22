@@ -5,7 +5,7 @@
 # mode, and keyboard help rows/dispatch.
 #
 # Synthetic data only. The menu-only fixture runs with fake `hyprctl`,
-# `busctl`, `uwsm`, `systemctl` and (variant locker) `hyprlock` first in ITS
+# `busctl`, `uwsm`, `systemctl`, `reel`, `qs` and (variant locker) `hyprlock` first in ITS
 # PATH, so no compositor state, logind call or session action is touched, and
 # MIRROROS_SHELL_SESSION_DRY_RUN records dispatch instead of executing it.
 # No keyboard or pointer input is injected.
@@ -86,6 +86,19 @@ while [ -e "$fake/gate-systemctl" ]; do sleep 0.1; done
 [ -e "$fake/locker-active" ] && exit 0
 exit 3
 EOF
+cat >"$bin/reel" <<EOF
+#!/bin/sh
+case "\$*" in
+  'status --json') cat "$fake/reel-status.json" ;;
+  toggle) printf '%s\\n' "\$@" >"$fake/reel-toggle.log" ;;
+  *) exit 1 ;;
+esac
+EOF
+cat >"$bin/qs" <<EOF
+#!/bin/sh
+printf '%s\\n' "\$@" >"$fake/qs-ipc.log"
+EOF
+printf '%s\n' '{"active":false,"status":"idle"}' >"$fake/reel-status.json"
 printf '#!/bin/sh\nexit 0\n' >"$locker_bin/hyprlock"
 chmod +x "$bin"/* "$locker_bin/hyprlock"
 # System tools without hyprlock, so the no-locker variant holds whatever the
@@ -273,6 +286,26 @@ ipc setFilter l >/dev/null
 check "search: drilldown divider after current-level rows" \
     "$(field 's.rows[0].label+"|"+s.rows[0].section+"|"+s.rows.some(r=>r.section==="drilldown")')" "Learn||true"
 ipc setFilter "" >/dev/null
+ipc close >/dev/null
+
+# Capture routes, per-open status, and recording actions are synthetic.
+for alias in record recording screenrecord; do
+    ipc open "$alias" >/dev/null
+    check "capture: $alias resolves to Capture" "$(field 's.menu')" trigger.capture
+done
+check "capture: recording rows after annotation" "$(field 's.labels.slice(0,4).join("|")')" \
+    'Screenshot|Screenshot with annotation|Screen recording|Recordings'
+printf '%s\n' '{"active":true,"status":"paused"}' >"$fake/reel-status.json"
+ipc open capture >/dev/null
+check "capture: paused take offers Stop recording" "$(eventually 's.labels[2]' 'Stop recording')" 'Stop recording'
+ipc open trigger.capture.recording >/dev/null
+check "capture: toggle uses fixed argv" "$(expected=toggle wait_for cat "$fake/reel-toggle.log" 2>/dev/null)" toggle
+ipc open trigger.capture.recordings >/dev/null
+history_argv=$'ipc\n-p\n/usr/share/mirroros/shell\ncall\nreel\nhistory'
+check "capture: recordings calls Reel History IPC" "$(expected="$history_argv" wait_for cat "$fake/qs-ipc.log" 2>/dev/null)" "$history_argv"
+printf '%s\n' '{"active":false,"status":"idle"}' >"$fake/reel-status.json"
+ipc open capture >/dev/null
+check "capture: a reopened idle menu resets the label" "$(field 's.labels[2]')" 'Screen recording'
 ipc close >/dev/null
 
 # About dispatch uses the fake uwsm; no Foot window is started by the fixture.

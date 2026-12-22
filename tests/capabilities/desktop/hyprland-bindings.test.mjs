@@ -47,6 +47,34 @@ for load = 1, 2 do
   dofile(arg[2] .. "/shell-bindings.lua")
   if mode == "duplicate" then MirrorOSKeys.bind("extra.duplicate", "SHIFT + SUPER + i", "Duplicate", "x") end
   dofile(arg[2] .. "/window-bindings.lua")
+  if mode == "recording-actions" then
+    local events = {}
+    hl.dispatch = function(action) events[#events + 1] = action.command end
+    local entries = MirrorOSKeys.entries
+    local pan = assert(entries['recording.pan-left'])
+    local release = assert(entries['recording.pan-left-release'])
+    local fast = assert(entries['recording.pan-left-fast'])
+    local fast_release = assert(entries['recording.pan-left-fast-release'])
+    assert(pan.keys == release.keys and fast.keys == fast_release.keys)
+    assert(not pan.launchable and not release.launchable and not fast.launchable and not fast_release.launchable)
+    assert(release.options.release and release.options.transparent and release.options.ignore_mods and release.options.non_consuming)
+    release.dispatcher()
+    MirrorOSKeys.dispatch('recording.pan-left')
+    assert(#events == 0)
+    fast.dispatcher()
+    release.dispatcher()
+    assert(#events == 1 and events[1] == 'reel zoom-pan left --hold --fast')
+    fast_release.dispatcher()
+    assert(#events == 2 and events[2] == 'reel zoom-pan --stop')
+    pan.dispatcher()
+    release.dispatcher()
+    assert(events[3] == 'reel zoom-pan left --hold' and events[4] == 'reel zoom-pan --stop')
+    pan.dispatcher()
+    MirrorOSStopRecordingPan()
+    assert(events[5] == 'reel zoom-pan left --hold' and events[6] == 'reel zoom-pan --stop')
+    local ok, err = pcall(MirrorOSKeys.bind, 'recording.duplicate-release', 'ALT + CTRL + code:113', 'Duplicate', {}, { release = true })
+    assert(not ok and err:find('repeated chord', 1, true), err)
+  end
   if mode == "music-action" then
     local events, queries = {}, 0
     local window = {}
@@ -240,11 +268,13 @@ const bindings = loaded ? loaded.stdout.trim().split('\n').map(line => {
   const [keys, description, options, action] = line.split('\t');
   return { keys, chord: chord(keys), description, options, action };
 }) : [];
-const byChord = new Map(bindings.map(binding => [binding.chord, binding]));
+const isRelease = binding => binding.options.split(',').includes('release=true');
+const pressBindings = bindings.filter(binding => !isRelease(binding));
+const byChord = new Map(pressBindings.map(binding => [binding.chord, binding]));
 
 test('the bindings load twice without error and no source unbinds at runtime', { skip: !lua && 'no Lua interpreter' }, () => {
   assert.equal(loaded.status, 0, loaded.stderr);
-  assert.equal(bindings.length, 197);
+  assert.equal(bindings.length, 224);
   for (const file of ['shell-bindings.lua', 'window-bindings.lua', 'hardware-bindings.lua', 'clipboard-bindings.lua', 'hyprland.lua', 'defaults.lua']) {
     const code = fs.readFileSync(path.join(provider, file), 'utf8').split('\n').filter(line => !/^\s*--/.test(line)).join('\n');
     assert.doesNotMatch(code, /unbind/, file);
@@ -253,8 +283,8 @@ test('the bindings load twice without error and no source unbinds at runtime', {
   assert.match(fs.readFileSync(path.join(provider, 'shell-bindings.lua'), 'utf8'), /^MirrorOSKeys = \{ entries = \{\}, chords = \{\}, pending = \{\}, staged = MirrorOSStageBindings == true \}$/m);
 });
 
-test('no chord is bound twice and the helper rejects a repeated chord', { skip: !lua && 'no Lua interpreter' }, () => {
-  assert.equal(byChord.size, bindings.length);
+test('no chord is bound twice in either phase and the helper rejects a repeated chord', { skip: !lua && 'no Lua interpreter' }, () => {
+  assert.equal(new Set(bindings.map(binding => `${binding.chord}:${isRelease(binding)}`)).size, bindings.length);
   const duplicate = load('duplicate');
   assert.notEqual(duplicate.status, 0);
   assert.match(duplicate.stderr, /repeated chord SHIFT \+ SUPER \+ i/);
@@ -324,7 +354,7 @@ test('staged replacements bind once and export the selected action', { skip: !lu
   const replaced = load('replacement');
   assert.equal(replaced.status, 0, replaced.stderr);
   assert.match(replaced.stdout, /^SUPER \+ W\tPersonal close action\t\tpersonal-command$/m);
-  assert.equal(replaced.stdout.trim().split('\n').length, 197);
+  assert.equal(replaced.stdout.trim().split('\n').length, bindings.length);
   assert.match(replaced.registry, /^window\.close\tSUPER \+ W\tPersonal close action$/m);
   const invalid = load('replacement-invalid');
   assert.equal(invalid.status, 0, invalid.stderr);
@@ -351,7 +381,10 @@ test('every approved non-hardware key is bound with a description', { skip: !lua
     'SHIFT+SUPER+B', 'SHIFT+SUPER+RETURN', 'ALT+SHIFT+SUPER+B', 'ALT+SHIFT+SUPER+M',
     'CTRL+SUPER+E',
     'SUPER+A', 'SUPER+C', 'SUPER+V', 'SUPER+X', 'CTRL+SUPER+V',
-    'PRINT', 'ALT+CTRL+SUPER+C', 'CTRL+SUPER+C', 'SUPER+PRINT', 'CTRL+SUPER+PRINT',
+    'PRINT', 'ALT+CTRL+SUPER+C', 'CTRL+SUPER+C', 'SUPER+PRINT', 'ALT+SUPER+PRINT', 'CTRL+SUPER+PRINT', 'CTRL+SUPER+W',
+    'ALT+PRINT', 'ALT+SUPER+O', 'ALT+SUPER+R', 'ALT+CTRL+CODE:21', 'ALT+CTRL+CODE:20',
+    'ALT+CTRL+CODE:19', 'ALT+CTRL+CODE:17', 'ALT+CTRL+MOUSE_UP', 'ALT+CTRL+MOUSE_DOWN',
+    ...[113, 114, 111, 116].flatMap(code => [`ALT+CTRL+CODE:${code}`, `ALT+CTRL+SHIFT+CODE:${code}`]),
   ];
   for (let n = 1; n <= 9; n++) required.push(`CTRL+SUPER+CODE:${n + 9}`);
   for (const direction of ['LEFT', 'RIGHT', 'UP', 'DOWN'])
@@ -365,7 +398,7 @@ test('every approved non-hardware key is bound with a description', { skip: !lua
   for (const mods of ['SUPER', 'ALT+SUPER', 'CTRL+SUPER'])
     for (const key of ['CODE:20', 'CODE:21']) required.push(`${mods}+${key}`, `${mods.replace('SUPER', 'SHIFT+SUPER')}+${key}`);
   for (const key of required) assert.ok(byChord.has(key), 'missing ' + key);
-  assert.equal(new Set(required).size, bindings.filter(binding => !binding.action.startsWith('/usr/share/mirroros/hardware/')).length, 'every non-hardware chord is in the approved list');
+  assert.equal(new Set(required).size, pressBindings.filter(binding => !binding.action.startsWith('/usr/share/mirroros/hardware/')).length, 'every non-hardware chord is in the approved list');
   for (const binding of bindings) assert.ok(binding.description && binding.description !== 'nil', binding.keys);
   assert.match(byChord.get('XF86POWEROFF').options, /locked=true/);
   for (const chord of ['SUPER+I', 'SHIFT+SUPER+I']) assert.doesNotMatch(byChord.get(chord).options, /locked=true/, chord);
@@ -376,14 +409,34 @@ test('reserved, excluded and retired keys stay unbound', { skip: !lua && 'no Lua
   const unbound = [
     'SHIFT+SUPER+Q', 'SHIFT+SUPER+E', 'CTRL+SUPER+I', 'SHIFT+SUPER+T', 'ALT+SUPER+L',
     'SHIFT+SUPER+TAB', 'CTRL+SUPER+TAB', 'SUPER+F1', 'SUPER+H',
-    'ALT+PRINT',
     'SHIFT+SUPER+N',
-    'CTRL+SUPER+W', 'CTRL+SUPER+CODE:19', 'SUPER+U', 'XF86DISPLAY', 'SUPER+HOME', 'ALT+SUPER+HOME',
+    'CTRL+SUPER+CODE:19', 'SUPER+U', 'XF86DISPLAY', 'SUPER+HOME', 'ALT+SUPER+HOME',
     'SHIFT+XF86AUDIOPAUSE', 'SHIFT+XF86AUDIOPLAY', 'XF86EJECT',
     'XF86TOUCHPADTOGGLE', 'XF86TOUCHPADON', 'XF86TOUCHPADOFF', 'XF86KBDBRIGHTNESSUP', 'XF86KBDBRIGHTNESSDOWN', 'XF86KBDLIGHTONOFF',
     'SUPER+GRAVE', 'SHIFT+SUPER+GRAVE',
   ];
   for (const key of unbound) assert.ok(!byChord.has(key), 'unexpected ' + key);
+});
+
+test('recording bindings export their actions and stop held pan without launching it from help', { skip: !lua && 'no Lua interpreter' }, () => {
+  const checked = load('recording-actions');
+  assert.equal(checked.status, 0, checked.stderr);
+  for (const [id, key, command] of [
+    ['toggle', 'ALT + PRINT', 'reel toggle'],
+    ['pause', 'SUPER + ALT + O', 'reel toggle-pause'],
+    ['replay-save', 'SUPER + ALT + R', 'reel replay save'],
+    ['zoom-in', 'CTRL + ALT + code:21', 'reel zoom-in'],
+    ['zoom-out', 'CTRL + ALT + code:20', 'reel zoom-out'],
+    ['zoom-reset', 'CTRL + ALT + code:19', 'reel zoom-reset'],
+    ['zoom-toggle', 'CTRL + ALT + code:17', 'reel zoom-toggle'],
+  ]) {
+    const binding = byChord.get(chord(key));
+    assert.equal(binding.action, command);
+    assert.ok(loaded.registry.split('\n').includes(`recording.${id}\t${key}\t${binding.description}`));
+  }
+  assert.equal(byChord.get('ALT+CTRL+MOUSE_UP').action, 'reel zoom-in --step 0.15');
+  assert.equal(byChord.get('ALT+CTRL+MOUSE_DOWN').action, 'reel zoom-out --step 0.15');
+  assert.doesNotMatch(loaded.registry, /^recording\.(pan-|zoom-scroll-)/m);
 });
 
 test('window management dispatchers and helper ids match the reviewed actions', { skip: !lua && 'no Lua interpreter' }, () => {
@@ -532,9 +585,7 @@ test('file manager bindings open Strata and the owned working-directory command'
   assert.equal(byChord.get('ALT+SHIFT+SUPER+F').description, 'File manager (cwd)');
   assert.match(loaded.registry, /^files\.open\tSUPER \+ SHIFT \+ F\tFile manager$/m);
   assert.match(loaded.registry, /^files\.cwd\tSUPER \+ ALT \+ SHIFT \+ F\tFile manager \(cwd\)$/m);
-  // The remaining Story 4.5 editor and capture keys stay reserved; the browser keys are bound by plan 02-43.
-  for (const key of ['SHIFT+SUPER+N', 'ALT+PRINT'])
-    assert.ok(!byChord.has(key), 'unexpected ' + key);
+  assert.ok(!byChord.has('SHIFT+SUPER+N'), 'the remaining Story 4.5 editor chord stays reserved');
 });
 
 test('the music chord launches cliamp or focuses its existing window and appears in help', { skip: !lua && 'no Lua interpreter' }, () => {
@@ -571,7 +622,7 @@ test('screenshot bindings register neutral capture and the existing Capture menu
   assert.match(loaded.registry, /^menu\.capture\tSUPER \+ CTRL \+ C\tCapture menu$/m);
   for (const [chord, keys, command, description] of [
     ['SUPER+PRINT', 'SUPER + PRINT', 'color', 'Color'],
-    ['CTRL+SUPER+PRINT', 'SUPER + CTRL + PRINT', 'ocr', 'Text'],
+    ['ALT+SUPER+PRINT', 'SUPER + ALT + PRINT', 'ocr', 'Text'],
   ]) {
     assert.equal(byChord.get(chord).action, `/usr/share/mirroros/screenshot/${command}`);
     assert.equal(byChord.get(chord).description, description);
@@ -691,6 +742,8 @@ test('global shortcut bindings name shortcuts the shell registers', { skip: !lua
   assert.equal(byChord.get('CTRL+SUPER+COMMA').action, 'qs ipc -p /usr/share/mirroros/shell call notifications keyboard');
   for (const name of ['bluetooth', 'network', 'audio', 'display', 'power', 'clock', 'weather', 'worldclock']) assert.ok(globals.includes(`global mirroros:panel.${name}`), name);
   assert.equal(byChord.get('CTRL+SUPER+B').action, 'global mirroros:panel.bluetooth');
+  assert.equal(byChord.get('CTRL+SUPER+PRINT').action, 'global mirroros:panel.reel');
+  assert.equal(byChord.get('CTRL+SUPER+W').action, 'global mirroros:panel.camera');
   assert.equal(byChord.get('ALT+CTRL+SUPER+D').action, 'global mirroros:panel.clock');
   assert.equal(byChord.get('ALT+CTRL+SUPER+W').action, 'global mirroros:panel.weather');
   assert.equal(byChord.get('ALT+CTRL+SUPER+E').action, 'global mirroros:panel.worldclock');
@@ -718,7 +771,7 @@ test('the registry lists launchable entries for the current instance and leaves 
   const rows = lines.slice(1).map(line => line.split('\t'));
   const ids = rows.map(row => row[0]);
   assert.deepEqual(ids, [...ids].sort());
-  assert.equal(rows.length, 189);
+  assert.equal(rows.length, 198);
   for (const row of rows) assert.equal(row.length, 3);
   for (const hidden of ['mouse.move', 'mouse.resize', 'workspace.scroll-next', 'group.scroll-prev', 'display.lid-close', 'display.lid-open']) assert.ok(!ids.includes(hidden));
   assert.ok(ids.includes('help.keybindings') && ids.includes('terminal.open'));

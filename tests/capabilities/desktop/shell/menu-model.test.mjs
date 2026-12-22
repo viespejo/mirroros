@@ -111,13 +111,16 @@ test('routing: ids and aliases, unknown falls through', () => {
 });
 
 test('capture: existing routes, closed actions, fixed argv and English labels', () => {
-  for (const alias of ['capture', 'screenshot', 'trigger.capture'])
+  for (const alias of ['capture', 'screenshot', 'trigger.capture', 'record', 'recording', 'screenrecord'])
     assert.equal(MenuModel.resolveRoute(items, itemOrder, alias), 'trigger.capture');
   assert.deepEqual(itemOrder.filter(id => items[id].parent === 'trigger'), ['trigger.capture']);
   assert.deepEqual(itemOrder.filter(id => items[id].parent === 'trigger.capture'),
-    ['trigger.capture.screenshot', 'trigger.capture.annotation', 'trigger.capture.text', 'trigger.capture.qr', 'trigger.capture.color']);
+    ['trigger.capture.screenshot', 'trigger.capture.annotation', 'trigger.capture.recording', 'trigger.capture.recordings',
+      'trigger.capture.text', 'trigger.capture.qr', 'trigger.capture.color']);
   assert.equal(items['trigger.capture.screenshot'].action, 'screenshot:capture');
   assert.equal(items['trigger.capture.annotation'].action, 'screenshot:edit');
+  assert.equal(items['trigger.capture.recording'].action, 'recording:toggle');
+  assert.equal(items['trigger.capture.recordings'].action, 'recording:history');
   for (const [id, command, label] of [['text', 'ocr', 'Text'], ['qr', 'qr', 'QR Code'], ['color', 'color', 'Color']]) {
     const item = items[`trigger.capture.${id}`];
     assert.equal(item.action, `screenshot:${command}`);
@@ -128,7 +131,7 @@ test('capture: existing routes, closed actions, fixed argv and English labels', 
   assert.match(qml, /command === "screenshot:edit"\) \{\s+Quickshell\.execDetached\(\["\/usr\/share\/mirroros\/screenshot\/screenshot", "--edit"\]\)/);
   const catalog = JSON.parse(fs.readFileSync(path.join(shellDir, 'Commons/i18n-en.json'), 'utf8'));
   for (const [key, value] of Object.entries({ trigger: 'Trigger', capture: 'Capture', screenshot: 'Screenshot', screenshotAnnotation: 'Screenshot with annotation',
-    captureText: 'Text', captureQr: 'QR Code', captureColor: 'Color' })) {
+    captureRecording: 'Screen recording', captureRecordings: 'Recordings', captureText: 'Text', captureQr: 'QR Code', captureColor: 'Color' })) {
     assert.equal(catalog['menu.' + key], value);
     assert.ok(qml.includes(`Commons.I18n.t("menu.${key}")`));
   }
@@ -166,6 +169,9 @@ test('capture: close before immediate fixed argv dispatch without capture delay'
   }
   run(root, MirrorMenu, quickshell, 'screenshot:ocr --edit');
   assert.equal(calls.length, 5);
+  run(root, MirrorMenu, quickshell, 'recording:toggle');
+  run(root, MirrorMenu, quickshell, 'recording:history');
+  assert.deepEqual(calls.slice(5), [['reel', 'toggle'], ['qs', 'ipc', '-p', '/usr/share/mirroros/shell', 'call', 'reel', 'history']]);
   assert.match(body('applySelected'), /opened = false[\s\S]*root\.runAction\(action\)/);
   assert.doesNotMatch(qml, /pendingCaptureAction|launchPendingCapture|backingWindowVisible|interval: 100/);
 });

@@ -2,7 +2,6 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
-
 import "services"
 import "menu"
 import "bar"
@@ -13,6 +12,7 @@ import "clipboard"
 import "emoji"
 import "polkit" as Polkit
 import "panels/camera" as Camera
+import "panels/reel" as Reel
 
 // MirrorOS desktop shell entry point. Composes the shell surfaces directly;
 // there is no plugin host. Shared services are created here and injected
@@ -62,10 +62,26 @@ ShellRoot {
 
   property ThemePicker themePicker: ThemePicker { }
   property Camera.CameraState cameraState: Camera.CameraState { }
+  property Reel.ReelState reelState: Reel.ReelState { }
+  Reel.Countdown { }
+  Reel.WebcamPreview { }
 
   property Bar bar: Bar {
     shell: desktopShell
     barConfig: desktopShell.shellConfigStore.barConfig
+  }
+
+  IpcHandler {
+    target: "reel"
+    function open(): string { return desktopShell.bar.requestPanel("mirroros.reel", "open") }
+    function close(): string { return desktopShell.bar.requestPanel("mirroros.reel", "close") }
+    function toggle(): string { return desktopShell.bar.requestPanel("mirroros.reel", "toggle") }
+    function history(): string {
+      var widget = desktopShell.bar.findPanelWidget("mirroros.reel")
+      if (!widget) return "unavailable"
+      widget.openHistory()
+      return "opened"
+    }
   }
 
   function mutateShellConfig(mutator) {
@@ -157,6 +173,18 @@ ShellRoot {
     name: "panel.worldclock"
     description: "Toggle the world clock panel"
     onPressed: desktopShell.bar.requestPanel("omarchy.elsewhen", "toggle")
+  }
+  GlobalShortcut {
+    appid: "mirroros"
+    name: "panel.reel"
+    description: "Toggle the Reel panel"
+    onPressed: desktopShell.bar.requestPanel("mirroros.reel", "toggle")
+  }
+  GlobalShortcut {
+    appid: "mirroros"
+    name: "panel.camera"
+    description: "Toggle the Camera panel"
+    onPressed: desktopShell.bar.requestPanel("mirroros.camera", "toggle")
   }
   Variants {
     model: [1, 2, 3, 4, 5, 6, 7, 8, 9]

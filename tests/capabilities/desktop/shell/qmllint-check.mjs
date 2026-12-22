@@ -22,7 +22,7 @@ const copied = new Set([
   'Commons/Border.qml', 'Commons/InputDevices.qml',
   ...['BarIconContent', 'BarWidget',
     'BorderOverlay', 'BorderSurface', 'Button', 'CursorSurface', 'IconContentBounds',
-    'KeyboardPanel', 'OpticalGlyph', 'PanelActionButton', 'PanelController', 'PanelHero',
+    'OpticalGlyph', 'PanelActionButton', 'PanelController', 'PanelHero',
     'PanelKeyCatcher', 'PanelSectionHeader', 'PanelSeparator', 'PanelToolTip',
     'PopupCard', 'ToggleSwitch'].map(name => `Ui/${name}.qml`),
   'bar/widgets/Tray.qml',

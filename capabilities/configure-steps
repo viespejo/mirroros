@@ -9,6 +9,7 @@ CFG_STEPS=(
   desktop/files
   desktop/browser
   desktop/music
+  desktop/recording
   workflow/node
   workflow/shell
   workflow/tmux

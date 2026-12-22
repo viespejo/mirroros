@@ -6,7 +6,8 @@
 -- can list (MirrorOSKeys.export) and invoke (MirrorOSKeys.dispatch) exactly what is bound. Hyprland keeps this Lua
 -- state between configuration loads and drops the previous load's bindings itself, so the registry starts empty at
 -- every load and nothing is ever unbound at runtime (runtime unbind crashed Hyprland 0.56.2 once, cause unknown).
--- A repeated id or chord is a source error, caught by tests/capabilities/desktop/hyprland-bindings.test.mjs.
+-- A repeated id or chord in the same press/release phase is a source error, caught by
+-- tests/capabilities/desktop/hyprland-bindings.test.mjs.
 
 local shell_path = "/usr/share/mirroros/shell"
 
@@ -32,7 +33,7 @@ end
 function MirrorOSKeys.bind(id, keys, description, dispatcher, options)
   assert(id:match("^[a-z0-9][a-z0-9._-]*$"), "invalid id: " .. id)
   assert(not MirrorOSKeys.entries[id], "repeated binding id: " .. id)
-  local normalized = chord(keys)
+  local normalized = chord(keys) .. (options and options.release and ':release' or '')
   assert(not MirrorOSKeys.chords[normalized], "repeated chord " .. keys .. " for " .. id)
   local opts = { description = description }
   local launchable = true
@@ -173,6 +174,9 @@ MirrorOSKeys.bind("panel.clock", "SUPER + CTRL + ALT + D", "Calendar", hl.dsp.gl
 MirrorOSKeys.bind("panel.weather", "SUPER + CTRL + ALT + W", "Weather", hl.dsp.global("mirroros:panel.weather"))
 MirrorOSKeys.bind("panel.worldclock", "SUPER + CTRL + ALT + E", "World clock",
   hl.dsp.global("mirroros:panel.worldclock"))
+
+MirrorOSKeys.bind("panel.reel", "SUPER + CTRL + PRINT", "Screen recording", hl.dsp.global("mirroros:panel.reel"))
+MirrorOSKeys.bind("panel.camera", "SUPER + CTRL + W", "Camera", hl.dsp.global("mirroros:panel.camera"))
 
 -- The numbers count the panels of the focused monitor's right section; the tray is not counted. A bar with fewer
 -- panels leaves the tail of the range doing nothing.

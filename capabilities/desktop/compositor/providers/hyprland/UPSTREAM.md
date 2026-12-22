@@ -30,8 +30,18 @@ notices for successful OCR/QR copies and QR misses. The default sender identity 
 This toggle can also stop the freeze process used by OCR or QR; the cross-tool behavior requires live verification.
 `omasnap/screenshot-bindings.lua` adapts SUPER+PRINT (Color) and SUPER+CTRL+PRINT (direct OCR) from the
 same upstream bindings file, registering them through MirrorOSKeys and dispatching the neutral commands.
+Story 4.9 plan 01-05 moves direct OCR to SUPER+ALT+PRINT so SUPER+CTRL+PRINT can toggle Reel.
 QR is menu-only. Existing screenshot bindings and layer rules are unchanged.
 See [MIT notice](capture-extras/LICENSE.omarchy) and [capture command sources](../../../screenshot/sources.md).
+
+## Reel region picker (Story 4.9, plan 01-05)
+
+`capture-region` adapts Omarchy's [`bin/omarchy-capture-region` at `2ddeb691a`](https://github.com/omacom/omarchy/blob/2ddeb691a80461c233759516d9ae3ecc971b6d36/bin/omarchy-capture-region)
+([MIT notice](capture-extras/LICENSE.omarchy)). It keeps the `hyprpicker -r -z` freeze, `slurp` selection,
+four picker modes, and exact `monitor:NAME` matching. MirrorOS excludes mirror outputs from the selection
+layout, uses logical dimensions for rotated and flipped outputs, and resolves smart clicks to the smallest
+containing rectangle. It omits Omarchy's screenshot keyboard dispatch, runtime markers, and freeze handoff;
+existing screenshot and capture extras use their own paths.
 
 ## Cursor defaults (Story 4.8)
 
@@ -334,7 +344,8 @@ SUPER+Shift+Alt+B requests its private window (plan 02-43, DEC-012/DEC-013). The
 `browser-open` launcher rather than Omarchy's browser launcher. The file manager keys SUPER+Shift+F and SUPER+Alt+Shift+F are bound
 to Strata (plan 02-35, DEC-015). SUPER+Ctrl+B is bound to the Bluetooth panel (plan 02-29,
 last reserved Story 4.4 panel chord). SUPER+Ctrl+N is bound to the network panel (plan 02-28; DEC-038 replaces
-DEC-006's W with N, as in Omarchy 4.5); SUPER+Ctrl+W stays unbound. Hardware exclusions remain unbound:
+DEC-006's W with N, as in Omarchy 4.5); Story 4.9 plan 01-05 uses SUPER+Ctrl+W to toggle Camera.
+Hardware exclusions remain unbound:
 SHIFT+XF86AudioPause / SHIFT+XF86AudioPlay (media source switching, TODO-013),
 XF86TouchpadToggle / XF86TouchpadOn / XF86TouchpadOff (outside the slice), XF86Eject (outside the slice), and
 XF86KbdBrightnessUp / XF86KbdBrightnessDown / XF86KbdLightOnOff (not delivered by the explored keyboard).

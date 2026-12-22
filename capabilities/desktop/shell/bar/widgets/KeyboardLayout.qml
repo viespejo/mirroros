@@ -308,6 +308,7 @@ BarWidget {
     bar: root.bar
     text: KeyboardLayoutModel.modeLabel(root.ferrisMode, root.inputLabel)
     fontSize: root.ferrisMode === "ferris" ? Style.bar.iconFont : Style.font.caption
+    labelVerticalOffset: root.ferrisMode === "ferris" ? 1 : 0
     horizontalMargin: 6
     tooltipText: KeyboardLayoutModel.modeTooltip(root.ferrisMode,
       KeyboardLayoutModel.inputTooltip(root.inputState, root.layoutFull, root.multipleLayouts || root.ferrisMode !== "unavailable"))

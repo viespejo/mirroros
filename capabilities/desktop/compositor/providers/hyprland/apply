@@ -13,6 +13,7 @@ cfg_system_file "$STEP_DIR/omasnap/screenshot-backend" /usr/share/mirroros/compo
 for action in color ocr qr; do
   cfg_tracked_file "$STEP_DIR/capture-extras/$action-backend" "/usr/share/mirroros/compositor/$action-backend" 0755
 done
+cfg_tracked_file "$STEP_DIR/capture-region" /usr/share/mirroros/compositor/capture-region 0755
 cfg_tracked_file "$STEP_DIR/workspace-layout" /usr/share/mirroros/compositor/workspace-layout 0755
 cfg_tracked_file "$STEP_DIR/window-promote" /usr/share/mirroros/compositor/window-promote 0755
 cfg_tracked_file "$STEP_DIR/desktop-toggle" /usr/share/mirroros/compositor/desktop-toggle 0755
@@ -71,6 +72,7 @@ cfg_require cfg_system_file_present /usr/share/mirroros/compositor/screenshot-ba
 for action in color ocr qr; do
   cfg_require cfg_tracked_file_present "/usr/share/mirroros/compositor/$action-backend"
 done
+cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/capture-region
 cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/workspace-layout
 cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/window-promote
 cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/desktop-toggle

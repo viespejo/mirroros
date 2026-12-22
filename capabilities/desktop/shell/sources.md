@@ -1,5 +1,57 @@
 # Desktop shell sources and configuration ownership
 
+## Reel recording panel (Story 4.9 plan 01-05)
+
+[ADR 0049](../../../docs/adr/0049-screen-recording-with-reel.md) governs the panel and recorder integration.
+The shell adapts [`omacom/omareel` at `0d8ed4d`](https://github.com/omacom/omareel/tree/0d8ed4d),
+under the [MIT license](https://github.com/omacom/omareel/blob/0d8ed4d/LICENSE), copyright 2026 Ryan Hughes
+and Taha Sadough. See [UPSTREAM.md](UPSTREAM.md) for per-file provenance and the
+[recording capability](../recording/sources.md) for delivery and bundled third-party licenses.
+
+The shell carries the pinned Reel panel's recording controls, settings, and history UI rather than recreating it.
+It uses JSON status, history, and device queries, with explicit argv for mutations and native JSON for
+`reel config show`/`apply`. There is no Bridge.js, plugin bootstrap, shell-owned Reel settings, or shell-side
+listener. MirrorOS owns IPC, panel focus, and inter-panel Tab routing. Numbered help reflects the actual visible
+panel order: Reel precedes Camera, shifting the panels after Reel by one when it is present.
+
+At checkpoint A the maintainer approved preserving upstream file drag and clipboard/folder actions. Reel can
+opt in to suspending other-output dismissal surfaces only while starting or carrying a drag. `wl-copy`, the
+bounded `wl-paste` helper, and `xdg-open` are the approved desktop-action exceptions to Reel CLI argv; their
+packages are already declared by the shell or Hyprland provider.
+
+The maintainer approved a plan boundary exception for Reel's upstream webcam preview. During an eligible webcam
+recording the recorder can listen on an ephemeral port bound to `127.0.0.1`; the shell consumes only the tokenized
+`/preview.mjpg` endpoint from `$XDG_RUNTIME_DIR/reel/webcam-preview.json`. The display-only `reel-webcam` layer
+requires the capture-exclusion plugin to remain outside the captured image. This exception does not authorize an
+external listener, uploading, or self-update. Native preview and capture exclusion remain checkpoint A checks.
+
+### Reel MIT notice
+
+```text
+MIT License
+
+Copyright (c) 2026 Ryan Hughes
+Copyright (c) 2026 Taha Sadough
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Camera panel and preview (Story 4.9 plan 01-04)
 
 - Arch Linux `extra` supplies `qt6-multimedia` and `qt6-multimedia-ffmpeg`, both observed installed at `6.12.1-1`

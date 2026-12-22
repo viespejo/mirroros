@@ -28,6 +28,7 @@ teardown() { cfg_test_teardown; }
   run "$CFG_TEST_ENTRY" --target-root "$root" --user alice
   [ "$status" -eq 0 ]
   [ -x "$root/usr/share/mirroros/camera/camera-control" ]
+  [ -x "$root/usr/share/mirroros/camera/webcam-list" ]
   [ -f "$CFG_TEST_INSTALLED/v4l-utils" ]
   [ -f "$CFG_TEST_INSTALLED/jq" ]
   [ ! -e "$CFG_TEST_HOME/.local/state/mirroros/camera" ]

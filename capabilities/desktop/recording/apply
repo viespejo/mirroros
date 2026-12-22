@@ -1,0 +1,91 @@
+#!/usr/bin/bash
+# Prerequisites: visual/theme and a non-root target user. Only a needed build fetches sources.
+# Postconditions: the reviewed Reel and matching plugin packages are installed, and the theme bridge checks.
+set -Eeuo pipefail
+
+reel_artifacts_present() {
+  local plugin hash
+  if [[ "$1" == reel ]]; then
+    [[ -x "$(cfg_path /usr/bin/reel)" && -x "$(cfg_path /usr/lib/reel/reel-editor)" ]]
+    return
+  fi
+  plugin=$(cfg_path /usr/lib/reel/reel-capture-exclude.so)
+  [[ -s "$plugin" && -f "$plugin.hash" ]] || return 1
+  hash=$(< "$plugin.hash")
+  [[ "$hash" == "$hyprland_commit" ]]
+}
+
+if [[ "$CONFIGURE_CONTEXT" == target ]]; then session=--default; else session=--session; fi
+names=(reel reel-hyprland-plugin)
+builder="$STEP_DIR/build-reel"
+
+cfg_packages_ensure "$STEP_DIR/packages"
+header=$(cfg_path /usr/include/hyprland/src/version.h)
+hyprland_commit=$(awk '$1 == "#define" && $2 == "GIT_COMMIT_HASH" { gsub(/"/, "", $3); print $3 }' "$header")
+if [[ ! "$hyprland_commit" =~ ^[0-9a-f]{40}$ ]]; then
+  cfg_log 'recording: could not read the packaged Hyprland commit'
+  exit 4
+fi
+
+rebuild=()
+install_flags=(--needed --noconfirm)
+for name in "${names[@]}"; do
+  recipe="$STEP_DIR/$name/PKGBUILD"
+  if [[ " ${MIRROROS_MAINTENANCE_RECIPES-} " == *" $name "* ]]; then
+    install_flags=(--noconfirm)
+  else
+    if cfg_local_package_present "$name" "$recipe"; then
+      if reel_artifacts_present "$name"; then continue; fi
+      install_flags=(--noconfirm)
+    fi
+    # Maintenance rebuilds only the recipes in its approved plan.
+    if [[ -v MIRROROS_MAINTENANCE_RECIPES ]]; then
+      cfg_log "recording: $name needs a build outside the approved maintenance plan; run mirroros-configure first"
+      exit 4
+    fi
+  fi
+  rebuild+=("$name")
+done
+
+if (( ${#rebuild[@]} )); then
+  packages=()
+  for name in "${rebuild[@]}"; do
+    recipe="$STEP_DIR/$name/PKGBUILD"
+    build_args=("$(base64 -w0 -- "$recipe")")
+    if compgen -G "${recipe%/*}/*.patch" > /dev/null; then
+      build_args+=("$(cd -- "${recipe%/*}" && tar -czf - -- ./*.patch | base64 -w0)")
+    fi
+    cfg_user_script "$builder" build "${build_args[@]}"
+    read -r _ package <<< "$CFG_USER_SCRIPT_RESULT"
+    [[ "$package" == /* ]] || { cfg_log 'recording: the build did not report a package file'; exit 5; }
+    packages+=("$package")
+  done
+  # One transaction: reel 0.7.0-3 and earlier own the plugin files that move to reel-hyprland-plugin.
+  if [[ "$CONFIGURE_CONTEXT" == target ]]; then
+    cfg_run env SNAP_PAC_SKIP=y pacman -U "${install_flags[@]}" -- "${packages[@]}"
+  else
+    cfg_run pacman -U "${install_flags[@]}" -- "${packages[@]}"
+  fi
+  cfg_changed
+  for name in "${rebuild[@]}"; do
+    recipe="$STEP_DIR/$name/PKGBUILD"
+    cfg_require cfg_local_package_present "$name" "$recipe"
+    if [[ -v MIRROROS_MAINTENANCE_RECIPES ]]; then
+      cfg_local_recipe_evidence "$name" "$recipe" "$(cfg_recipe_version "$recipe")"
+    fi
+  done
+fi
+for name in "${names[@]}"; do
+  version=$(cfg_recipe_version "$STEP_DIR/$name/PKGBUILD")
+  cfg_package_record "$name" "$version" local
+  cfg_source_record "$name" 'https://codeload.github.com/omacom/omareel/tar.gz/0d8ed4d' 0d8ed4d \
+    0d8ed4d2ea6a6071ef864fee9d717a9c2a1a9dd2 "$version"
+done
+cfg_user_script "$CAPABILITIES_DIR/visual/theme/omarchy-bridge" apply "$session" || exit 4
+
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+for name in "${names[@]}"; do
+  cfg_require cfg_local_package_present "$name" "$STEP_DIR/$name/PKGBUILD"
+  cfg_require reel_artifacts_present "$name"
+done
+cfg_require cfg_user_script "$CAPABILITIES_DIR/visual/theme/omarchy-bridge" check "$session"

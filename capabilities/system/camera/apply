@@ -1,10 +1,12 @@
 #!/usr/bin/bash
 # Prerequisites: validated official repositories and the system/audio PipeWire dependency.
 # Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, STEP_DIR and shared helpers.
-# Postconditions: camera packages and the owned control command are present.
+# Postconditions: camera packages and the owned control and webcam list commands are present.
 set -Eeuo pipefail
 
 cfg_packages_ensure "$STEP_DIR/packages"
 cfg_tracked_file "$STEP_DIR/camera-control" /usr/share/mirroros/camera/camera-control 0755
+cfg_tracked_file "$STEP_DIR/webcam-list" /usr/share/mirroros/camera/webcam-list 0755
 cfg_require cfg_packages_present "$STEP_DIR/packages"
 cfg_require cfg_tracked_file_present /usr/share/mirroros/camera/camera-control
+cfg_require cfg_tracked_file_present /usr/share/mirroros/camera/webcam-list

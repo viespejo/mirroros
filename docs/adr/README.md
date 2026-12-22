@@ -72,6 +72,10 @@ Camera with PipeWire event-driven discovery, a separate preview and local V4L2 c
 hardware passthrough requirement with native validation and adds a verified preview-entry restore attempt.
 The maintainer separately accepted the documented C920 limitations for the Story 4.9 Camera checkpoint.
 
+[ADR 0049: Screen Recording with Reel](0049-screen-recording-with-reel.md) is Accepted. It adds the Reel
+recording panel to ADR 0025 and bounds Reel's provider pin, local state, capture privilege, on-demand compositor
+plugin and native validation venue. Input telemetry is deferred to ADR 0050.
+
 ## Authentication agent extension
 
 [ADR 0030: Shell-Hosted Polkit Agent and Fingerprint](0030-shell-hosted-polkit-agent-and-fingerprint.md) is

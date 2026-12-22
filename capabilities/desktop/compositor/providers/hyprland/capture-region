@@ -1,0 +1,104 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure — Hyprland region selection for Reel.
+# Adapted from Omarchy; see capture-extras/LICENSE.omarchy and UPSTREAM.md.
+set -o pipefail
+
+mode=smart
+match_monitor=false
+for arg in "$@"; do
+  case $arg in
+    region|windows|smart|fullscreen) mode=$arg ;;
+    --match-monitor) match_monitor=true ;;
+    *) exit 2 ;;
+  esac
+done
+
+# Hyprland reports physical dimensions; slurp uses logical coordinates.
+# The dollar-prefixed names below are jq variables.
+# shellcheck disable=SC2016
+JQ_MONITOR_GEO='
+  def laid_out: select((.mirrorOf // "none") == "none");
+  def format_geo:
+    .x as $x | .y as $y |
+    (.width / .scale | floor) as $w |
+    (.height / .scale | floor) as $h |
+    if (.transform % 2) == 1 then
+      "\($x),\($y) \($h)x\($w)"
+    else
+      "\($x),\($y) \($w)x\($h)"
+    end;
+'
+
+get_rectangles() {
+  local workspaces
+  workspaces=$(jq -c "${JQ_MONITOR_GEO} [.[] | laid_out | .activeWorkspace.id]" <<< "$monitors") || return 1
+  jq -r "${JQ_MONITOR_GEO} .[] | laid_out | format_geo" <<< "$monitors" || return 1
+  hyprctl clients -j | jq -r --argjson ws "$workspaces" '
+    [.[] | select(.workspace.id as $id | ($ws | index($id)) != null and .hidden != true)
+      | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"] | unique[]'
+}
+
+# Like slurp, favor the smallest containing rectangle and keep the first on ties.
+snap_click() {
+  local x=$1 y=$2 rect area smallest_area=0 snapped=''
+  while IFS= read -r rect; do
+    [[ $rect =~ $geometry ]] || continue
+    ((x >= BASH_REMATCH[1] && x < BASH_REMATCH[1] + BASH_REMATCH[3] &&
+      y >= BASH_REMATCH[2] && y < BASH_REMATCH[2] + BASH_REMATCH[4])) || continue
+    area=$((BASH_REMATCH[3] * BASH_REMATCH[4]))
+    if [[ -z $snapped ]] || ((area < smallest_area)); then
+      snapped=$rect
+      smallest_area=$area
+    fi
+  done <<< "$rectangles"
+  if [[ -n $snapped ]]; then selection=$snapped; fi
+}
+
+freeze_screen() {
+  hyprpicker -r -z > /dev/null 2>&1 &
+  freeze_pid=$!
+  trap cleanup_freeze EXIT
+  sleep .1
+}
+
+cleanup_freeze() {
+  kill "$freeze_pid" 2>/dev/null || :
+  wait "$freeze_pid" 2>/dev/null || :
+}
+
+if [[ $mode != region || $match_monitor == true ]]; then
+  monitors=$(hyprctl monitors -j) || exit 1
+fi
+
+geometry='^(-?[0-9]+),(-?[0-9]+)[[:space:]]([0-9]+)x([0-9]+)$'
+case $mode in
+  fullscreen)
+    selection=$(jq -r "${JQ_MONITOR_GEO} first(.[] | select(.focused == true) | format_geo)" <<< "$monitors") || exit 1
+    ;;
+  region)
+    freeze_screen
+    selection=$(slurp </dev/null 2>/dev/null) || exit 1
+    ;;
+  windows|smart)
+    rectangles=$(get_rectangles) || exit 1
+    freeze_screen
+    if [[ $mode == windows ]]; then
+      selection=$(slurp -r <<< "$rectangles" 2>/dev/null) || exit 1
+    else
+      selection=$(slurp <<< "$rectangles" 2>/dev/null) || exit 1
+      if [[ $selection =~ $geometry ]] && ((BASH_REMATCH[3] * BASH_REMATCH[4] < 20)); then
+        snap_click "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+      fi
+    fi
+    ;;
+esac
+
+[[ $selection =~ $geometry ]] || exit 1
+if [[ $match_monitor == true ]]; then
+  monitor=$(jq -r --arg geo "$selection" "${JQ_MONITOR_GEO} first(.[] | laid_out | select(format_geo == \$geo) | .name)" <<< "$monitors") || exit 1
+  if [[ -n $monitor ]]; then
+    printf 'monitor:%s\n' "$monitor"
+    exit 0
+  fi
+fi
+printf '%s\n' "$selection"

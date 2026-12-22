@@ -10,7 +10,7 @@
       "centerEnd": [{ "id": "omarchy.elsewhen" }, { "id": "omarchy.weather" }],
       "right": [
         { "id": "omarchy.tray" }, { "id": "omarchy.keyboard-layout" }, { "id": "mirroros.tailscale" },
-        { "id": "mirroros.camera" }, { "id": "omarchy.bluetooth" }, { "id": "omarchy.network" },
+        { "id": "mirroros.reel" }, { "id": "mirroros.camera" }, { "id": "omarchy.bluetooth" }, { "id": "omarchy.network" },
         { "id": "omarchy.microphone" }, { "id": "omarchy.audio" }, { "id": "omarchy.monitor" }, { "id": "omarchy.power" }
       ]
     }

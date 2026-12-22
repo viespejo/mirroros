@@ -16,6 +16,15 @@ adapt ["Ui/BarIndicator.qml","Member \"statusSlot\" not found on type \"QObject\
 adapt ["Ui/ConfirmDialog.qml","Member \"caption\" not found on type \"QObject\" [missing-property]","font.pixelSize: Style.font.caption"]
 adapt ["Ui/ConfirmDialog.qml","Member \"family\" not found on type \"QObject\" [missing-property]","property string fontFamily: Style.font.family"]
 adapt ["Ui/ConfirmDialog.qml","Member \"title\" not found on type \"QObject\" [missing-property]","font.pixelSize: Style.font.title"]
+adapt ["Ui/KeyboardPanel.qml","Member \"background\" not found on type \"QObject\" [missing-property]","color: Commons.Color.popups.background"]
+adapt ["Ui/KeyboardPanel.qml","Member \"clickTargets\" not found on type \"QObject\" [missing-property]","if (!root.anchorWindow || !root.anchorWindow.contentItem || !root.bar || !root.bar.clickTargets) return null"]
+adapt ["Ui/KeyboardPanel.qml","Member \"clickTargets\" not found on type \"QObject\" [missing-property]","var targets = root.bar.clickTargets"]
+adapt ["Ui/KeyboardPanel.qml","Member \"targetBelongsToWindow\" not found on type \"QObject\" [missing-property]","if (root.bar.targetBelongsToWindow && !root.bar.targetBelongsToWindow(target, root.anchorWindow)) continue"]
+adapt ["Ui/KeyboardPanel.qml","Member \"targetBelongsToWindow\" not found on type \"QObject\" [missing-property]","if (root.bar.targetBelongsToWindow && !root.bar.targetBelongsToWindow(target, root.anchorWindow)) continue"]
+adapt ["Ui/KeyboardPanel.qml","Unqualified access [unqualified]","onPressed: root.close()"]
+adapt ["Ui/KeyboardPanel.qml","Unqualified access [unqualified]","visible: root.open && !!root.screen && modelData.name !== root.screen.name"]
+adapt ["Ui/KeyboardPanel.qml","Unqualified access [unqualified]","visible: root.open && !!root.screen && modelData.name !== root.screen.name"]
+adapt ["Ui/KeyboardPanel.qml","Unqualified access [unqualified]","visible: root.open && !!root.screen && modelData.name !== root.screen.name"]
 adapt ["Ui/Panel.qml","Member \"barForeground\" not found on type \"QObject\" [missing-property]","readonly property color barForeground: bar ? bar.barForeground : Commons.Color.foreground"]
 adapt ["Ui/Panel.qml","Member \"switchPanelFrom\" not found on type \"QObject\" [missing-property]","if (bar && typeof bar.switchPanelFrom === \"function\") return bar.switchPanelFrom(root, direction)"]
 adapt ["Ui/Panel.qml","Member \"switchPanelFrom\" not found on type \"QObject\" [missing-property]","if (bar && typeof bar.switchPanelFrom === \"function\") return bar.switchPanelFrom(root, direction)"]
@@ -1803,6 +1812,7 @@ adapt ["panels/elsewhen/Panel.qml","Unqualified access [unqualified]","y: Model.
 adapt ["panels/elsewhen/Panel.qml","Unqualified access [unqualified]","y: Model.knockY(root.zones.length, root.zoom, root.knockFall)"]
 adapt ["panels/elsewhen/Panel.qml","Unqualified access [unqualified]","y: Model.knockY(root.zones.length, root.zoom, root.knockFall)"]
 adapt ["panels/elsewhen/Panel.qml","Unqualified access [unqualified]","zoom: root.zoom"]
+adapt ["panels/reel/Countdown.qml","Type PanelWindow is not creatable. [uncreatable-type]","PanelWindow {"]
 adapt ["panels/tailscale/TailscaleIcon.qml","Unqualified access [unqualified]","color: root.color"]
 adapt ["panels/tailscale/TailscaleIcon.qml","Unqualified access [unqualified]","width: root.dotSize"]
 adapt ["panels/tailscale/TailscaleIcon.qml","Unqualified access [unqualified]","x: (index % 3) * root.step"]
@@ -2043,6 +2053,8 @@ adapt ["shell.qml","Type GlobalShortcut is used but it is not resolved [unresolv
 adapt ["shell.qml","Type GlobalShortcut is used but it is not resolved [unresolved-type]","GlobalShortcut {"]
 adapt ["shell.qml","Type GlobalShortcut is used but it is not resolved [unresolved-type]","GlobalShortcut {"]
 adapt ["shell.qml","Type GlobalShortcut is used but it is not resolved [unresolved-type]","GlobalShortcut {"]
+adapt ["shell.qml","Type GlobalShortcut is used but it is not resolved [unresolved-type]","GlobalShortcut {"]
+adapt ["shell.qml","Type GlobalShortcut is used but it is not resolved [unresolved-type]","GlobalShortcut {"]
 copy Commons/InputDevices.qml:0:0
 copy Ui/BarIconContent.qml:11:17
 copy Ui/BarIconContent.qml:23:18
@@ -2092,15 +2104,6 @@ copy Ui/IconContentBounds.qml:63:17
 copy Ui/IconContentBounds.qml:64:16
 copy Ui/IconContentBounds.qml:66:23
 copy Ui/IconContentBounds.qml:81:53
-copy Ui/KeyboardPanel.qml:411:90
-copy Ui/KeyboardPanel.qml:413:30
-copy Ui/KeyboardPanel.qml:417:22
-copy Ui/KeyboardPanel.qml:417:57
-copy Ui/KeyboardPanel.qml:479:18
-copy Ui/KeyboardPanel.qml:479:33
-copy Ui/KeyboardPanel.qml:479:67
-copy Ui/KeyboardPanel.qml:497:22
-copy Ui/KeyboardPanel.qml:514:33
 copy Ui/OpticalGlyph.qml:10:38
 copy Ui/OpticalGlyph.qml:9:42
 copy Ui/PanelActionButton.qml:35:42

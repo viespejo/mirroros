@@ -1,0 +1,62 @@
+--- a/recorder/internal/platform/notify.go
++++ b/recorder/internal/platform/notify.go
+@@ -1,18 +1,20 @@
+ package platform
+
+ import "os"
++
++const NotificationSender = "/usr/share/mirroros/shell/notifications/mirroros-notification-send"
+
+ // Notify sends a desktop notification when the user has them on.
+ func Notify(title, body, urgency string) {
+ 	if os.Getenv("REEL_NO_NOTIFY") != "" {
+ 		return
+ 	}
+-	if !ToolAvailable("omarchy-notification-send") {
++	if !ToolAvailable(NotificationSender) {
+ 		return
+ 	}
+-	args := []string{"-u", urgency, "-t", "5000", title}
++	args := []string{"-u", urgency, "-t", "5000", "--", title}
+ 	if body != "" {
+ 		args = append(args, body)
+ 	}
+-	_ = RunOK("omarchy-notification-send", args...)
++	_ = RunOK(NotificationSender, args...)
+ }
+--- a/recorder/internal/save/bundle.go
++++ b/recorder/internal/save/bundle.go
+@@ -163,8 +163,8 @@
+ 	} else {
+ 		s.startBundleRender(dir)
+ 	}
+-	if config.LoadSettings(s.paths).NotificationsOn() && platform.ToolAvailable("omarchy-notification-send") {
+-		cmd := exec.Command("omarchy-notification-send", bundleNotificationArgv(args.Notification, minutes, preview, dir)...)
++	if config.LoadSettings(s.paths).NotificationsOn() && platform.ToolAvailable(platform.NotificationSender) {
++		cmd := exec.Command(platform.NotificationSender, bundleNotificationArgv(args.Notification, minutes, preview)...)
+ 		cmd.Stdin = nil
+ 		cmd.Stdout = nil
+ 		cmd.Stderr = nil
+@@ -241,18 +241,13 @@
+ 	return cmd.Start()
+ }
+
+-func bundleNotificationArgv(title, minutes, preview, dir string) []string {
++func bundleNotificationArgv(title, minutes, preview string) []string {
+ 	if strings.TrimSpace(title) == "" {
+ 		title = "Recording saved"
+ 	}
+-	args := []string{title, minutes, "-t", "10000"}
++	args := []string{"--app-name", "reel", "-t", "10000"}
+ 	if preview != "" {
+ 		args = append(args, "--image", preview)
+ 	}
+-	args = append(args,
+-		"--action", "Edit", "reel", "edit",
+-		"--action", "Folder", "xdg-open",
+-		"--with", dir,
+-	)
+-	return args
+-}
++	return append(args, "--", title, minutes)
++}

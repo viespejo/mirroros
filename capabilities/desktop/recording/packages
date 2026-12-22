@@ -1,0 +1,23 @@
+# Arch runtime dependencies and Hyprland headers for the local Reel and plugin packages.
+gpu-screen-recorder extra
+ffmpeg extra
+gifsicle extra
+hyprland extra
+qt6-base extra
+qt6-declarative extra
+qt6-multimedia extra
+qt6-svg extra
+libva extra
+libdrm extra
+mesa extra
+xdg-desktop-portal extra
+hicolor-icon-theme extra
+# Build dependencies installed by configure, not makepkg.
+base-devel core
+go extra
+rust extra
+cmake extra
+corrosion extra
+ninja extra
+pkgconf core
+qt6-shadertools extra

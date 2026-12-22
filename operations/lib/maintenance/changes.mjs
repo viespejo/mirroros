@@ -95,9 +95,13 @@ export function makeDecisions(input) {
   }
   const migrations = active.legacy ? [{ kind: 'migrate-legacy-configure', required: true }] : [];
   if (migrations.length) risk('legacy-migration', 'Approve preserving the original configure payload as revision A.');
-  const local = packages.mirroros_managed.filter(entry => entry.action === 'configure' && entry.applicable === true && (entry.changed || entry.drifted));
+  const updated = new Set(arch.updates.map(({ name }) => name));
+  const triggers = entry => (entry.rebuild_with ?? []).filter(name => updated.has(name));
+  const local = packages.mirroros_managed.filter(entry => entry.action === 'configure' && entry.applicable === true &&
+    (entry.changed || entry.drifted || triggers(entry).length));
   for (const entry of local.filter(entry => !entry.changed)) {
-    risk(`recipe-drift-${entry.name}`, `Repair missing or incompatible installed version of ${entry.name} using the unchanged approved recipe.`);
+    if (entry.drifted) risk(`recipe-drift-${entry.name}`, `Repair missing or incompatible installed version of ${entry.name} using the unchanged approved recipe.`);
+    else risk(`recipe-rebuild-${entry.name}`, `Rebuild ${entry.name} from the unchanged approved recipe because this upgrade updates ${triggers(entry).join(', ')}.`);
   }
   if (chrome?.state === 'unavailable') risk('chrome-channel-unavailable', 'Chrome was not checked; no Chrome update is authorized.');
   if (chrome?.state === 'invalid') blockers.push({ id: 'chrome-channel-integrity', detail: 'The signed Chrome release could not be verified.' });

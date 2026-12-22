@@ -1,0 +1,77 @@
+--- a/qml/Panel.qml
++++ b/qml/Panel.qml
+@@ -5062,7 +5062,7 @@
+       if (code !== 0) {
+         var message = String(editErr.text || "").trim()
+         root.setNotice(message.replace(/^reel:\s*/, "")
+-          || "The Reel editor could not start. Install it with omarchy-pkg-add reel.", true)
++          || "The Reel editor could not start. Rerun mirroros-configure.", true)
+         return
+       }
+       root.close()
+--- a/recorder/internal/doctor/doctor.go
++++ b/recorder/internal/doctor/doctor.go
+@@ -36,9 +36,8 @@
+ 	"hyprpicker",
+ 	"jq",
+ 	"v4l2-ctl",
+-	"omarchy-capture-region",
+-	"omarchy-osd",
+-	"omarchy-notification-send",
++	"/usr/share/mirroros/compositor/capture-region",
++	platform.NotificationSender,
+ }
+
+ func (s *Service) Output() platform.Result {
+@@ -112,7 +111,7 @@
+ func editorLine() string {
+ 	path, err := editor.Path()
+ 	if err != nil {
+-		return "  missing editor (install the editor package: omarchy-pkg-add reel)"
++		return "  missing editor (rerun mirroros-configure)"
+ 	}
+ 	return "  editor  " + path
+ }
+@@ -127,7 +126,7 @@
+ 	case installed:
+ 		return "  plugin  " + process.CapturePluginName + " (installed; loads with the next manual-zoom take)"
+ 	default:
+-		return "  plugin  missing " + process.CapturePluginName + " (manual zoom needs the editor package: omarchy-pkg-add reel)"
++		return "  plugin  missing " + process.CapturePluginName + " (manual zoom unavailable; rerun mirroros-configure)"
+ 	}
+ }
+
+--- a/recorder/internal/doctor/doctor_test.go
++++ b/recorder/internal/doctor/doctor_test.go
+@@ -21,9 +21,8 @@
+ 		"hyprpicker",
+ 		"jq",
+ 		"v4l2-ctl",
+-		"omarchy-capture-region",
+-		"omarchy-osd",
+-		"omarchy-notification-send",
++		"/usr/share/mirroros/compositor/capture-region",
++		"/usr/share/mirroros/shell/notifications/mirroros-notification-send",
+ 	}
+ 	if !reflect.DeepEqual(doctorTools, want) {
+ 		t.Fatalf("doctorTools = %#v, want %#v", doctorTools, want)
+@@ -79,7 +78,7 @@
+ 	t.Setenv("REEL_EDITOR", "")
+ 	t.Setenv("HOME", t.TempDir())
+ 	t.Setenv("PATH", t.TempDir())
+-	if got := editorLine(); !strings.Contains(got, "omarchy-pkg-add reel") {
++	if got := editorLine(); !strings.Contains(got, "rerun mirroros-configure") {
+ 		t.Errorf("editorLine() without an editor = %q, want the package command", got)
+ 	}
+ }
+--- a/recorder/internal/editor/editor.go
++++ b/recorder/internal/editor/editor.go
+@@ -41,7 +41,7 @@
+ 	if found, err := exec.LookPath(Binary); err == nil {
+ 		return found, nil
+ 	}
+-	return "", fmt.Errorf("cannot find the Reel editor; install it with `omarchy-pkg-add reel`")
++	return "", fmt.Errorf("cannot find the Reel editor; rerun mirroros-configure")
+ }
+
+ // BundleInput reports why a path is not a recording bundle before a spawned

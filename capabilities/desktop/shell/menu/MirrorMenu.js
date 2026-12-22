@@ -37,9 +37,11 @@ var ITEMS = [
   ["system.shutdown", { icon: "\u{F0425}", label: "Shutdown", action: "session:shutdown" }],
   ["system.about", { icon: "\uF129", label: "About", action: "about:open" }],
 
-  ["trigger.capture", { icon: "\uF030", label: "Capture", aliases: ["capture", "screenshot"] }],
+  ["trigger.capture", { icon: "\uF030", label: "Capture", aliases: ["capture", "screenshot", "record", "recording", "screenrecord"] }],
   ["trigger.capture.screenshot", { icon: "\uF030", label: "Screenshot", action: "screenshot:capture" }],
   ["trigger.capture.annotation", { icon: "\uF030", label: "Screenshot with annotation", action: "screenshot:edit" }],
+  ["trigger.capture.recording", { icon: "\u{F044A}", label: "Screen recording", action: "recording:toggle" }],
+  ["trigger.capture.recordings", { icon: "\u{F025F}", label: "Recordings", action: "recording:history" }],
   ["trigger.capture.text", { icon: "\u{F0D11}", label: "Text", action: "screenshot:ocr" }],
   ["trigger.capture.qr", { icon: "\u{F0432}", label: "QR Code", action: "screenshot:qr" }],
   ["trigger.capture.color", { icon: "\u{F00C9}", label: "Color", action: "screenshot:color" }],
@@ -59,7 +61,8 @@ var ITEMS = [
 // Closed action table: the only values an item's `action` may hold.
 var ACTIONS = ["session:lock", "session:suspend", "session:hibernate", "session:logout",
   "session:reboot", "session:shutdown", "about:open", "help:keybindings", "wallpaper:open", "wallpaper:install", "theme:open",
-  "fingerprint:setup", "git:setup", "screenshot:capture", "screenshot:edit", "screenshot:ocr", "screenshot:qr", "screenshot:color"]
+  "fingerprint:setup", "git:setup", "screenshot:capture", "screenshot:edit", "screenshot:ocr", "screenshot:qr", "screenshot:color",
+  "recording:toggle", "recording:history"]
 
 // Closed guard table: the only values an item's `when` may hold.
 var GUARDS = ["fingerprint-reader"]

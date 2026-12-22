@@ -1,0 +1,113 @@
+--- a/editor/crates/reel_core/src/omarchy_paths.rs
++++ b/editor/crates/reel_core/src/omarchy_paths.rs
+@@ -37,15 +37,22 @@
+     }
+ }
+
+-/// The wallpaper Omarchy shows: the target of the state directory's `background` link when
++/// The MirrorOS wallpaper: the target of its `current/background` link when
+ /// that is a file, otherwise the first image (by name) in the theme's `backgrounds`; empty
+ /// when there is none. Canonical, so symlinks are resolved.
+ pub fn current_background() -> String {
+-    current_background_in(&state_root())
+-}
+-
+-fn current_background_in(state_root: &str) -> String {
+-    let link = qdir::FileInfo::new(qdir::file_path(state_root, "background"));
++    current_background_in(&state_root(), &mirroros_background_path())
++}
++
++fn mirroros_background_path() -> String {
++    let state = qdir::env_var("XDG_STATE_HOME")
++        .filter(|path| !path.is_empty())
++        .unwrap_or_else(|| qdir::file_path(&qdir::home_path(), ".local/state"));
++    qdir::file_path(&state, "mirroros/current/background")
++}
++
++fn current_background_in(state_root: &str, background: &str) -> String {
++    let link = qdir::FileInfo::new(background.to_owned());
+     if link.is_symlink() {
+         let target = qdir::FileInfo::new(link.sym_link_target());
+         if target.is_file() {
+@@ -96,10 +103,10 @@
+ /// put first in the current theme's group (or "Current") when no theme listed it. Groups come
+ /// by name in `QMap` order, the current theme's first.
+ pub fn theme_background_groups_in(roots: &[String]) -> Vec<BackgroundGroup> {
+-    background_groups(roots, &state_root())
+-}
+-
+-fn background_groups(roots: &[String], state_root: &str) -> Vec<BackgroundGroup> {
++    background_groups(roots, &state_root(), &mirroros_background_path())
++}
++
++fn background_groups(roots: &[String], state_root: &str, background: &str) -> Vec<BackgroundGroup> {
+     // QMap<QString, QStringList>: keys in UTF-16 code unit order.
+     let mut grouped: BTreeMap<Vec<u16>, (String, Vec<String>)> = BTreeMap::new();
+     let mut seen: HashSet<String> = HashSet::new();
+@@ -120,7 +127,7 @@
+     }
+
+     let current_name = current_theme_name_in(state_root);
+-    let current_path = current_background_in(state_root);
++    let current_path = current_background_in(state_root, background);
+     if !current_path.is_empty() && !seen.contains(&current_path) {
+         let name = if current_name.is_empty() { "Current".to_owned() } else { current_name.clone() };
+         grouped.entry(key(&name)).or_insert_with(|| (name, Vec::new())).1.insert(0, current_path);
+@@ -307,7 +314,7 @@
+         symlink(&outside, scratch.path("state/background")).unwrap();
+         let roots = [config, share, scratch.path("missing")];
+
+-        let groups = background_groups(&roots, &state);
++        let groups = background_groups(&roots, &state, &scratch.path("state/background"));
+         let group = |name: &str, label: &str, current: bool, paths: &[&String]| BackgroundGroup {
+             name: name.into(),
+             label: label.into(),
+@@ -321,15 +328,15 @@
+         );
+
+         std::fs::remove_file(scratch.path("state/theme.name")).unwrap();
+-        let groups = background_groups(&roots, &state);
++        let groups = background_groups(&roots, &state, &scratch.path("state/background"));
+         assert_eq!(groups[0], group("Current", "Current", false, &[&outside]));
+         assert_eq!(groups.len(), 3);
+
+         // A background some theme lists is not repeated.
+         std::fs::remove_file(scratch.path("state/background")).unwrap();
+         symlink(&b, scratch.path("state/background")).unwrap();
+-        assert_eq!(current_background_in(&state), b);
+-        assert_eq!(background_groups(&roots, &state).len(), 2);
++        assert_eq!(current_background_in(&state, &scratch.path("state/background")), b);
++        assert_eq!(background_groups(&roots, &state, &scratch.path("state/background")).len(), 2);
+     }
+
+     // test_omarchypaths.cpp's currentBackgroundUsesSymlinkThenFallback.
+@@ -341,9 +348,9 @@
+         let current = scratch.touch("state/theme/backgrounds/z-current.jpg");
+         let link = scratch.path("state/background");
+         symlink(&current, &link).unwrap();
+-        assert_eq!(current_background_in(&state), current);
++        assert_eq!(current_background_in(&state, &scratch.path("state/background")), current);
+         std::fs::remove_file(&link).unwrap();
+-        assert_eq!(current_background_in(&state), first);
++        assert_eq!(current_background_in(&state, &scratch.path("state/background")), first);
+     }
+
+     #[test]
+@@ -351,14 +358,14 @@
+         let scratch = Scratch::new("current");
+         let state = scratch.path("state");
+         std::fs::create_dir_all(&state).unwrap();
+-        assert_eq!(current_background_in(&state), "");
++        assert_eq!(current_background_in(&state, &scratch.path("state/background")), "");
+         let upper = scratch.touch("state/theme/backgrounds/Current-A.jpg");
+         scratch.touch("state/theme/backgrounds/current-b.png");
+         scratch.touch("state/theme/backgrounds/.hidden.png");
+-        assert_eq!(current_background_in(&state), upper);
++        assert_eq!(current_background_in(&state, &scratch.path("state/background")), upper);
+         // A link to something that is not a file doesn't count.
+         symlink(scratch.path("state/theme/backgrounds"), scratch.path("state/background")).unwrap();
+-        assert_eq!(current_background_in(&state), upper);
++        assert_eq!(current_background_in(&state, &scratch.path("state/background")), upper);
+     }
+
+     #[test]

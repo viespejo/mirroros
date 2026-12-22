@@ -1,0 +1,30 @@
+# Reviewed MirrorOS recipe for Reel's Hyprland capture-exclusion plugin; see ../sources.md.
+# Keep the commit and archive checksum equal to ../reel/PKGBUILD.
+pkgname=reel-hyprland-plugin
+pkgver=0.7.0
+pkgrel=1
+pkgdesc='Hyprland plugin that keeps Reel overlays out of screen recordings'
+arch=('x86_64')
+url='https://github.com/omacom/omareel'
+license=('MIT')
+depends=('hyprland' 'libdrm' 'pixman')
+makedepends=('cmake' 'ninja' 'pkgconf')
+options=('!debug' '!lto')
+_commit=0d8ed4d
+_archive="reel-${_commit}.tar.gz"
+source=("${_archive}::https://codeload.github.com/omacom/omareel/tar.gz/${_commit}")
+sha256sums=('413c03465d9023181c7f2400ed45edc74a457486bb86ca07b9738d09cae3cff7')
+
+build() {
+  cd "$srcdir/omareel-${_commit}"
+  cmake -S editor/plugin -B build-pkg -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DREEL_HYPRLAND_HEADERS=/usr/include/hyprland
+  cmake --build build-pkg
+}
+
+package() {
+  cd "$srcdir/omareel-${_commit}"
+  test -s build-pkg/reel-capture-exclude.so.hash
+  DESTDIR="$pkgdir" cmake --install build-pkg
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

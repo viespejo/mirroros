@@ -77,11 +77,11 @@ test('positional panels count drawn panel icons of one monitor and skip non-pane
   assert.equal(names('').length, 5);
 });
 
-test('the default right section places Camera between Tailscale and Bluetooth', () => {
+test('the default right section places Reel immediately before Camera', () => {
   const defaults = JSON.parse(readFileSync(new URL('defaults.json', shell), 'utf8'));
   const right = defaults.bar.layout.right.map(entry => entry.id);
-  assert.deepEqual(right.slice(0, 5), ['omarchy.tray', 'omarchy.keyboard-layout', 'mirroros.tailscale',
-    'mirroros.camera', 'omarchy.bluetooth']);
+  assert.deepEqual(right.slice(0, 6), ['omarchy.tray', 'omarchy.keyboard-layout', 'mirroros.tailscale',
+    'mirroros.reel', 'mirroros.camera', 'omarchy.bluetooth']);
   const isPanel = id => {
     const component = bar.match(new RegExp(`"${id.replace('.', '\\.')}": (\\w+)`))[1];
     const widget = bar.match(new RegExp(`id: ${component}; Widgets\\.(\\w+) \\{`))[1];
@@ -90,11 +90,11 @@ test('the default right section places Camera between Tailscale and Bluetooth', 
   const slots = right.map(id => ({ region: 'right', moduleName: id, screenName: 'A', panel: isPanel(id), drawn: true }));
   const panelNames = () => [...model.panelSlots(['right'], { right: right.map(id => ({ id })) }, slots, 'A')]
     .map(s => s.moduleName);
-  assert.deepEqual(panelNames(), ['mirroros.tailscale', 'mirroros.camera', 'omarchy.bluetooth', 'omarchy.network',
-    'omarchy.audio', 'omarchy.monitor', 'omarchy.power']);
+  assert.deepEqual(panelNames(), ['mirroros.tailscale', 'mirroros.reel', 'mirroros.camera', 'omarchy.bluetooth',
+    'omarchy.network', 'omarchy.audio', 'omarchy.monitor', 'omarchy.power']);
   slots.find(slot => slot.moduleName === 'mirroros.camera').drawn = false;
-  assert.deepEqual(panelNames(), ['mirroros.tailscale', 'omarchy.bluetooth', 'omarchy.network', 'omarchy.audio',
-    'omarchy.monitor', 'omarchy.power']);
+  assert.deepEqual(panelNames(), ['mirroros.tailscale', 'mirroros.reel', 'omarchy.bluetooth', 'omarchy.network',
+    'omarchy.audio', 'omarchy.monitor', 'omarchy.power']);
 });
 
 test('panel IPC targets are declared once, outside the per-screen bar, with open/close/toggle only', () => {
@@ -108,6 +108,28 @@ test('panel IPC targets are declared once, outside the per-screen bar, with open
   }
   assert.doesNotMatch(readFileSync(new URL('Ui/Panel.qml', shell), 'utf8'), /^\s*(IpcHandler|ShellIpc)\s*\{/m);
   assert.match(bar, /BarModel\.panelAction\(candidates, focusedScreenName\(\), action\)/);
+});
+
+test('Reel registers one IPC target with a focused-monitor History entry', () => {
+  assert.equal([...shellQml.matchAll(/target: "reel"/g)].length, 1);
+  assert.match(shellQml, /function history\(\): string \{[\s\S]*findPanelWidget\("mirroros.reel"\)[\s\S]*widget.openHistory\(\)/);
+});
+
+test('the Reel and Camera chords toggle their panels', () => {
+  for (const name of ['reel', 'camera'])
+    assert.match(shellQml, new RegExp(`name: "panel\\.${name}"\\n.*\\n\\s+onPressed: desktopShell\\.bar\\.requestPanel\\("mirroros\\.${name}", "toggle"\\)`), name);
+});
+
+test('the Reel panel offers the engine webcam height only while the webcam is on', () => {
+  const reel = readFileSync(new URL('bar/widgets/Reel.qml', shell), 'utf8');
+  assert.match(reel, /key: "webcam", [^\n]*\n\s+\{ key: "webcamHeight", label: "Webcam resolution"/);
+  assert.match(reel, /case "webcamHeight": return \["1080", "720", "480", "360"\]/);
+  assert.match(reel, /"webcamHeight": root\.currentValue\("webcam"\) === "off"/);
+});
+
+test('the webcam preview outpaces the untimed stream so delay cannot accumulate', () => {
+  const rate = readFileSync(new URL('panels/reel/WebcamPreview.qml', shell), 'utf8').match(/^\s+playbackRate: (\d+)$/m);
+  assert.ok(rate && Number(rate[1]) * 25 >= 60);
 });
 
 test('the shell registers the panel global shortcuts under the mirroros application id', () => {

@@ -21,7 +21,8 @@
 - **Project:** [Omarchy](https://github.com/omacom/omarchy), `MIT`.
 - **Incorporated material:** Direct region OCR and QR scripts, the Color picker toggle, the Color and OCR
   shortcut choices, and the Text, QR Code and Color menu rows. MirrorOS adds neutral dispatch, managed model
-  selection, and content-free diagnostics and notifications.
+  selection, and content-free diagnostics and notifications. The webcam list script is adapted as the camera
+  capability's `webcam-list` with its notice retained ([camera sources](../capabilities/system/camera/sources.md)).
 - **Notices and provenance:** [Provider record](../capabilities/desktop/compositor/providers/hyprland/UPSTREAM.md#direct-capture-extras-plan-02-41),
   [shell record](../capabilities/desktop/shell/UPSTREAM.md#capture-extras-plan-02-41), and
   [MIT notice](../capabilities/desktop/compositor/providers/hyprland/capture-extras/LICENSE.omarchy).

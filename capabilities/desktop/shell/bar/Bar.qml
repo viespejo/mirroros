@@ -83,6 +83,7 @@ Item {
     "omarchy.monitor": monitorComponent,
     "omarchy.power": powerComponent,
     "mirroros.tailscale": tailscaleComponent,
+    "mirroros.reel": reelComponent,
     "mirroros.camera": cameraComponent
   })
   Component { id: menuComponent; Widgets.MenuButton { } }
@@ -101,6 +102,7 @@ Item {
   Component { id: monitorComponent; Widgets.Monitor { } }
   Component { id: powerComponent; Widgets.Power { } }
   Component { id: tailscaleComponent; Widgets.Tailscale { } }
+  Component { id: reelComponent; Widgets.Reel { } }
   Component { id: cameraComponent; Widgets.Camera { } }
   Component { id: emptyModuleComponent; Item { implicitWidth: 0; implicitHeight: 0; visible: false } }
 

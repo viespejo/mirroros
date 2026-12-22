@@ -1,0 +1,120 @@
+--- a/editor/crates/reel_core/src/legacy_recordings.rs
++++ b/editor/crates/reel_core/src/legacy_recordings.rs
+@@ -73,7 +73,7 @@
+ }
+
+ /// The Go engine's runtime folder (`platform.Discover`): `$XDG_RUNTIME_DIR/reel`
+-/// when the runtime directory exists, else `$XDG_STATE_HOME/omarchy/reel/run`.
++/// when the runtime directory exists, else `$XDG_STATE_HOME/reel/run`.
+ fn recorder_runtime_dir() -> String {
+     let runtime_root = qdir::env_var("XDG_RUNTIME_DIR").unwrap_or_default();
+     if !runtime_root.is_empty() && qdir::dir_exists(&runtime_root) {
+@@ -85,7 +85,7 @@
+     let state_home = qdir::env_var("XDG_STATE_HOME")
+         .filter(|state| !state.is_empty())
+         .unwrap_or_else(|| qdir::file_path(&home, ".local/state"));
+-    qdir::file_path(&state_home, "omarchy/reel/run")
++    qdir::file_path(&state_home, "reel/run")
+ }
+
+ fn try_lock_recorder(runtime: &str) -> Option<RecorderLock> {
+--- a/editor/crates/reel_core/src/settings_file.rs
++++ b/editor/crates/reel_core/src/settings_file.rs
+@@ -1,4 +1,4 @@
+-//! The recorder's settings file, `$XDG_CONFIG_HOME/omarchy/reel.json`.
++//! The recorder's settings file, `$XDG_CONFIG_HOME/reel/reel.json`.
+ //!
+ //! The panel's Go engine writes this file and the editor writes it too. Both
+ //! take the same advisory lock (`reel.json.lock`) around a read-modify-write,
+@@ -12,10 +12,10 @@
+ use crate::compat::qstandardpaths::{self, Location};
+ use std::os::unix::io::AsRawFd;
+
+-/// `$XDG_CONFIG_HOME/omarchy/reel.json`.
++/// `$XDG_CONFIG_HOME/reel/reel.json`.
+ pub fn path() -> String {
+     let config = qstandardpaths::writable_location(Location::Config);
+-    qdir::file_path(&config, "omarchy/reel.json")
++    qdir::file_path(&config, "reel/reel.json")
+ }
+
+ /// The lock both applications take around a read-modify-write.
+--- a/editor/crates/reel_core/src/shared_settings.rs
++++ b/editor/crates/reel_core/src/shared_settings.rs
+@@ -1,6 +1,6 @@
+ //! The recordings folder shared by the panel and the editor.
+ //!
+-//! The recorder keeps its settings in `$XDG_CONFIG_HOME/omarchy/reel.json`. The editor reads
++//! The recorder keeps its settings in `$XDG_CONFIG_HOME/reel/reel.json`. The editor reads
+ //! `outputDir` from the same file, falling back to the legacy `settings.json` files from before
+ //! the recorder and editor were merged. Everything else in the settings document belongs to
+ //! the panel and is left untouched here.
+@@ -8,7 +8,7 @@
+ use crate::compat::qjson::{Object, Value};
+ use crate::compat::{qdir, qstandardpaths};
+
+-/// `$XDG_CONFIG_HOME/omarchy/reel.json`, the settings file the panel and editor share.
++/// `$XDG_CONFIG_HOME/reel/reel.json`, the settings file the panel and editor share.
+ pub fn settings_path() -> String {
+     crate::settings_file::path()
+ }
+--- a/editor/crates/reel_core/src/shared_style.rs
++++ b/editor/crates/reel_core/src/shared_style.rs
+@@ -1,6 +1,6 @@
+ //! The cursor and keystroke defaults the panel and the editor share.
+ //!
+-//! The recorder keeps its settings in `$XDG_CONFIG_HOME/omarchy/reel.json`. The
++//! The recorder keeps its settings in `$XDG_CONFIG_HOME/reel/reel.json`. The
+ //! panel edits the same file through `reel config`, so a new bundle starts from
+ //! the cursor style the user picked there. When the editor changes one of those
+ //! values it writes the style block back, and the panel shows the result the
+@@ -13,7 +13,7 @@
+ use crate::compat::qjson::{Object, Value};
+ use crate::project::Project;
+
+-/// `$XDG_CONFIG_HOME/omarchy/reel.json`, the recorder's settings file.
++/// `$XDG_CONFIG_HOME/reel/reel.json`, the recorder's settings file.
+ pub fn settings_path() -> String {
+     crate::settings_file::path()
+ }
+--- a/recorder/internal/platform/home_test.go
++++ b/recorder/internal/platform/home_test.go
+@@ -89,7 +89,7 @@
+ 		t.Fatalf("DefaultOutputDir() = %q, want %q", got, filepath.Join(want, "reel"))
+ 	}
+ 	paths := Discover()
+-	if wantConfig := filepath.Join(configHome, "omarchy", "reel.json"); paths.Config != wantConfig {
++	if wantConfig := filepath.Join(configHome, "reel", "reel.json"); paths.Config != wantConfig {
+ 		t.Fatalf("Discover config = %q, want the same XDG config home %q", paths.Config, wantConfig)
+ 	}
+ }
+--- a/recorder/internal/platform/paths.go
++++ b/recorder/internal/platform/paths.go
+@@ -98,14 +98,14 @@
+ 		stateHome = filepath.Join(home, ".local", "state")
+ 	}
+ 	if runtime == "" {
+-		runtime = filepath.Join(stateHome, "omarchy", "reel", "run")
++		runtime = filepath.Join(stateHome, "reel", "run")
+ 	}
+ 	// Runtime state can live on a tmpfs that disappears at logout, so the
+ 	// ledger of captures that still need trimming is kept in the durable state
+ 	// directory instead.
+-	pending := filepath.Join(stateHome, "omarchy", "reel", "pending-quarantine.json")
+-
+-	configDir := filepath.Join(xdgConfigHome(), "omarchy")
++	pending := filepath.Join(stateHome, "reel", "pending-quarantine.json")
++
++	configDir := filepath.Join(xdgConfigHome(), "reel")
+ 	cacheHome := os.Getenv("XDG_CACHE_HOME")
+ 	if cacheHome == "" {
+ 		cacheHome = filepath.Join(home, ".cache")
+@@ -140,7 +140,7 @@
+ 		// Previews used to live in the cache, where a cache wipe erased the
+ 		// history thumbnails. They now sit beside the user's other Reel data.
+ 		LegacyPreviews: filepath.Join(cacheHome, "reel", "previews"),
+-		Previews:       filepath.Join(home, ".reel", "previews"),
++		Previews:       filepath.Join(stateHome, "reel", "previews"),
+ 		Pending:        pending,
+ 	}
+

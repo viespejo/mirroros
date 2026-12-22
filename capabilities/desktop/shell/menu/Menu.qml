@@ -89,6 +89,7 @@ Item {
   // the cursor first settles after open, navigation or a filter change.
   property string selectedId: ""
   property bool cursorActive: false
+  property bool recordingActive: false
   property int requestSerial: 0
   property int applySerial: 0
   property var items: ({})
@@ -209,6 +210,10 @@ Item {
       Quickshell.execDetached(["/usr/share/mirroros/screenshot/qr"])
     } else if (command === "screenshot:color") {
       Quickshell.execDetached(["/usr/share/mirroros/screenshot/color"])
+    } else if (command === "recording:toggle") {
+      Quickshell.execDetached(["reel", "toggle"])
+    } else if (command === "recording:history") {
+      Quickshell.execDetached(["qs", "ipc", "-p", "/usr/share/mirroros/shell", "call", "reel", "history"])
     } else if (command === "fingerprint:setup") {
       Quickshell.execDetached(["uwsm", "app", "--", "foot", "-e", "/usr/share/mirroros/hardware/fingerprint-setup"])
     } else if (command === "git:setup") {
@@ -314,6 +319,8 @@ Item {
     else if (id === "trigger.capture") entry.label = Commons.I18n.t("menu.capture")
     else if (id === "trigger.capture.screenshot") entry.label = Commons.I18n.t("menu.screenshot")
     else if (id === "trigger.capture.annotation") entry.label = Commons.I18n.t("menu.screenshotAnnotation")
+    else if (id === "trigger.capture.recording") entry.label = Commons.I18n.t("menu.captureRecording")
+    else if (id === "trigger.capture.recordings") entry.label = Commons.I18n.t("menu.captureRecordings")
     else if (id === "trigger.capture.text") entry.label = Commons.I18n.t("menu.captureText")
     else if (id === "trigger.capture.qr") entry.label = Commons.I18n.t("menu.captureQr")
     else if (id === "trigger.capture.color") entry.label = Commons.I18n.t("menu.captureColor")
@@ -531,6 +538,8 @@ Item {
 
   function displayRow(entry, detail, score, section) {
     var row = MenuModel.displayRow(root.items, root.itemOrder, root.checkedResults, root.disabledResults, entry, detail, score, section)
+    if (entry.id === "trigger.capture.recording" && root.recordingActive)
+      row.label = Commons.I18n.t("reel.stop")
     var reason = root.unavailableReason(entry)
     row.pinned = reason !== ""
     if (row.pinned) {
@@ -962,7 +971,9 @@ Item {
     root.disarmPointer()
     if (root.sessionActions) root.sessionActions.refresh()
     root.refreshGuards()
+    root.recordingActive = false
     opened = true
+    recordingStatus.refresh()
     rebuildDisplay()
     invalidateVolatileProvider(activeMenu)
     loadProviderForMenu(activeMenu)
@@ -1047,6 +1058,36 @@ Item {
     root.cursorActive = true
     root.selectedIndex = index
     root.selectedId = displayModel.get(index).itemId
+  }
+
+  Process {
+    id: recordingStatus
+    command: ["reel", "status", "--json"]
+    property int serial: -1
+    property string collected: ""
+
+    function refresh() {
+      if (running || !root.opened || root.dmenuActive) return
+      serial = root.requestSerial
+      collected = ""
+      running = true
+    }
+
+    stdout: StdioCollector { onStreamFinished: recordingStatus.collected = text }
+    onExited: function(exitCode) {
+      if (!root.opened || root.dmenuActive) return
+      if (serial !== root.requestSerial) {
+        Qt.callLater(recordingStatus.refresh)
+        return
+      }
+      if (exitCode !== 0) return
+      var status
+      try { status = JSON.parse(collected) } catch (error) { return }
+      if (status && status.active === true) {
+        root.recordingActive = true
+        root.rebuildDisplay(true)
+      }
+    }
   }
 
   Process {

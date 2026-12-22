@@ -713,6 +713,11 @@ preview and local control state. [ADR 0048: Native Camera Validation](adr/0048-n
 native installed MirrorOS for Camera hardware validation and adds a verified preview-entry restore attempt;
 control persistence across device resume or another application's capture is not guaranteed.
 
+[ADR 0049: Screen Recording with Reel](adr/0049-screen-recording-with-reel.md) is Accepted. It extends the owned
+shell's panel list with Reel and bounds its local state, the Arch package's KMS capture privilege, the on-demand
+Hyprland plugin and native validation. Implementation and validation remain with plan 01-05; input telemetry is
+deferred to ADR 0050.
+
 Do not rewrite simple shell operations in JavaScript for uniformity. Do not retain complex parsing or state models in Bash when JavaScript materially reduces risk.
 
 Node.js is included in the live or installed environment wherever accepted plan processing, hardware normalization, or verification components execute. It is not used to replace simple native shell operations. The observed Arch version is `nodejs 26.10.0-1`; implementations record the actual version rather than depending on this observation.
