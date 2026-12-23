@@ -50,7 +50,7 @@ The builder invokes native `podman --remote=false --syslog=false` even when a re
 
 The image signature identity and issuer are maintained in `image/builder/arch-image-signature.conf`. The build pulls `docker.io/archlinux/archlinux:latest` for `linux/amd64`, requires exactly one usable digest, verifies that digest with Cosign, and runs the verified digest. An ambiguous digest or failed verification prevents container creation.
 
-Inside the container, the build performs a full Pacman update and installs Archiso, `librsvg`, and `libcap` from signed official repositories. `librsvg` supplies the build-container renderer; it is not a new live declaration. The installed Archiso package version must exactly match the version recorded in `image/archiso/UPSTREAM.md`. A mismatch stops before ISO construction with status `2`; evaluate and import the upstream change through [the Archiso update procedure](update-archiso.md), then retry explicitly. The build never updates the profile automatically.
+Inside the container, the build performs a full Pacman update and installs Archiso, `diffutils`, `librsvg`, and `libcap` from signed official repositories. `diffutils` supplies `cmp` for the branding preparation. `librsvg` supplies the build-container renderer; it is not a new live declaration. The installed Archiso package version must exactly match the version recorded in `image/archiso/UPSTREAM.md`. A mismatch stops before ISO construction with status `2`; evaluate and import the upstream change through [the Archiso update procedure](update-archiso.md), then retry explicitly. The build never updates the profile automatically.
 
 ### Updating the Cosign identity constants
 

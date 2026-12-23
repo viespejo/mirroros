@@ -224,7 +224,7 @@ builder_last_result() {
 @test "live splash preparation follows the version check and precedes mkarchiso" {
   builder_invoke
   [ "$BUILDER_COMMAND_STATUS" -eq 0 ]
-  grep -Fq 'pacman -S --needed --noconfirm archiso librsvg libcap' "$BUILDER_CALL_LOG"
+  grep -Fq 'pacman -S --needed --noconfirm archiso diffutils librsvg libcap' "$BUILDER_CALL_LOG"
   local version_line splash_line build_line
   version_line="$(grep -n 'pacman -Q archiso' "$BUILDER_CALL_LOG" | cut -d: -f1)"
   splash_line="$(grep -n '^source_profile=' "$BUILDER_CALL_LOG" | cut -d: -f1)"

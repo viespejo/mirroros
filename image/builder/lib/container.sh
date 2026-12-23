@@ -819,7 +819,7 @@ container_construct() {
     sed -i -e '\''/^[[:space:]]*CacheDir[[:space:]]*=/d'\'' \
       -e '\''/^\[options\]$/a CacheDir = /var/tmp/mirroros-preparation-cache'\'' /etc/pacman.conf
     pacman -Syu --noconfirm
-    pacman -S --needed --noconfirm archiso librsvg libcap'
+    pacman -S --needed --noconfirm archiso diffutils librsvg libcap'
   # shellcheck disable=SC2016 # This script is interpreted inside the container.
   local extraction_script='xorriso -osirrox on -indev "$1" -extract /arch/pkglist.x86_64.txt /out/pkglist.x86_64.txt && cp /etc/pacman.d/mirrorlist /out/mirrorlist'
 
