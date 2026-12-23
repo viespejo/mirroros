@@ -103,9 +103,42 @@ cfg_lock() {
   fi
 }
 
+# Query every declared package together: in the target context each cfg_exec call enters the installed system again.
+# CFG_QUERIED holds the pacman -Q line of installed names. CFG_BATCH holds the versions of repository/name pairs
+# resolved together; the caller queries any other pair on its own, which keeps the diagnostic for that package.
+cfg_query_packages() {
+  local step name repository extra effective line version
+  local names=() targets=()
+  local -A seen=()
+  CFG_QUERIED=()
+  CFG_BATCH=()
+  for step in "${CFG_STEPS[@]}"; do
+    effective="$(cfg_effective_packages "$CAPABILITIES_DIR/$step/packages" 2>/dev/null)" || continue
+    while read -r name repository extra || [[ -n "$name" ]]; do
+      [[ "$name" =~ ^[a-zA-Z0-9@._+-]+$ && "$repository" =~ ^(core|extra|multilib)$ && -z "$extra" ]] || continue
+      [[ -z "${seen[$repository/$name]:-}" ]] || continue
+      seen["$repository/$name"]=1
+      names+=("$name")
+      targets+=("$repository/$name")
+    done <<< "$effective"
+  done
+  (( ${#targets[@]} )) || return 0
+  # shellcheck disable=SC2016 # The target Bash expands its own positional arguments.
+  while IFS=$'\t' read -r name line; do
+    [[ -z "$name" ]] || CFG_QUERIED["$name"]="$line"
+  done < <(cfg_exec bash -c 'for name in "$@"; do
+      if line=$(pacman -Q -- "$name" 2>/dev/null); then printf "%s\t%s\n" "$name" "$line"; fi
+    done' bash "${names[@]}" 2>/dev/null)
+  while read -r repository name version; do
+    [[ -z "$version" ]] || CFG_BATCH["$repository/$name"]="$version"
+  done < <(cfg_exec pacman -Sp --print-format '%r %n %v' -- "${targets[@]}" 2>/dev/null)
+}
+
 cfg_validate() {
   local tool uid='' user_uid='' step name repository extra resolved actual_name version actual_repository effective
   local installed catalog_version comparison
+  local base_tools=() absent=()
+  local -A CFG_QUERIED=() CFG_BATCH=()
   local missing=0 stale_catalog=0 upgrades='' query_status=0 tools_ok=1 resolved_match=0 context_ok=1
   if ! uid="$(id -u)" || [[ "$uid" != 0 ]]; then cfg_problem 'Run configure as root using sudo.'; fi
   if [[ "$CONFIGURE_CONTEXT" == target ]]; then
@@ -141,13 +174,18 @@ cfg_validate() {
     fi
   fi
   if (( context_ok )); then
-    for tool in bash pacman runuser systemctl install id awk grep cmp dirname mkdir chmod chown \
-      ln readlink rm mv cat date find sort stat mktemp usermod; do
-      # shellcheck disable=SC2016 # The target Bash resolves its own tool path from the positional argument.
-      if ! cfg_exec bash -c 'command -v "$1"' bash "$tool" > /dev/null 2>&1; then
-        cfg_problem "Missing base tool: $tool; restore the base installation."
-        tools_ok=0
-      fi
+    base_tools=(bash pacman runuser systemctl install id awk grep cmp dirname mkdir chmod chown
+      ln readlink rm mv cat date find sort stat mktemp usermod)
+    # shellcheck disable=SC2016 # The target Bash resolves its own tool paths from the positional arguments.
+    if resolved="$(cfg_exec bash -c 'for tool in "$@"; do command -v "$tool" > /dev/null || printf "%s\n" "$tool"; done' \
+      bash "${base_tools[@]}" 2>/dev/null)"; then
+      mapfile -t absent < <(printf '%s' "$resolved")
+    else
+      absent=("${base_tools[@]}")
+    fi
+    for tool in "${absent[@]}"; do
+      cfg_problem "Missing base tool: $tool; restore the base installation."
+      tools_ok=0
     done
     if [[ "$CONFIGURE_CONTEXT" == running ]] && ! command -v flock > /dev/null 2>&1; then
       cfg_problem 'Missing base tool: flock; restore the base installation.'
@@ -189,6 +227,9 @@ cfg_validate() {
         ! CFG_HYPRLAND_OCR_LANGUAGES="$(cfg_hyprland_ocr_languages)"; then
         cfg_problem 'Cannot read the installed locale configuration; check /etc/locale.conf before rerunning.'
       fi
+    done
+    cfg_query_packages
+    for step in "${CFG_STEPS[@]}"; do
       if ! effective="$(cfg_effective_packages "$CAPABILITIES_DIR/$step/packages")"; then
         cfg_problem "Cannot read package declarations in $step/packages."
         continue
@@ -199,13 +240,16 @@ cfg_validate() {
           cfg_problem "Invalid package declaration in $step/packages; use <name> <official-repository>."
           continue
         fi
-        if installed="$(cfg_exec pacman -Q -- "$name" 2>/dev/null)"; then
+        installed="${CFG_QUERIED[$name]:-}"
+        if [[ -n "$installed" ]]; then
           CFG_INSTALLED["$name"]=1
         else
           CFG_INSTALLED["$name"]=0
           missing=1
         fi
-        if ! resolved="$(cfg_exec pacman -Sp --print-format '%r %n %v' -- "$repository/$name" 2>/dev/null)"; then
+        if [[ -n "${CFG_BATCH[$repository/$name]:-}" ]]; then
+          CFG_RESOLVED["$name"]="$name ${CFG_BATCH[$repository/$name]} $repository"
+        elif ! resolved="$(cfg_exec pacman -Sp --print-format '%r %n %v' -- "$repository/$name" 2>/dev/null)"; then
           # A coordinated upgrade can leave the live catalog older than the installed system.
           if [[ "$CONFIGURE_CONTEXT" == running && ! -v MIRROROS_MAINTENANCE_REVIEWED_CATALOG &&
             "$installed" == "$name "?* ]] &&

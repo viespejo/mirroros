@@ -179,7 +179,8 @@ foot extra
 
 Blank lines and full-line `#` comments are allowed. Declarations use official Arch repositories (`core`, `extra`,
 or `multilib`); AUR and external repositories are outside this mechanism. Repository identity is checked with
-read-only `pacman -Sp --print-format '%r %n %v'`. If resolution fails on a running system using the live catalog,
+read-only `pacman -Sp --print-format '%r %n %v'`. Validation queries all declared packages together, and
+queries again on its own any package that this does not resolve, so the error names it. If resolution fails on a running system using the live catalog,
 an installed package can satisfy the declaration only when `pacman -Sl` lists the exact name in the declared repository and its listed
 version is strictly older than the installed version. A missing package still requires normal resolution; if
 this stale-catalog condition was detected, missing-package installation requires explicit `--refresh`.

@@ -2,6 +2,14 @@
 set -Eeuo pipefail
 root=$1
 shift
+# The base tool check only names the tools; log it without them so tests can look for real calls.
+if [[ "$1" == bash && "${2:-}" == -c && "$3" == for\ tool\ in* ]]; then
+  printf 'arch-chroot %s base-tools\n' "$root" >> "$CFG_TEST_CALLS"
+  for tool in "${@:5}"; do
+    [[ " ${CFG_TEST_MISSING_TOOLS:-} " != *" $tool "* ]] || printf '%s\n' "$tool"
+  done
+  exit 0
+fi
 printf 'arch-chroot %s %s\n' "$root" "$*" >> "$CFG_TEST_CALLS"
 # Keep tool failures inside the fake target, independent of the host's installed tools.
 if [[ "$1" == bash && "${2:-}" == -c && "$3" == command\ -v* ]]; then

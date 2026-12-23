@@ -169,6 +169,19 @@ cfg_unit_reload systemd-logind /etc/power-key.conf'
   [ -e "$CFG_TEST_INSTALLED/example" ]
 }
 
+@test "validation enters the target a fixed number of times for any number of packages" {
+  local index first
+  run target_run
+  [ "$status" -eq 0 ]
+  rm "$CFG_TEST_INSTALLED"/*
+  first=$(sed '/SNAP_PAC_SKIP/,$d' "$CFG_TEST_CALLS" | grep -c '^arch-chroot ')
+  for index in {1..40}; do printf 'extra%s extra\n' "$index"; done >> "$CFG_TEST_DIR/code/capabilities/example/packages"
+  : > "$CFG_TEST_CALLS"
+  run target_run
+  [ "$status" -eq 0 ]
+  [ "$(sed '/SNAP_PAC_SKIP/,$d' "$CFG_TEST_CALLS" | grep -c '^arch-chroot ')" -eq "$first" ]
+}
+
 @test "target files user HOME links and units converge without starting the display manager" {
   printf '# managed by MirrorOS configure\nexample\n' > "$CFG_TEST_DIR/source"
   cfg_test_step example 'cfg_packages_ensure "$STEP_DIR/packages"
@@ -460,7 +473,7 @@ target_containers_fixture() {
     run "$CFG_TEST_ENTRY" --target-root "$CFG_TEST_TARGET_ROOT" --user alice
     [ "$status" -eq 2 ]
     [[ "$output" == *'Packages are missing while upgrades are pending'* ]]
-    grep -qxF "arch-chroot $CFG_TEST_TARGET_ROOT pacman -Sp --print-format %r %n %v -- extra/tesseract-data-spa" "$CFG_TEST_CALLS"
+    grep -q "^arch-chroot $CFG_TEST_TARGET_ROOT pacman -Sp --print-format %r %n %v -- .*extra/tesseract-data-spa" "$CFG_TEST_CALLS"
     cfg_test_no_install
   done
   : > "$CFG_TEST_CALLS"

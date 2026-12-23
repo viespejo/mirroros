@@ -362,7 +362,7 @@ BASH
   run "$CFG_TEST_ENTRY"
   [ "$status" -eq 2 ]
   [[ "$output" == *'Packages are missing while upgrades are pending'* ]]
-  grep -qxF 'pacman -Sp --print-format %r %n %v -- extra/tesseract-data-spa' "$CFG_TEST_CALLS"
+  grep -qxF 'pacman -Sp --print-format %r %n %v -- extra/tesseract-data-eng extra/tesseract-data-spa' "$CFG_TEST_CALLS"
   grep -qxF 'pacman -Q -- tesseract-data-spa' "$CFG_TEST_CALLS"
   grep -qxF 'pacman -Qu' "$CFG_TEST_CALLS"
   cfg_test_no_install
@@ -423,6 +423,17 @@ BASH
   run "$CFG_TEST_ENTRY" --refresh
   [ "$status" -eq 0 ]
   [[ "$output" == *'example: unchanged'* ]]
+  cfg_test_no_install
+}
+
+@test "one unresolvable package is named without rejecting the packages declared with it" {
+  cfg_test_step
+  printf 'other extra\nexample extra\n' > "$CFG_TEST_DIR/code/capabilities/example/packages"
+  export CFG_TEST_UNRESOLVABLE=example
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'Pacman could not resolve extra/example'* ]]
+  [[ "$output" != *'extra/other'* ]]
   cfg_test_no_install
 }
 

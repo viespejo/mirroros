@@ -5,11 +5,15 @@ mode="$1"
 shift
 case "$mode" in
   -Sp)
-    package="${!#}"
-    name="${package#*/}"
-    repository="${package%%/*}"
-    [[ "${CFG_TEST_PACKAGE_ABSENT:-0}" != 1 && "$name" != "${CFG_TEST_UNRESOLVABLE:-}" ]] || exit 1
-    printf '%s %s 1.0-1\n' "${CFG_TEST_REPOSITORY:-$repository}" "$name" ;;
+    while [[ "$1" != -- ]]; do shift; done
+    shift
+    # Like pacman, one unresolvable target fails the whole query without output.
+    for package in "$@"; do
+      [[ "${CFG_TEST_PACKAGE_ABSENT:-0}" != 1 && "${package#*/}" != "${CFG_TEST_UNRESOLVABLE:-}" ]] || exit 1
+    done
+    for package in "$@"; do
+      printf '%s %s 1.0-1\n' "${CFG_TEST_REPOSITORY:-${package%%/*}}" "${package#*/}"
+    done ;;
   -Sl)
     printf '%s\n' "${CFG_TEST_CATALOG:-}" ;;
   -Q)
