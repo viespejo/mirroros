@@ -31,7 +31,7 @@
       "editable": false
     },
     "storage_option": {
-      "value": "btrfs-limine",
+      "value": "btrfs-systemd-boot",
       "provenance": "personal_preference",
       "editable": true
     },
@@ -197,26 +197,14 @@
       "resume_offset_method": "filefrag",
       "additional_packages": []
     },
-    "btrfs-rescue": {
-      "tier": "supported",
+    "btrfs-systemd-boot": {
+      "tier": "default",
       "filesystem": "btrfs",
       "bootloader": "systemd-boot",
       "resume_offset_method": "btrfs inspect-internal map-swapfile -r",
       "subvolumes": ["@", "@home", "@log", "@pkg", "@snapshots", "@swap"],
       "mount_options": "compress=zstd:1,relatime",
       "additional_packages": ["btrfs-progs", "snapper", "snap-pac", "compsize"]
-    },
-    "btrfs-limine": {
-      "tier": "default",
-      "filesystem": "btrfs",
-      "bootloader": "limine",
-      "resume_offset_method": "btrfs inspect-internal map-swapfile -r",
-      "subvolumes": ["@", "@home", "@log", "@pkg", "@snapshots", "@swap"],
-      "mount_options": "compress=zstd:1,relatime",
-      "additional_packages": [
-        "btrfs-progs", "snapper", "snap-pac", "compsize",
-        "limine", "libnotify", "gettext", "inotify-tools"
-      ]
     }
   }
 }

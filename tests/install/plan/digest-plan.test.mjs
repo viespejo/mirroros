@@ -17,7 +17,7 @@ test('the digest excludes the digest field itself', () => {
 });
 
 test('withDigest produces a verifiable plan and is idempotent', () => {
-  const plan = buildValidPlan('btrfs-rescue', 'password');
+  const plan = buildValidPlan('btrfs-systemd-boot', 'password');
   assert.equal(plan.digest.algorithm, 'sha256');
   assert.equal(verifyDigest(plan), true);
   assert.deepEqual(withDigest(plan), plan);

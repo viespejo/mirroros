@@ -686,7 +686,6 @@ container_place_limine_set() {
       return 5
     fi
   done
-  # shellcheck disable=SC2034 # Consumed by publication.sh metadata collection.
   CONTAINER_LIMINE_MANIFEST_PATH="${staging_directory}/packages.json"
 }
 
@@ -815,7 +814,7 @@ setpriv --reuid "$build_id" --regid "$build_id" --clear-groups bash -ec '\''
 
 container_construct() {
   local status
-  # Package and Limine preparation use the container config, not the live profile config.
+  # Package preparation uses the container config, not the live profile config.
   local prep_script='install -d -m 0755 /var/tmp/mirroros-preparation-cache
     sed -i -e '\''/^[[:space:]]*CacheDir[[:space:]]*=/d'\'' \
       -e '\''/^\[options\]$/a CacheDir = /var/tmp/mirroros-preparation-cache'\'' /etc/pacman.conf
@@ -860,13 +859,6 @@ container_construct() {
   if container_check_expected_version; then
     :
   else
-    return "$CONTAINER_FAILURE_STATUS"
-  fi
-  if container_build_limine_tools "${SOURCE_CAPTURE_PROFILE_PATH}/airootfs${SOURCE_CAPTURE_EMBEDDED_ISO_PATH}/packages"; then
-    :
-  else
-    status=$?
-    (( CONTAINER_FAILURE_STATUS != 0 )) || container_set_failure limine-tools-set "$status" ''
     return "$CONTAINER_FAILURE_STATUS"
   fi
   if container_prepare_build_user; then

@@ -680,10 +680,10 @@
     "dirty": false
   },
   "policy_binding": {
-    "policy_sha256": "42afdb7c55e7c39d712954a66f57138a69e1efe768ff491e2f0139c119e7ff2b"
+    "policy_sha256": "22e76c6cfd2a3f6ee3436a6783d1aaa10e49d4b5e1873da812ba13c7f43f796b"
   },
   "digest": {
     "algorithm": "sha256",
-    "value": "54ae3138135b23ef10dabfd60b99380bc8ad21e1b09255feaaefc80cf40c4b01"
+    "value": "91ac0db72e7d13bf55713c3398be5d1f79e4fe5948e24aa7bfc047ff7cf5d3c5"
   }
 }

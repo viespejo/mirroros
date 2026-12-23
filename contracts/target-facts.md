@@ -134,8 +134,9 @@ An existing layout alone never makes a disk ineligible.
 - Require exactly one bootloader configuration: `limine.conf` for Btrfs/Limine, or
   `loader/entries/mirroros.conf` for systemd-boot. Its native `cmdline:` or `options` records must contain
   `root=UUID=<root UUID>` and no conflicting `root=` token. Comments and titles are not evidence.
-- Record `btrfs-limine`, `btrfs-rescue` or `ext4-systemd-boot` according to the observed filesystem and
-  loader. Never select a disk or choose a candidate on the user's behalf. Identification is not an
+- Record `btrfs-limine`, `btrfs-systemd-boot` or `ext4-systemd-boot` according to the observed filesystem and
+  loader. `btrfs-limine` identifies only an installation to replace; it cannot be installed
+  (ADR 0052). Never select a disk or choose a candidate on the user's behalf. Identification is not an
   authorization to format: plan generation and engine prechecks enforce current reuse-size policy.
 
 Rejection reasons are `ambiguous_roots`, `unsupported_root`, `disk_ineligible`, `incomplete_identity`,

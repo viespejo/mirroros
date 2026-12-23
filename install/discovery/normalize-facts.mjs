@@ -172,7 +172,7 @@ function replacementFacts(diskPath, tableType, partitions, inspections, ineligib
       if (limine && (root.fstype !== 'btrfs' || inspected.limine_matches !== true)
         || systemd && inspected.systemd_boot_matches !== true) { failure = 'boot_root_mismatch'; continue; }
       matches.push({ disk_path: diskPath, root: { ...root }, esp: { ...esp },
-        storage_option: limine ? 'btrfs-limine' : root.fstype === 'btrfs' ? 'btrfs-rescue' : 'ext4-systemd-boot' });
+        storage_option: limine ? 'btrfs-limine' : root.fstype === 'btrfs' ? 'btrfs-systemd-boot' : 'ext4-systemd-boot' });
     }
     if (matches.length === 1) candidates.push(matches[0]);
     else reject(root, matches.length > 1 ? 'ambiguous_esp_binding' : failure);

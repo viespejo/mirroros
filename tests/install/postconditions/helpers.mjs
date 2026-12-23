@@ -11,11 +11,9 @@ export const TARGET_ROOT = '/run/mirroros/target';
 export const ROOT_UUID = '11111111-2222-4333-8444-555555555555';
 export const ESP_UUID = 'ABCD-1234';
 export const OFFSET = '34816';
-export const MACHINE = '602fb108992848dfa504d317934f9444';
 export const VALID_PLANS = [
   'ext4-systemd-boot--password', 'ext4-systemd-boot--locked', 'ext4-systemd-boot--hibernation-disabled',
-  'btrfs-rescue--password', 'btrfs-rescue--locked', 'btrfs-rescue--hibernation-disabled',
-  'btrfs-limine--password', 'btrfs-limine--locked', 'btrfs-limine--hibernation-disabled',
+  'btrfs-systemd-boot--password', 'btrfs-systemd-boot--locked', 'btrfs-systemd-boot--hibernation-disabled',
 ];
 
 export function planFixture(name) {
@@ -30,7 +28,6 @@ export function goodObservations(plan) {
   const observations = new Map();
   const storage = plan.choices.storage_option;
   const btrfs = storage.filesystem === 'btrfs';
-  const limine = storage.bootloader === 'limine';
   const hibernation = plan.choices.hibernation.value;
   const bootloader = operation(plan, 'install_bootloader').parameters;
   const swapPath = btrfs ? '/swap/swapfile' : '/swapfile';
@@ -82,32 +79,18 @@ export function goodObservations(plan) {
 
   set('stat:/boot/vmlinuz-linux', file());
   set('stat:/boot/initramfs-linux.img', file());
-  const fallback = !limine && bootloader.options.fallback_entry === true;
+  const fallback = bootloader.options.fallback_entry === true;
   if (fallback) set('stat:/boot/initramfs-linux-fallback.img', file());
   set('stat:/boot/EFI/BOOT/BOOTX64.EFI', file());
 
   const cmdline = bootloader.kernel_cmdline.replaceAll('<root>', ROOT_UUID).replaceAll('<resume_offset>', OFFSET);
   const bootCmdline = btrfs ? `${cmdline} rootflags=subvol=@` : cmdline;
-  if (limine) {
-    set('text:/etc/default/limine', `ESP_PATH="/boot"\nSKIP_UEFI=yes\nKERNEL_CMDLINE[default]="${bootCmdline}"`);
-    set('text:/boot/limine.conf', [
-      `timeout: ${bootloader.options.timeout}`, 'default_entry: 2', '/+Arch Linux', `comment: machine-id=${MACHINE}`, '  //linux', '  protocol: linux',
-      `  module_path: boot():/${MACHINE}/linux/initramfs#0123abcd`, `  path: boot():/${MACHINE}/linux/vmlinuz#4567ef01`, `  cmdline: ${bootCmdline}`,
-      '', '     //Snapshots', '     comment: 1 snapshots', '     ///1 | 2026-10-12 21:25:57', '     ////linux', '     protocol: linux',
-      `     module_path: boot():/${MACHINE}/limine_history/initramfs_sha256_0123#0123abcd`,
-      `     path: boot():/${MACHINE}/limine_history/vmlinuz_sha256_0123#4567ef01`,
-      `     cmdline: ${bootCmdline.replace('rootflags=subvol=@', 'rootflags=subvol=/@snapshots/1/snapshot')}`,
-    ].join('\n'));
-    for (const path of [`/${MACHINE}/linux/initramfs`, `/${MACHINE}/linux/vmlinuz`, `/${MACHINE}/limine_history/initramfs_sha256_0123`,
-      `/${MACHINE}/limine_history/vmlinuz_sha256_0123`]) set(`stat:/boot${path}`, file());
-  } else {
-    set('stat:/boot/EFI/systemd/systemd-bootx64.efi', file());
-    set('text:/boot/loader/loader.conf', `default mirroros.conf\ntimeout ${bootloader.options.timeout}\n${bootloader.options.editor === false ? 'editor no' : 'editor yes'}`);
-    set('text:/boot/loader/entries/mirroros.conf', `title MirrorOS\nlinux /vmlinuz-linux\ninitrd /initramfs-linux.img\noptions ${bootCmdline}`);
-    if (fallback) {
-      set('text:/boot/loader/entries/mirroros-fallback.conf',
-        `title MirrorOS (fallback initramfs)\nlinux /vmlinuz-linux\ninitrd /initramfs-linux-fallback.img\noptions ${bootCmdline}`);
-    }
+  set('stat:/boot/EFI/systemd/systemd-bootx64.efi', file());
+  set('text:/boot/loader/loader.conf', `default mirroros.conf\ntimeout ${bootloader.options.timeout}\n${bootloader.options.editor === false ? 'editor no' : 'editor yes'}`);
+  set('text:/boot/loader/entries/mirroros.conf', `title MirrorOS\nlinux /vmlinuz-linux\ninitrd /initramfs-linux.img\noptions ${bootCmdline}`);
+  if (fallback) {
+    set('text:/boot/loader/entries/mirroros-fallback.conf',
+      `title MirrorOS (fallback initramfs)\nlinux /vmlinuz-linux\ninitrd /initramfs-linux-fallback.img\noptions ${bootCmdline}`);
   }
 
   const fstab = [`UUID=${ROOT_UUID} / ${btrfs ? 'btrfs rw,relatime,subvol=/@' : 'ext4 rw,relatime'} 0 ${btrfs ? 0 : 1}`];

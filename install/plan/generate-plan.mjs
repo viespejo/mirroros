@@ -54,11 +54,9 @@ export const OPERATION_DESCRIPTIONS = {
   configure_root_account: 'Configure the root account as selected.',
   configure_sudo_sysrq_pacman: 'Install the sudoers drop-in, the sysrq setting, and the pacman options.',
   install_bootloader: 'Install and configure the boot loader and the kernel command line.',
-  install_limine_snapshot_tools: 'Build and install the pinned Limine snapshot tools.',
   configure_snapper: 'Create the Snapper root configuration for the root subvolume only.',
   enable_services: 'Enable the network, time sync, trim, and storage option services.',
   create_baseline_snapshot: 'Take the post-install baseline snapshot.',
-  sync_limine_snapshot_entries: 'Write the Limine snapshot boot entries.',
 };
 
 export function loadFacts(path) {

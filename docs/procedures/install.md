@@ -1,6 +1,6 @@
 # Install lifecycle procedure
 
-**Availability:** `discover`, `plan`, and the guided live installer (`mirroros-install` without a subcommand) are implemented, and the guided installer installs the base system through the native engine (`install/engine/apply`, [`contracts/installation-engine.md`](../../contracts/installation-engine.md)). The engine implements all three storage options (`btrfs-limine`, the default, `btrfs-rescue`, and `ext4-systemd-boot`). The engine gates success on read-only pre-restart [installation postconditions](../../contracts/installation-postconditions.md) followed by target-context configure of the graphical environment; real VM qualification and attended acceptance are separate evidence gates.
+**Availability:** `discover`, `plan`, and the guided live installer (`mirroros-install` without a subcommand) are implemented, and the guided installer installs the base system through the native engine (`install/engine/apply`, [`contracts/installation-engine.md`](../../contracts/installation-engine.md)). The engine implements both storage options (`btrfs-systemd-boot`, the default, and `ext4-systemd-boot`). An existing Limine installation can be replaced, but Limine can no longer be installed ([ADR 0052](../adr/0052-btrfs-systemd-boot-default-and-limine-retirement.md)). The engine gates success on read-only pre-restart [installation postconditions](../../contracts/installation-postconditions.md) followed by target-context configure of the graphical environment; real VM qualification and attended acceptance are separate evidence gates.
 
 ## Current behavior
 
@@ -403,11 +403,10 @@ Before the engine writes, no target change needs undoing: keep the private evide
 
 ## UEFI boot selection and restoring MirrorOS-first order
 
-In both modes the live engine explicitly registers the selected loader by ESP PARTUUID and loader path:
+In both modes the live engine explicitly registers systemd-boot by ESP PARTUUID and loader path:
 
-| Selected bootloader | Entry label | Loader path |
+| Bootloader | Entry label | Loader path |
 | --- | --- | --- |
-| Limine | `Limine MirrorOS` | `\EFI\BOOT\BOOTX64.EFI` |
 | systemd-boot | `MirrorOS` | `\EFI\systemd\systemd-bootx64.efi` |
 
 The matching entry is first in `BootOrder`; the remaining entries retain their relative order. Missing
@@ -415,9 +414,8 @@ entries are created with `efibootmgr --create-only`, followed by explicit orderi
 cause refusal without deleting duplicates; inspect them manually rather than expecting automatic cleanup.
 Whole-disk mode removes only stale entries referencing the disk's captured pre-wipe PARTUUIDs;
 replacement performs no stale-entry deletion. Firmware and other-disk entries outside that set remain.
-Limine keeps `SKIP_UEFI=yes`, and systemd-boot is installed with `bootctl --variables=no`, so package or
-bootloader installation does not implicitly manage NVRAM. Both retain `EFI/BOOT/BOOTX64.EFI` fallback.
-No shared chainload menu or engine edits to `limine.conf` are introduced.
+systemd-boot is installed with `bootctl --variables=no`, so bootloader installation does not implicitly
+manage NVRAM. `EFI/BOOT/BOOTX64.EFI` remains as the fallback. No shared chainload menu is introduced.
 
 Use the firmware boot menu to select another system (F12 on the experimental T14s). Another OS or the
 firmware may later change `BootOrder` (RISK-001). Boot MirrorOS through that menu, then explicitly run:

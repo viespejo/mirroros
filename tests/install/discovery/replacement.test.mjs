@@ -7,7 +7,7 @@ const diskOf = document => document.layers.detected.storage.disks[0];
 const rawDisk = raw => raw.storage.blockdevices[0];
 const evidenceOf = raw => raw.storage.installation_inspections[0];
 
-for (const option of ['ext4-systemd-boot', 'btrfs-rescue', 'btrfs-limine']) {
+for (const option of ['ext4-systemd-boot', 'btrfs-systemd-boot', 'btrfs-limine']) {
   test(`replacement identifies ${option} and records both partition identities`, () => {
     const document = discover(`coexistence-${option}`);
     assert.deepEqual(validateDocument(document), []);

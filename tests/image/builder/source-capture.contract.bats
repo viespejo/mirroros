@@ -302,7 +302,7 @@ teardown() {
   ! grep -Fq -- "$synthetic" "$report_path"
 }
 
-@test "capture contains no generated Limine packages; the build stage adds them later" {
+@test "capture contains no generated packages" {
   local destination="${BUILDER_TEST_ROOT}/packages capture"
 
   run builder_capture_embedded "$destination"

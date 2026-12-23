@@ -105,10 +105,10 @@ JS
 }
 
 @test "Btrfs systemd-boot replacement independently observes preservation and remains read-only" {
-  replacement_checker btrfs-rescue
+  replacement_checker btrfs-systemd-boot
 }
 
-@test "Btrfs Limine replacement independently observes preservation and remains read-only" {
+@test "replacing a Limine installation independently observes preservation and remains read-only" {
   replacement_checker btrfs-limine
 }
 

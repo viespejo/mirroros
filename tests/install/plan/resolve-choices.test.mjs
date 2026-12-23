@@ -40,7 +40,7 @@ const codes = result => result.reasons.map(item => item.code);
 test('the shipped policy loads with its tier table and a stable hash', () => {
   assert.equal(policy.document.format_version, 4);
   assert.deepEqual(policy.policy.hibernate_mode, { value: 'platform', provenance: 'arch_guidance', editable: false });
-  assert.equal(policy.policy.storage_option.value, 'btrfs-limine');
+  assert.equal(policy.policy.storage_option.value, 'btrfs-systemd-boot');
   assert.equal(policy.policy.regional_format.value, 'follow_language');
   assert.equal('locales' in policy.policy, false);
   assert.equal(policy.policy.hibernation.value, true);
@@ -63,7 +63,7 @@ test('the shipped policy loads with its tier table and a stable hash', () => {
   assert.ok(policy.policy.packages.value.includes('zram-generator'));
   assert.deepEqual(
     Object.fromEntries(Object.entries(policy.storageOptions).map(([name, option]) => [name, option.tier])),
-    { 'ext4-systemd-boot': 'supported', 'btrfs-rescue': 'supported', 'btrfs-limine': 'default' },
+    { 'ext4-systemd-boot': 'supported', 'btrfs-systemd-boot': 'default' },
   );
   assert.match(policy.sha256, /^[0-9a-f]{64}$/);
   assert.equal(loadPlanPolicy(policyPath).sha256, policy.sha256);
@@ -136,7 +136,7 @@ test('every allowed key is accepted with a valid value', () => {
   const document = {
     format_version: 3,
     target_disk: 'virtio-SYNTH-VDA-0001',
-    storage_option: 'btrfs-rescue',
+    storage_option: 'btrfs-systemd-boot',
     hibernation: true,
     swapfile_size: 2048,
     lang: 'es_ES.UTF-8',
@@ -153,9 +153,12 @@ test('every allowed key is accepted with a valid value', () => {
   assert.deepEqual(result.values, expected);
 });
 
-test('all three storage options are accepted', () => {
-  for (const option of ['ext4-systemd-boot', 'btrfs-rescue', 'btrfs-limine']) {
+test('both storage options are accepted and the retired ones are rejected', () => {
+  for (const option of ['ext4-systemd-boot', 'btrfs-systemd-boot']) {
     assert.deepEqual(choose({ format_version: 3, storage_option: option }).reasons, [], option);
+  }
+  for (const option of ['btrfs-limine', 'btrfs-rescue']) {
+    assert.deepEqual(codes(choose({ format_version: 3, storage_option: option })), ['choices_invalid_value'], option);
   }
 });
 

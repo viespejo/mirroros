@@ -345,11 +345,11 @@ test('operation sequences match the contract for each storage option', () => {
     const enabled = operationSequence(option);
     assert.deepEqual(operationSequence(option, false), enabled.filter(kind => kind !== 'create_swapfile'));
   }
-  assert.deepEqual(operationSequence('btrfs-rescue').slice(5, 8), ['format_filesystems', 'create_btrfs_subvolumes', 'mount_target']);
-  const limine = operationSequence('btrfs-limine');
-  assert.equal(limine.at(-2), 'sync_limine_snapshot_entries');
-  assert.equal(limine.at(-1), 'register_uefi_boot_entry');
-  assert.ok(limine.indexOf('install_limine_snapshot_tools') < limine.indexOf('configure_snapper'));
+  assert.deepEqual(operationSequence('btrfs-systemd-boot').slice(5, 8), ['format_filesystems', 'create_btrfs_subvolumes', 'mount_target']);
+  assert.deepEqual(operationSequence('btrfs-systemd-boot').slice(-5), [
+    'install_bootloader', 'configure_snapper', 'enable_services', 'create_baseline_snapshot', 'register_uefi_boot_entry',
+  ]);
+  assert.equal(operationSequence('btrfs-limine'), undefined);
   assert.equal(operationSequence('zfs'), undefined);
   for (const option of STORAGE_OPTION_NAMES) {
     const plan = buildValidPlan(option, 'locked');
@@ -360,7 +360,7 @@ test('operation sequences match the contract for each storage option', () => {
 test('a btrfs plan without its btrfs steps is a storage mismatch', () => {
   const plan = resigned(candidate => {
     candidate.operations = candidate.operations.filter(operation => operation.kind !== 'configure_snapper');
-  }, ['btrfs-rescue', 'locked']);
+  }, ['btrfs-systemd-boot', 'locked']);
   assert.ok(codes(validatePlan(plan)).includes('operations_storage_mismatch'));
 });
 
@@ -399,7 +399,7 @@ test('a disk addressed by path is valid when it has no by_id', () => {
 });
 
 test('the validator does not modify its input and does not touch the filesystem', () => {
-  const plan = buildValidPlan('btrfs-limine', 'password');
+  const plan = buildValidPlan('btrfs-systemd-boot', 'password');
   const before = JSON.stringify(plan);
   validatePlan(plan, { facts });
   assert.equal(JSON.stringify(plan), before);

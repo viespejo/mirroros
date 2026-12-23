@@ -55,7 +55,7 @@ case "${REFERENCE_QEMU_MODE:-pass}" in
           digest: { algorithm: "sha256", value: digest },
         });
         const first = plan("mirroros-ref", "ext4-systemd-boot", "a".repeat(64), "override");
-        const second = plan("mirroros-edit", "btrfs-rescue", (same === "1" ? "a" : "b").repeat(64), "choice");
+        const second = plan("mirroros-edit", "ext4-systemd-boot", (same === "1" ? "a" : "b").repeat(64), "choice");
         const sha = createHash("sha256").update(first).digest("hex");
         const run = (name, status, body) => ({
           name, exit_status: status, plan: body, plan_text: body === null ? null : "plan text\n",

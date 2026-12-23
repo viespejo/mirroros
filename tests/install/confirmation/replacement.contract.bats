@@ -9,7 +9,7 @@ setup() {
   ROOT_ID=10000000-0000-4000-8000-000000000002
   ROOT_TYPED=${ROOT_ID:0:8} ROOT_STATUS=0 DISK_TYPED=vda MODE_COUNT=2 CHOOSE_STATUS=0
   MODE_ANSWER='Replace existing MirrorOS'
-  declare -gA FLOW_REVIEW=([disk]='Synthetic disk' [storage_option]=btrfs-limine [storage_tier]=default
+  declare -gA FLOW_REVIEW=([disk]='Synthetic disk' [storage_option]=btrfs-systemd-boot [storage_tier]=default
     [plan_reference]=0123456789ab [target_mode]=replace_installation [target_mode_label]='Replace existing MirrorOS'
     [target_format_esp]='/dev/vda1 PARTUUID=synthetic-esp' [target_format_root]="/dev/vda2 PARTUUID=$ROOT_ID"
     [target_preserve]='/dev/vda3, /dev/vda4' [root_partuuid]="$ROOT_ID"

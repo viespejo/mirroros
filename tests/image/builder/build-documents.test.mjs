@@ -181,7 +181,7 @@ const metadataMissingPaths = [
   'repository_configuration.mirrorlist.path', 'repository_configuration.mirrorlist.sha256',
   'artifact', 'artifact.iso', 'artifact.iso.name', 'artifact.iso.size_bytes', 'artifact.iso.sha256',
   'artifact.package_manifest', 'artifact.package_manifest.name', 'artifact.package_manifest.sha256',
-  'prebuilt_packages', 'prebuilt_packages.manifest_path', 'prebuilt_packages.manifest_sha256', 'prebuilt_packages.packages',
+  'prebuilt_packages.manifest_path', 'prebuilt_packages.manifest_sha256', 'prebuilt_packages.packages',
   'controls', 'controls.secret_scan_scope', 'controls.outcomes',
   'controls.outcomes.signature_verification', 'controls.outcomes.archiso_version',
   'controls.outcomes.profile_secret_scan', 'controls.outcomes.evidence_secret_scan', 'controls.outcomes.bundle_validation',
@@ -194,6 +194,12 @@ test('rejects every missing artifact metadata field', () => {
     deletePath(document, path);
     assert.ok(validateArtifactMetadata(document).length > 0, `Expected missing ${path} to be rejected`);
   }
+});
+
+test('artifact metadata is valid without prebuilt packages', () => {
+  const document = validMetadata();
+  delete document.prebuilt_packages;
+  assert.deepEqual(validateArtifactMetadata(document), []);
 });
 
 const metadataWrongTypes = [

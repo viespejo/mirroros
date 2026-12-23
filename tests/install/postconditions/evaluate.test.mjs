@@ -25,15 +25,12 @@ test('the checks that apply follow the storage option and the hibernation state'
   const expected = {
     'ext4-systemd-boot--password': ['bootloader_systemd_boot', 'swapfile'],
     'ext4-systemd-boot--hibernation-disabled': ['bootloader_systemd_boot', 'swap_absent'],
-    'btrfs-rescue--locked': ['bootloader_systemd_boot', 'swapfile'],
-    'btrfs-rescue--hibernation-disabled': ['bootloader_systemd_boot', 'swap_absent'],
-    'btrfs-limine--password': ['bootloader_limine', 'swapfile'],
-    'btrfs-limine--hibernation-disabled': ['bootloader_limine', 'swap_absent'],
+    'btrfs-systemd-boot--locked': ['bootloader_systemd_boot', 'swapfile'],
+    'btrfs-systemd-boot--hibernation-disabled': ['bootloader_systemd_boot', 'swap_absent'],
   };
   for (const [name, [loader, swap]] of Object.entries(expected)) {
     const ids = applicableChecks(planFixture(name));
     assert.ok(ids.includes(loader) && ids.includes(swap), name);
-    assert.equal(ids.includes('bootloader_limine') && ids.includes('bootloader_systemd_boot'), false, name);
     assert.equal(ids.includes('swapfile') && ids.includes('swap_absent'), false, name);
     assert.deepEqual(ids, CHECK_IDS.filter(id => ids.includes(id)), `${name} keeps the declared order`);
   }
@@ -75,10 +72,6 @@ test('kernel_installed rejects an empty or non-regular file, a missing fallback 
   assert.deepEqual(failedIds(plan, changed(good, { 'stat:/boot/initramfs-linux.img': 'directory|755|4096' })), ['kernel_installed']);
   assert.ok(failedIds(plan, changed(good, { 'stat:/boot/initramfs-linux-fallback.img': undefined })).includes('kernel_installed'));
   assert.ok(failedIds(plan, changed(good, { packages: 'base 1-1\nzram-generator 1-1\nnetworkmanager 1-1\namd-ucode 1-1' })).includes('kernel_installed'));
-  const limine = planFixture('btrfs-limine--password');
-  const withoutFallback = goodObservations(limine);
-  assert.equal(withoutFallback.has('stat:/boot/initramfs-linux-fallback.img'), false);
-  assert.equal(evaluateChecks(limine, withoutFallback).status, 'passed');
 });
 
 test('mounts_active compares filesystem types, the ESP options, and every planned Btrfs subvolume and option', () => {
@@ -87,7 +80,7 @@ test('mounts_active compares filesystem types, the ESP options, and every planne
   assert.deepEqual(failedIds(ext4, changed(good, { mounts: good.get('mounts').replace('ext4', 'xfs') })), ['mounts_active']);
   assert.deepEqual(failedIds(ext4, changed(good, { mounts: good.get('mounts').replace(',fmask=0077,dmask=0077', '') })), ['mounts_active']);
   assert.deepEqual(failedIds(ext4, changed(good, { mounts: undefined })), ['mounts_active']);
-  const btrfs = planFixture('btrfs-rescue--password');
+  const btrfs = planFixture('btrfs-systemd-boot--password');
   const base = goodObservations(btrfs);
   const mounts = base.get('mounts').split('\n');
   assert.deepEqual(failedIds(btrfs, changed(base, { mounts: mounts.filter(line => !line.includes('/@home')).join('\n') })), ['mounts_active']);
@@ -132,7 +125,7 @@ test('fstab_by_uuid compares the UUIDs read from the devices and rejects subvolu
   assert.deepEqual(failedIds(plan, changed(good, { 'text:/etc/fstab': `${fstab}\n/swapfile2 none swap defaults 0 0` })), ['fstab_by_uuid']);
   assert.deepEqual(failedIds(plan, changed(good, { 'text:/etc/fstab': undefined })), ['fstab_by_uuid']);
   assert.deepEqual(failedIds(plan, changed(good, { 'uuid:/': undefined })).includes('fstab_by_uuid'), true);
-  const btrfs = planFixture('btrfs-rescue--password');
+  const btrfs = planFixture('btrfs-systemd-boot--password');
   const base = goodObservations(btrfs);
   assert.deepEqual(failedIds(btrfs, changed(base, { 'text:/etc/fstab': base.get('text:/etc/fstab').replace('subvol=/@home', 'subvol=/@elsewhere') })), ['fstab_by_uuid']);
   const disabled = planFixture('ext4-systemd-boot--hibernation-disabled');
@@ -151,7 +144,7 @@ test('systemd-boot content: loader, entry options, fallback entry, and EFI binar
   assert.deepEqual(failedIds(plan, changed(good, { 'text:/boot/loader/entries/mirroros-fallback.conf': undefined })), ['bootloader_systemd_boot']);
   assert.deepEqual(failedIds(plan, changed(good, { 'stat:/boot/EFI/systemd/systemd-bootx64.efi': undefined })), ['bootloader_systemd_boot']);
   assert.deepEqual(failedIds(plan, changed(good, { 'stat:/boot/EFI/BOOT/BOOTX64.EFI': 'regular empty file|644|0' })), ['bootloader_systemd_boot']);
-  const rescue = planFixture('btrfs-rescue--password');
+  const rescue = planFixture('btrfs-systemd-boot--password');
   const base = goodObservations(rescue);
   assert.match(base.get('text:/boot/loader/entries/mirroros.conf'), /rootflags=subvol=@/);
   const noFlags = base.get('text:/boot/loader/entries/mirroros.conf').replace(' rootflags=subvol=@', '');
@@ -169,29 +162,8 @@ test('a fallback entry that the plan does not have is a failure', () => {
   assert.deepEqual(failedIds(plan, withFallback), ['bootloader_systemd_boot']);
 });
 
-test('Limine content: defaults, configuration, snapshot entries, referenced files, and unified kernel images', () => {
-  const plan = planFixture('btrfs-limine--password');
-  const good = goodObservations(plan);
-  const config = good.get('text:/boot/limine.conf');
-  const defaults = good.get('text:/etc/default/limine');
-  assert.deepEqual(failedIds(plan, changed(good, { 'text:/etc/default/limine': defaults.replace('SKIP_UEFI=yes', 'SKIP_UEFI=no') })), ['bootloader_limine']);
-  assert.deepEqual(failedIds(plan, changed(good, { 'text:/etc/default/limine': defaults.replace(' rootflags=subvol=@', '') })), ['bootloader_limine']);
-  assert.deepEqual(failedIds(plan, changed(good, { 'text:/etc/default/limine': undefined })), ['bootloader_limine']);
-  assert.deepEqual(failedIds(plan, changed(good, { 'stat:/boot/EFI/BOOT/BOOTX64.EFI': undefined })), ['bootloader_limine']);
-  assert.deepEqual(failedIds(plan, changed(good, { 'text:/boot/limine.conf': config.replace('timeout: 3', 'timeout: 9') })), ['bootloader_limine']);
-  assert.deepEqual(failedIds(plan, changed(good, { 'text:/boot/limine.conf': config.slice(0, config.indexOf('//Snapshots')) })), ['bootloader_limine']);
-  assert.deepEqual(failedIds(plan, changed(good, { 'text:/boot/limine.conf': undefined })), ['bootloader_limine', 'boot_root_uuid', 'boot_zswap_disabled', 'boot_resume_parameters']);
-  assert.deepEqual(failedIds(plan, changed(good, { 'list:/boot/EFI/Linux': 'mirroros.efi\n' })), ['bootloader_limine']);
-  assert.equal(evaluateChecks(plan, changed(good, { 'list:/boot/EFI/Linux': '' })).status, 'passed');
-  const reference = [...good.keys()].find(key => key.endsWith('/vmlinuz'));
-  assert.deepEqual(failedIds(plan, changed(good, { [reference]: undefined })), ['bootloader_limine']);
-  assert.match(detailOf(plan, changed(good, { [reference]: undefined }), 'bootloader_limine'), /vmlinuz, which is missing/);
-  const snapshotReference = [...good.keys()].find(key => key.includes('limine_history/initramfs'));
-  assert.deepEqual(failedIds(plan, changed(good, { [snapshotReference]: undefined })), ['bootloader_limine']);
-});
-
 test('boot_root_uuid compares the entries with the UUID read from the mounted device', () => {
-  for (const name of ['ext4-systemd-boot--password', 'btrfs-limine--password']) {
+  for (const name of ['ext4-systemd-boot--password', 'btrfs-systemd-boot--password']) {
     const plan = planFixture(name);
     const good = goodObservations(plan);
     const result = evaluateChecks(plan, changed(good, { 'uuid:/': '99999999-2222-4333-8444-555555555555' }));
@@ -212,7 +184,7 @@ test('boot_zswap_disabled requires zswap.enabled=0 in every normal entry', () =>
 });
 
 test('a resume offset that differs from the swapfile fails boot_resume_parameters and reports both values', () => {
-  for (const name of ['ext4-systemd-boot--password', 'btrfs-rescue--password', 'btrfs-limine--password']) {
+  for (const name of ['ext4-systemd-boot--password', 'btrfs-systemd-boot--password']) {
     const plan = planFixture(name);
     const good = goodObservations(plan);
     const swapPath = name.startsWith('ext4') ? '/swapfile' : '/swap/swapfile';
@@ -233,18 +205,18 @@ test('boot_resume_parameters checks the resume device and an offset that cannot 
 });
 
 test('without hibernation no entry may carry resume parameters, and the swap checks are inverted', () => {
-  for (const name of ['ext4-systemd-boot--hibernation-disabled', 'btrfs-rescue--hibernation-disabled', 'btrfs-limine--hibernation-disabled']) {
+  for (const name of ['ext4-systemd-boot--hibernation-disabled', 'btrfs-systemd-boot--hibernation-disabled']) {
     const plan = planFixture(name);
     const good = goodObservations(plan);
     assert.equal(evaluateChecks(plan, good).status, 'passed', name);
-    const path = name.startsWith('btrfs-limine') ? 'text:/etc/default/limine' : 'text:/boot/loader/entries/mirroros.conf';
+    const path = 'text:/boot/loader/entries/mirroros.conf';
     const text = good.get(path);
-    const infected = changed(good, { [path]: text.includes('"') ? text.replace(' rw ', ' rw resume=UUID=x ') : text.replace(' rw ', ' rw resume_offset=5 ') });
-    assert.deepEqual(failedIds(plan, infected), name.startsWith('btrfs-limine') ? ['bootloader_limine', 'boot_resume_parameters'] : ['bootloader_systemd_boot', 'boot_resume_parameters'], name);
+    const infected = changed(good, { [path]: text.replace(' rw ', ' rw resume_offset=5 ') });
+    assert.deepEqual(failedIds(plan, infected), ['bootloader_systemd_boot', 'boot_resume_parameters'], name);
     assert.deepEqual(failedIds(plan, changed(good, { 'stat:/swapfile': file() })), ['swap_absent'], name);
     assert.deepEqual(failedIds(plan, changed(good, { 'stat:/swap/swapfile': file() })), ['swap_absent'], name);
   }
-  const btrfs = planFixture('btrfs-rescue--hibernation-disabled');
+  const btrfs = planFixture('btrfs-systemd-boot--hibernation-disabled');
   const good = goodObservations(btrfs);
   assert.deepEqual(failedIds(btrfs, changed(good, { mounts: `${good.get('mounts')}\n/run/mirroros/target/swap /dev/vda2[/@swap] btrfs rw,subvol=/@swap` })), ['swap_absent']);
 });
@@ -260,7 +232,7 @@ test('swapfile checks mode, size, NOCOW, the @swap subvolume, and the offset', (
   assert.deepEqual(failedIds(ext4, changed(good, { 'stat:/swapfile': 'regular file|600|4096' })), ['swapfile']);
   assert.deepEqual(failedIds(ext4, changed(good, { 'stat:/swapfile': undefined })), ['swapfile']);
   assert.deepEqual(failedIds(ext4, changed(good, { 'stat:/swapfile': 'symbolic link|777|10' })).includes('swapfile'), true);
-  const btrfs = planFixture('btrfs-rescue--password');
+  const btrfs = planFixture('btrfs-systemd-boot--password');
   const base = goodObservations(btrfs);
   assert.deepEqual(failedIds(btrfs, changed(base, { 'attrs:/swap/swapfile': '--------------------' })), ['swapfile']);
   assert.deepEqual(failedIds(btrfs, changed(base, { 'attrs:/swap/swapfile': undefined })), ['swapfile']);
@@ -391,7 +363,7 @@ test('a detail is one non-secret line of at most 512 characters', () => {
 });
 
 test('evaluation reads the observations and never modifies them', () => {
-  const plan = planFixture('btrfs-limine--password');
+  const plan = planFixture('btrfs-systemd-boot--password');
   const good = goodObservations(plan);
   const before = JSON.stringify([...good.entries()]);
   evaluateChecks(plan, good);

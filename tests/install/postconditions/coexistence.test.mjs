@@ -4,7 +4,7 @@ import test from 'node:test';
 import { applicableChecks, evaluateChecks } from '../../../install/postconditions/evaluate.mjs';
 import { changed, goodObservations, planFixture } from './helpers.mjs';
 
-const OPTIONS = ['ext4-systemd-boot', 'btrfs-rescue', 'btrfs-limine'];
+const OPTIONS = ['ext4-systemd-boot', 'btrfs-systemd-boot'];
 const failures = (plan, observations) => evaluateChecks(plan, observations).failed_checks;
 
 for (const option of OPTIONS) {
@@ -59,7 +59,7 @@ for (const option of OPTIONS) {
   test(`${option}: preservation compares fresh table and identities with the pre-run baseline`, () => {
     const plan = planFixture(`${option}--replace`);
     if (plan.target.disk.current_layout.partitions.length === 2) {
-      const other = planFixture('btrfs-limine--replace').target.disk.current_layout.partitions.slice(2);
+      const other = planFixture('btrfs-systemd-boot--replace-limine').target.disk.current_layout.partitions.slice(2);
       plan.target.disk.current_layout.partitions.push(...other.map(p => ({ ...p,
         path: `${plan.target.disk.path}${/\d$/.test(plan.target.disk.path) ? 'p' : ''}${p.partition_number}`,
       })));
@@ -94,7 +94,7 @@ for (const option of OPTIONS) {
 }
 
 test('boot-first delivery requires the exact launcher, a nonempty executable command and its regular library', () => {
-  const plan = planFixture('btrfs-limine--password');
+  const plan = planFixture('btrfs-systemd-boot--password');
   const good = goodObservations(plan);
   for (const value of [undefined, '/usr/bin/other', '../lib/mirroros/operations/boot-first']) {
     assert.deepEqual(failures(plan, changed(good, { 'link:/usr/local/bin/mirroros-boot-first': value })), ['boot_first_delivered']);

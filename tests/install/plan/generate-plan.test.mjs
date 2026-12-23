@@ -35,7 +35,7 @@ test('every operation description fits 72 characters within the engine progress 
 test('defaults for the reference VM produce the independent fixture exactly', () => {
   const { plan, reasons } = generate();
   assert.deepEqual(reasons, []);
-  assert.deepEqual(plan, buildValidPlan('btrfs-limine', 'locked'));
+  assert.deepEqual(plan, buildValidPlan('btrfs-systemd-boot', 'locked'));
   assert.deepEqual(validatePlan(plan, { facts: facts() }), []);
 });
 
@@ -43,7 +43,7 @@ test('every storage option and root account mode matches its fixture', () => {
   for (const storageOption of STORAGE_OPTION_NAMES) {
     for (const rootAccount of ROOT_ACCOUNT_MODES) {
       const choices = {};
-      if (storageOption !== 'btrfs-limine') choices.storage_option = storageOption;
+      if (storageOption !== 'btrfs-systemd-boot') choices.storage_option = storageOption;
       if (rootAccount !== 'locked') choices.root_account = rootAccount;
       const { plan, reasons } = generate({ choices });
       assert.deepEqual(reasons, []);
@@ -154,12 +154,11 @@ test('storage options show their tier and only an experimental tier warns', () =
   }));
   assert.deepEqual(tiers, {
     'ext4-systemd-boot': ['supported', []],
-    'btrfs-rescue': ['supported', []],
-    'btrfs-limine': ['default', []],
+    'btrfs-systemd-boot': ['default', []],
   });
   const experimental = structuredClone(policy);
-  experimental.storageOptions['btrfs-rescue'].tier = 'experimental';
-  const { plan } = generate({ choices: { storage_option: 'btrfs-rescue' }, policyOverride: experimental });
+  experimental.storageOptions['btrfs-systemd-boot'].tier = 'experimental';
+  const { plan } = generate({ choices: { storage_option: 'btrfs-systemd-boot' }, policyOverride: experimental });
   assert.deepEqual(plan.warnings.map(warning => warning.code), ['storage_option_experimental']);
 });
 
@@ -301,7 +300,7 @@ test('the digest binds the facts, the policy, the override, and the choices', ()
 test('an edited regeneration is a new plan and leaves the original untouched', () => {
   const original = generate().plan;
   const snapshot = JSON.stringify(original);
-  const edited = generate({ choices: { hostname: 'edited', storage_option: 'btrfs-rescue' } }).plan;
+  const edited = generate({ choices: { hostname: 'edited', storage_option: 'ext4-systemd-boot' } }).plan;
   assert.notEqual(edited.digest.value, original.digest.value);
   assert.equal(edited.choices.hostname.value, 'edited');
   assert.equal(edited.choices.hostname.source, 'choice');
@@ -342,7 +341,7 @@ test('a generated plan that fails its own validator is an invariant violation', 
   broken.policy.esp.value.size_bytes = 1.5;
   assert.throws(() => generate({ policyOverride: broken }), PlanContractError);
   const noOption = structuredClone(policy);
-  noOption.storageOptions['btrfs-limine'].tier = 'unlisted';
+  noOption.storageOptions['btrfs-systemd-boot'].tier = 'unlisted';
   assert.throws(() => generate({ policyOverride: noOption }), PlanContractError);
 });
 

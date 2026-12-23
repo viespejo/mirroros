@@ -265,10 +265,13 @@ export function validateArtifactMetadata(metadata) {
   if (!safeFilename(manifest.name)) errors.push('artifact.package_manifest.name must be a safe filename');
   validateHash(manifest.sha256, 'artifact.package_manifest.sha256', errors);
 
-  const prebuilt = objectAt(metadata, 'prebuilt_packages', 'prebuilt_packages', errors);
-  stringField(prebuilt, 'manifest_path', 'prebuilt_packages.manifest_path', errors);
-  validateHash(prebuilt.manifest_sha256, 'prebuilt_packages.manifest_sha256', errors);
-  validatePrebuiltPackageEntries(prebuilt.packages, 'prebuilt_packages.packages', errors);
+  // Only artifacts built before ADR 0052 embed prebuilt packages.
+  if (metadata.prebuilt_packages !== undefined) {
+    const prebuilt = objectAt(metadata, 'prebuilt_packages', 'prebuilt_packages', errors);
+    stringField(prebuilt, 'manifest_path', 'prebuilt_packages.manifest_path', errors);
+    validateHash(prebuilt.manifest_sha256, 'prebuilt_packages.manifest_sha256', errors);
+    validatePrebuiltPackageEntries(prebuilt.packages, 'prebuilt_packages.packages', errors);
+  }
 
   const controls = objectAt(metadata, 'controls', 'controls', errors);
   if (controls.secret_scan_scope !== SECRET_SCAN_SCOPE) errors.push(`controls.secret_scan_scope must be ${SECRET_SCAN_SCOPE}`);

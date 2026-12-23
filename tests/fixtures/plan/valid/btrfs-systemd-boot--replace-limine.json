@@ -1,7 +1,32 @@
 {
   "format_version": 6,
-  "target_mode": "whole_disk",
+  "target_mode": "replace_installation",
   "target": {
+    "installation": {
+      "disk_path": "/dev/nvme0n1",
+      "root": {
+        "path": "/dev/nvme0n1p2",
+        "size_bytes": 107374182400,
+        "fstype": "btrfs",
+        "label": "mirroros",
+        "uuid": "20000000-0000-4000-8000-000000000002",
+        "partuuid": "10000000-0000-4000-8000-000000000002",
+        "type_guid": "0fc63daf-8483-4772-8e79-3d69d8477de4",
+        "partition_number": 2,
+        "start_sector": 4196352
+      },
+      "esp": {
+        "path": "/dev/nvme0n1p1",
+        "size_bytes": 2147483648,
+        "fstype": "vfat",
+        "uuid": "ABCD-0001",
+        "partuuid": "10000000-0000-4000-8000-000000000001",
+        "type_guid": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+        "partition_number": 1,
+        "start_sector": 2048
+      },
+      "storage_option": "btrfs-limine"
+    },
     "machine": {
       "architecture": "x86_64",
       "memory_total_bytes": 4294967296,
@@ -16,32 +41,58 @@
       "profile_id": "reference-vm"
     },
     "disk": {
-      "path": "/dev/vda",
-      "by_id": "virtio-SYNTH-VDA-0001",
-      "serial": "SYNTH-VDA-0001",
-      "size_bytes": 34359738368,
+      "path": "/dev/nvme0n1",
+      "serial": "SYNTH-COEXISTENCE",
+      "size_bytes": 255550554112,
       "eligible": true,
       "current_layout": {
         "partition_table": {
           "type": "gpt",
-          "uuid": "00000000-0000-4000-8000-000000000001"
+          "uuid": "10000000-0000-4000-8000-000000000000",
+          "sector_size_bytes": 512
         },
         "partitions": [
           {
-            "path": "/dev/vda1",
-            "size_bytes": 536870912,
+            "path": "/dev/nvme0n1p1",
+            "size_bytes": 2147483648,
             "fstype": "vfat",
-            "label": "SYNTH-ESP",
             "uuid": "ABCD-0001",
-            "partuuid": "00000000-0000-4000-8000-0000000000a1"
+            "partuuid": "10000000-0000-4000-8000-000000000001",
+            "type_guid": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+            "partition_number": 1,
+            "start_sector": 2048
           },
           {
-            "path": "/dev/vda2",
-            "size_bytes": 32212254720,
-            "fstype": "ext4",
-            "label": "SYNTH-DATA",
-            "uuid": "00000000-0000-4000-8000-0000000000b2",
-            "partuuid": "00000000-0000-4000-8000-0000000000a2"
+            "path": "/dev/nvme0n1p2",
+            "size_bytes": 107374182400,
+            "fstype": "btrfs",
+            "label": "mirroros",
+            "uuid": "20000000-0000-4000-8000-000000000002",
+            "partuuid": "10000000-0000-4000-8000-000000000002",
+            "type_guid": "0fc63daf-8483-4772-8e79-3d69d8477de4",
+            "partition_number": 2,
+            "start_sector": 4196352
+          },
+          {
+            "path": "/dev/nvme0n1p3",
+            "size_bytes": 2147483648,
+            "fstype": "vfat",
+            "label": "OTHER_EFI",
+            "uuid": "ABCD-0003",
+            "partuuid": "10000000-0000-4000-8000-000000000003",
+            "type_guid": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+            "partition_number": 3,
+            "start_sector": 213911552
+          },
+          {
+            "path": "/dev/nvme0n1p4",
+            "size_bytes": 107374182400,
+            "fstype": "crypto_LUKS",
+            "uuid": "20000000-0000-4000-8000-000000000004",
+            "partuuid": "10000000-0000-4000-8000-000000000004",
+            "type_guid": "ca7d7ccb-63ed-4c53-861c-1742536059cc",
+            "partition_number": 4,
+            "start_sector": 218105856
           }
         ]
       }
@@ -49,9 +100,9 @@
   },
   "choices": {
     "target_mode": {
-      "value": "whole_disk",
+      "value": "replace_installation",
       "provenance": "personal_preference",
-      "source": "policy",
+      "source": "choice",
       "editable": true
     },
     "firmware_mode": {
@@ -83,11 +134,11 @@
       "editable": false
     },
     "storage_option": {
-      "value": "btrfs-rescue",
+      "value": "btrfs-systemd-boot",
       "provenance": "personal_preference",
-      "source": "choice",
+      "source": "policy",
       "editable": true,
-      "tier": "supported",
+      "tier": "default",
       "filesystem": "btrfs",
       "bootloader": "systemd-boot",
       "resume_offset_method": "btrfs inspect-internal map-swapfile -r"
@@ -255,9 +306,9 @@
       "editable": false
     },
     "root_account": {
-      "value": "password",
+      "value": "locked",
       "provenance": "personal_preference",
-      "source": "choice",
+      "source": "policy",
       "editable": true
     },
     "sudoers": {
@@ -316,78 +367,78 @@
       "editable": false
     },
     "target_disk": {
-      "value": "virtio-SYNTH-VDA-0001",
+      "value": "/dev/nvme0n1",
       "provenance": "hardware_detection",
       "source": "detected",
+      "editable": true
+    },
+    "replace_root_partuuid": {
+      "value": "10000000-0000-4000-8000-000000000002",
+      "provenance": "personal_preference",
+      "source": "choice",
       "editable": true
     }
   },
   "operations": [
     {
-      "id": "record_disk_partuuids",
-      "kind": "record_disk_partuuids",
-      "destructive": false,
-      "parameters": {
-        "disk": "virtio-SYNTH-VDA-0001",
-        "partuuids": [
-          "00000000-0000-4000-8000-0000000000a1",
-          "00000000-0000-4000-8000-0000000000a2"
-        ]
-      },
-      "description": "Record the target disk partition PARTUUIDs before wiping."
-    },
-    {
-      "id": "wipe_disk_signatures",
-      "kind": "wipe_disk_signatures",
+      "id": "wipe_partition_signatures",
+      "kind": "wipe_partition_signatures",
       "destructive": true,
       "parameters": {
-        "disk": "virtio-SYNTH-VDA-0001"
+        "esp": {
+          "path": "/dev/nvme0n1p1",
+          "size_bytes": 2147483648,
+          "fstype": "vfat",
+          "uuid": "ABCD-0001",
+          "partuuid": "10000000-0000-4000-8000-000000000001",
+          "type_guid": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+          "partition_number": 1,
+          "start_sector": 2048
+        },
+        "root": {
+          "path": "/dev/nvme0n1p2",
+          "size_bytes": 107374182400,
+          "fstype": "btrfs",
+          "label": "mirroros",
+          "uuid": "20000000-0000-4000-8000-000000000002",
+          "partuuid": "10000000-0000-4000-8000-000000000002",
+          "type_guid": "0fc63daf-8483-4772-8e79-3d69d8477de4",
+          "partition_number": 2,
+          "start_sector": 4196352
+        }
       },
-      "description": "Remove existing signatures from the target disk."
+      "description": "Remove signatures only from the selected ESP and root partitions."
     },
     {
-      "id": "create_partition_table",
-      "kind": "create_partition_table",
+      "id": "format_partitions",
+      "kind": "format_partitions",
       "destructive": true,
       "parameters": {
-        "disk": "virtio-SYNTH-VDA-0001",
-        "table": "gpt"
-      },
-      "description": "Write an empty GPT on the target disk."
-    },
-    {
-      "id": "create_partitions",
-      "kind": "create_partitions",
-      "destructive": true,
-      "parameters": {
-        "disk": "virtio-SYNTH-VDA-0001",
-        "esp_size_bytes": 2147483648,
-        "esp_mount_point": "/boot",
-        "root": "remaining_space"
-      },
-      "description": "Create the ESP and a root partition on the remaining space."
-    },
-    {
-      "id": "remove_stale_uefi_entries",
-      "kind": "remove_stale_uefi_entries",
-      "destructive": false,
-      "parameters": {
-        "partuuids": [
-          "00000000-0000-4000-8000-0000000000a1",
-          "00000000-0000-4000-8000-0000000000a2"
-        ]
-      },
-      "description": "Remove only UEFI entries referencing pre-wipe target PARTUUIDs."
-    },
-    {
-      "id": "format_filesystems",
-      "kind": "format_filesystems",
-      "destructive": true,
-      "parameters": {
+        "esp": {
+          "path": "/dev/nvme0n1p1",
+          "size_bytes": 2147483648,
+          "fstype": "vfat",
+          "uuid": "ABCD-0001",
+          "partuuid": "10000000-0000-4000-8000-000000000001",
+          "type_guid": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+          "partition_number": 1,
+          "start_sector": 2048
+        },
+        "root": {
+          "path": "/dev/nvme0n1p2",
+          "size_bytes": 107374182400,
+          "fstype": "btrfs",
+          "label": "mirroros",
+          "uuid": "20000000-0000-4000-8000-000000000002",
+          "partuuid": "10000000-0000-4000-8000-000000000002",
+          "type_guid": "0fc63daf-8483-4772-8e79-3d69d8477de4",
+          "partition_number": 2,
+          "start_sector": 4196352
+        },
         "esp_filesystem": "vfat",
         "root_filesystem": "btrfs"
       },
-      "description": "Format the ESP and the root partition.",
+      "description": "Format only the selected ESP and root, preserving the partition table.",
       "resolved_at_apply": [
         {
           "name": "partition_uuids",
@@ -561,7 +612,7 @@
       "kind": "configure_root_account",
       "destructive": false,
       "parameters": {
-        "mode": "password"
+        "mode": "locked"
       },
       "description": "Configure the root account as selected."
     },
@@ -651,8 +702,7 @@
       "name": "account_password",
       "purpose": "Password of the created user account, shared with the root account when root password access is enabled.",
       "required_by": [
-        "create_user",
-        "configure_root_account"
+        "create_user"
       ],
       "channel": "protected_prompt",
       "provenance": "technical_necessity"
@@ -663,7 +713,7 @@
       {
         "id": "target_disk",
         "fact": "storage.disks",
-        "value": "virtio-SYNTH-VDA-0001",
+        "value": "/dev/nvme0n1",
         "provenance": "hardware_detection",
         "rule": "single_eligible_disk"
       },
@@ -717,20 +767,26 @@
       }
     ]
   },
-  "warnings": [],
+  "warnings": [
+    {
+      "code": "disk_without_by_id",
+      "message": "The target disk has no stable by_id; it is addressed by its path, which can change between boots.",
+      "next_step": "Review the disk model and size again before approving the plan."
+    }
+  ],
   "facts_binding": {
-    "facts_sha256": "4a4f8330eb5c7862e077c124c41b292ae96ce7c52234bcbb762a62268c5862a5",
+    "facts_sha256": "1d24afdd287c042ec418a6a15fbd99354d5fb3bacde55ab4d1502fcaf0793b5c",
     "run_id": "20261007T120000Z-11111111-2222-4333-8444-555555555555",
     "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "dirty": false
   },
   "policy_binding": {
-    "policy_sha256": "42afdb7c55e7c39d712954a66f57138a69e1efe768ff491e2f0139c119e7ff2b",
+    "policy_sha256": "22e76c6cfd2a3f6ee3436a6783d1aaa10e49d4b5e1873da812ba13c7f43f796b",
     "profile_definition_sha256": "07146c68c57845690c4fbac875703eabe28bc6550564a1f87ff76dd5c826d1ca",
     "override_sha256": "0fe14dd05a11152640081f186cb5ce4fbf6147b604165f07e0b3ae1141dcc242"
   },
   "digest": {
     "algorithm": "sha256",
-    "value": "2c6eef5a6ab0202defee06aa5df94ebca0473085ce521b82d669c4630cb2f5db"
+    "value": "43a00611c91f2cc4ed15d11f41ac148a6617cbdfcc645ebb373341c41f953bab"
   }
 }

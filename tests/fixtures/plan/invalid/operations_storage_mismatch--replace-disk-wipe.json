@@ -134,13 +134,13 @@
       "editable": false
     },
     "storage_option": {
-      "value": "btrfs-limine",
+      "value": "btrfs-systemd-boot",
       "provenance": "personal_preference",
       "source": "policy",
       "editable": true,
       "tier": "default",
       "filesystem": "btrfs",
-      "bootloader": "limine",
+      "bootloader": "systemd-boot",
       "resume_offset_method": "btrfs inspect-internal map-swapfile -r"
     },
     "kernel": {
@@ -472,11 +472,7 @@
           "btrfs-progs",
           "snapper",
           "snap-pac",
-          "compsize",
-          "limine",
-          "libnotify",
-          "gettext",
-          "inotify-tools"
+          "compsize"
         ],
         "rule_packages": [
           "amd-ucode"
@@ -596,7 +592,7 @@
       "kind": "install_bootloader",
       "destructive": false,
       "parameters": {
-        "bootloader": "limine",
+        "bootloader": "systemd-boot",
         "kernel_cmdline": "root=UUID=<root> rw zswap.enabled=0",
         "options": {
           "timeout": 3,
@@ -611,13 +607,6 @@
           "method": "blkid"
         }
       ]
-    },
-    {
-      "id": "install_limine_snapshot_tools",
-      "kind": "install_limine_snapshot_tools",
-      "destructive": false,
-      "parameters": {},
-      "description": "Build and install the pinned Limine snapshot tools."
     },
     {
       "id": "configure_snapper",
@@ -647,20 +636,13 @@
       "description": "Take the post-install baseline snapshot."
     },
     {
-      "id": "sync_limine_snapshot_entries",
-      "kind": "sync_limine_snapshot_entries",
-      "destructive": false,
-      "parameters": {},
-      "description": "Write the Limine snapshot boot entries."
-    },
-    {
       "id": "register_uefi_boot_entry",
       "kind": "register_uefi_boot_entry",
       "destructive": false,
       "parameters": {
-        "bootloader": "limine",
-        "label": "Limine MirrorOS",
-        "loader_path": "\\EFI\\BOOT\\BOOTX64.EFI",
+        "bootloader": "systemd-boot",
+        "label": "MirrorOS",
+        "loader_path": "\\EFI\\systemd\\systemd-bootx64.efi",
         "first": true
       },
       "description": "Register the MirrorOS loader first, preserving other entries."
@@ -750,12 +732,12 @@
     "dirty": false
   },
   "policy_binding": {
-    "policy_sha256": "42afdb7c55e7c39d712954a66f57138a69e1efe768ff491e2f0139c119e7ff2b",
+    "policy_sha256": "22e76c6cfd2a3f6ee3436a6783d1aaa10e49d4b5e1873da812ba13c7f43f796b",
     "profile_definition_sha256": "07146c68c57845690c4fbac875703eabe28bc6550564a1f87ff76dd5c826d1ca",
     "override_sha256": "0fe14dd05a11152640081f186cb5ce4fbf6147b604165f07e0b3ae1141dcc242"
   },
   "digest": {
     "algorithm": "sha256",
-    "value": "2548f3f4a1a6dd5f25ec35269b8677e351153ec8f0ca37e959478fbf75004dbf"
+    "value": "3e129ad09fc95e962e4cde1f7f06d79930ddf18d286e9df20e8bd0194196c635"
   }
 }

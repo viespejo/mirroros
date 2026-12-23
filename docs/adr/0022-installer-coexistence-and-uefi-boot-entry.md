@@ -139,4 +139,4 @@ Stop and revise the plan if the prototype invalidates DEC-001 through DEC-008 or
 
 ## Superseded by
 
-`None`
+Partially superseded by [ADR 0052](0052-btrfs-systemd-boot-default-and-limine-retirement.md), which removes Limine as an installable option. Existing Limine installations are still recognized for replacement, and the coexistence and firmware-entry rules are unchanged.

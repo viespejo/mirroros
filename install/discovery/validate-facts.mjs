@@ -250,7 +250,7 @@ const diskShape = shape({
     disk_path: required(string),
     root: required(candidatePartitionShape),
     esp: required(candidatePartitionShape),
-    storage_option: required(oneOf(['ext4-systemd-boot', 'btrfs-rescue', 'btrfs-limine'])),
+    storage_option: required(oneOf(['ext4-systemd-boot', 'btrfs-systemd-boot', 'btrfs-limine'])),
   }))),
   replace_rejections: optional(listOf(shape({ root_path: required(string), reason: required(oneOf(REPLACE_REJECTION_REASONS)) }))),
   eligible: required(boolean),

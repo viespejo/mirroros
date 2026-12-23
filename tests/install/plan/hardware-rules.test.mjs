@@ -85,7 +85,7 @@ test('an unknown GPU vendor or no GPU warns and selects nothing', () => {
 
 test('rule warnings follow the policy-derived warnings and the preview carries the same ones', () => {
   const experimental = structuredClone(policy);
-  experimental.storageOptions['btrfs-limine'].tier = 'experimental';
+  experimental.storageOptions['btrfs-systemd-boot'].tier = 'experimental';
   const mutate = raw => { raw.hardware.display_devices[0].vendor_id = '0x10de'; raw.hardware.cpu.vendor_id = 'Other'; };
   const factsDocument = factsWith(mutate);
   const { plan } = generate({ factsDocument, policyOverride: experimental });

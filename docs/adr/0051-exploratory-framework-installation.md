@@ -45,7 +45,7 @@ The raw capture stays local under the ignored `evidence/hardware/` directory bec
 Allow an exploratory, non-qualifying installation of MirrorOS on the Framework Laptop 13 Pro before a known-good ISO exists, under all of these conditions:
 
 - The ISO is built from a clean commit that contains the captured target identity, and that same ISO passes boot and installation in the reference VM first.
-- Independent rescue media is available before the installation starts.
+- Independent rescue media is available before the installation starts. An official Arch Linux ISO satisfies this condition; the maintainer confirmed on 2026-12-23 that one is already available.
 - The internal disk is empty when the plan is reviewed, or an external backup of any data worth keeping exists. An empty disk needs no backup.
 - The maintainer attends the installation and gives the normal target-bound confirmation.
 

@@ -10,10 +10,11 @@ import { loadChoices } from '../../../install/plan/resolve-choices.mjs';
 import { renderPlan, renderSummary } from '../../../install/plan/render-plan.mjs';
 import { referenceRoot, removeDirectory, temporaryDirectory, writeJson } from './helpers.mjs';
 
-const OPTIONS = ['ext4-systemd-boot', 'btrfs-rescue', 'btrfs-limine'];
+const OPTIONS = ['ext4-systemd-boot', 'btrfs-systemd-boot'];
+const EXISTING = [...OPTIONS, 'btrfs-limine'];
 const candidateOf = facts => facts.layers.detected.storage.disks[0].replace_candidates[0];
 const codes = reasons => reasons.map(item => item.code);
-function replacement(option = 'btrfs-limine', extra = {}, facts = discover(`coexistence-${option}`)) {
+function replacement(option = 'btrfs-systemd-boot', extra = {}, facts = discover('coexistence-btrfs-limine')) {
   return generate({ factsDocument: facts, choices: {
     storage_option: option, target_mode: 'replace_installation',
     replace_root_partuuid: candidateOf(facts)?.root.partuuid, ...extra,
@@ -34,8 +35,8 @@ for (const option of OPTIONS) {
     const register = plan.operations.at(-1);
     assert.equal(register.kind, 'register_uefi_boot_entry');
     assert.equal(register.parameters.first, true);
-    assert.equal(register.parameters.label, option === 'btrfs-limine' ? 'Limine MirrorOS' : 'MirrorOS');
-    assert.equal(register.parameters.loader_path, option === 'btrfs-limine' ? '\\EFI\\BOOT\\BOOTX64.EFI' : '\\EFI\\systemd\\systemd-bootx64.efi');
+    assert.equal(register.parameters.label, 'MirrorOS');
+    assert.equal(register.parameters.loader_path, '\\EFI\\systemd\\systemd-bootx64.efi');
     const disabled = replacement(option, { hibernation: false }).plan;
     assert.deepEqual(validatePlan(disabled), []);
     assert.ok(!disabled.operations.some(op => op.kind === 'create_swapfile'));
@@ -43,7 +44,7 @@ for (const option of OPTIONS) {
 }
 
 test('replacement can change the filesystem and bootloader without changing the partition targets', () => {
-  for (const existing of OPTIONS) {
+  for (const existing of EXISTING) {
     const facts = discover(`coexistence-${existing}`);
     for (const selected of OPTIONS) {
       const { plan, reasons } = replacement(selected, {}, facts);
@@ -82,7 +83,7 @@ test('whole-disk cleanup is bound exactly to the observed target PARTUUIDs and p
 
 test('replacement requires an explicit full root identity, never inferred from disk selection', () => {
   for (const identity of [undefined, '00000002', 'ffffffff-ffff-ffff-ffff-ffffffffffff']) {
-    assert.ok(codes(replacement('btrfs-limine', { replace_root_partuuid: identity }).reasons).includes('replacement_target_invalid'));
+    assert.ok(codes(replacement('btrfs-systemd-boot', { replace_root_partuuid: identity }).reasons).includes('replacement_target_invalid'));
   }
   for (const name of ['reference-vm-empty', 'coexistence-ambiguous-roots', 'coexistence-missing-esp']) {
     const { reasons } = generate({ factsDocument: discover(name), choices: { target_mode: 'replace_installation' } });
@@ -98,13 +99,13 @@ test('replacement enforces partition sizes, not the size of the shared disk, inc
     const candidate = candidateOf(facts);
     candidate[role].size_bytes = bytes;
     facts.layers.detected.storage.disks[0].layout.partitions.find(p => p.path === candidate[role].path).size_bytes = bytes;
-    assert.ok(codes(replacement('btrfs-limine', {}, facts).reasons).includes('replacement_target_invalid'), `${role}: ${bytes}`);
+    assert.ok(codes(replacement('btrfs-systemd-boot', {}, facts).reasons).includes('replacement_target_invalid'), `${role}: ${bytes}`);
   }
   const facts = discover('coexistence-btrfs-limine');
   const candidate = candidateOf(facts);
   candidate.root.size_bytes = policy.policy.root_minimum_bytes.value;
   facts.layers.detected.storage.disks[0].layout.partitions[1].size_bytes = candidate.root.size_bytes;
-  assert.deepEqual(replacement('btrfs-limine', { hibernation: false }, facts).reasons, []);
+  assert.deepEqual(replacement('btrfs-systemd-boot', { hibernation: false }, facts).reasons, []);
 });
 
 test('replacement rejects mounted, incomplete, duplicate, changed and foreign-disk identities', () => {
@@ -118,7 +119,7 @@ test('replacement rejects mounted, incomplete, duplicate, changed and foreign-di
   ]) {
     const facts = discover('coexistence-btrfs-limine');
     mutate(candidateOf(facts));
-    assert.ok(codes(replacement('btrfs-limine', {}, facts).reasons).includes('replacement_target_invalid'));
+    assert.ok(codes(replacement('btrfs-systemd-boot', {}, facts).reasons).includes('replacement_target_invalid'));
   }
 });
 
@@ -133,7 +134,7 @@ test('resigned plans cannot expand the destructive target or alter the NVRAM sco
     p => { p.operations.at(-1).parameters.label = 'Omarchy'; },
     p => { p.operations.at(-1).parameters.first = false; },
     p => { p.operations.at(-1).parameters.loader_path = '\\EFI\\other.efi'; },
-    p => { p.choices.storage_option.bootloader = 'systemd-boot'; },
+    p => { p.choices.storage_option.bootloader = 'limine'; },
     p => { p.target.installation.root.partuuid = 'ffffffff-ffff-ffff-ffff-ffffffffffff'; },
   ];
   for (const mutate of mutations) {
@@ -142,7 +143,7 @@ test('resigned plans cannot expand the destructive target or alter the NVRAM sco
     assert.ok(validatePlan(withDigest(plan)).length > 0);
   }
   const facts = discover('coexistence-btrfs-limine');
-  const plan = replacement('btrfs-limine', {}, facts).plan;
+  const plan = replacement('btrfs-systemd-boot', {}, facts).plan;
   facts.layers.detected.storage.disks[0].replace_candidates = [];
   assert.ok(codes(validatePlan(plan, { facts })).includes('replacement_target_invalid'));
 });

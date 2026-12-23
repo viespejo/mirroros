@@ -29,6 +29,12 @@ ESP policy and unrelated decisions remain in force.
 [ADR 0051: Exploratory Framework Installation Before Known-Good Promotion](0051-exploratory-framework-installation.md)
 is Accepted. It allows exploratory, non-qualifying installation on the Framework before a known-good ISO exists. It does not replace the Story 6.4 migration gates.
 
+## Boot loader and default storage option
+
+[ADR 0052: Btrfs with systemd-boot by Default and Limine Retirement](0052-btrfs-systemd-boot-default-and-limine-retirement.md)
+is Accepted. It partially supersedes ADRs 0003, 0009 and 0022: Btrfs with systemd-boot becomes the default and Limine is
+retired in steps. ADR 0039's Limine path stays in force until existing installations are migrated.
+
 ## Recognized unqualified targets extension
 
 [ADR 0023: Recognized Unqualified Targets and Target Hibernate Mode](0023-recognized-unqualified-targets-and-target-hibernate-mode.md)

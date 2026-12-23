@@ -10,8 +10,9 @@ import { compactReview, confirmationLines, confirmationPrompt, rootConfirmationI
 import { buildApprovalRecord } from '../../../install/confirmation/write-records.mjs';
 import { validateApprovalRecord } from '../../../install/confirmation/validate-records.mjs';
 
-function replacement(option = 'btrfs-limine') {
-  const facts = discover(`coexistence-${option}`);
+function replacement(existing = 'btrfs-limine') {
+  const option = existing === 'btrfs-limine' ? 'btrfs-systemd-boot' : existing;
+  const facts = discover(`coexistence-${existing}`);
   const disk = facts.layers.detected.storage.disks[0];
   const root = disk.replace_candidates[0].root.partuuid;
   const { plan, reasons } = generate({ factsDocument: facts, choices: {
@@ -21,7 +22,7 @@ function replacement(option = 'btrfs-limine') {
   return { plan: structuredClone(plan), facts, disk, root };
 }
 
-for (const option of ['ext4-systemd-boot', 'btrfs-rescue', 'btrfs-limine']) {
+for (const option of ['ext4-systemd-boot', 'btrfs-systemd-boot', 'btrfs-limine']) {
   test(`${option}: review separates formatted partitions from preserved partitions`, () => {
     const { plan, facts } = replacement(option);
     const rows = Object.fromEntries(compactReview(plan));
@@ -136,7 +137,7 @@ test('approval evidence carries complete replacement identities and rejects inco
 });
 
 test('the assistant exposes both the technical mode and its presentation label', () => {
-  const path = `${repository}/tests/fixtures/plan/valid/btrfs-limine--replace.json`;
+  const path = `${repository}/tests/fixtures/plan/valid/btrfs-systemd-boot--replace-limine.json`;
   const result = spawnSync(process.execPath, [`${repository}/install/confirmation/assistant.mjs`, 'review-values', path], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const rows = Object.fromEntries(result.stdout.trim().split('\n').map(line => line.split('\t')));

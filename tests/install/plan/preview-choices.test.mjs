@@ -66,8 +66,7 @@ test('the preview lists the allowed values and the rule of each free-text key', 
   }]);
   assert.deepEqual(options.storage_option.map(option => [option.value, option.tier, option.filesystem, option.bootloader]), [
     ['ext4-systemd-boot', 'supported', 'ext4', 'systemd-boot'],
-    ['btrfs-rescue', 'supported', 'btrfs', 'systemd-boot'],
-    ['btrfs-limine', 'default', 'btrfs', 'limine'],
+    ['btrfs-systemd-boot', 'default', 'btrfs', 'systemd-boot'],
   ]);
   assert.deepEqual(options.swapfile_size, {
     minimum: 512, maximum: 4096, default: 4096, unit: 'MiB', memory_total_bytes: 4294967296, editable: true,
@@ -125,7 +124,7 @@ test('warnings cover the unqualified machine and a disk without by_id, and no st
   assert.deepEqual(unqualified.warnings.map(warning => warning.code), ['machine_unqualified']);
   assert.equal(unqualified.choices.hostname.value, 'mirroros');
   assert.equal(unqualified.choices.hostname.source, 'policy');
-  for (const storageOption of ['ext4-systemd-boot', 'btrfs-rescue', 'btrfs-limine']) {
+  for (const storageOption of ['ext4-systemd-boot', 'btrfs-systemd-boot']) {
     assert.deepEqual(preview({ choices: { storage_option: storageOption } }).document.warnings, [], storageOption);
   }
   const noById = facts();
@@ -136,7 +135,7 @@ test('warnings cover the unqualified machine and a disk without by_id, and no st
 test('the preview is exactly what generation resolves for the same choices', () => {
   for (const choices of [
     {},
-    { storage_option: 'btrfs-rescue', swapfile_size: 2048, hostname: 'laptop' },
+    { storage_option: 'btrfs-systemd-boot', swapfile_size: 2048, hostname: 'laptop' },
     { hibernation: false },
     { hibernation: true, swapfile_size: 512 },
     { lang: 'es_ES.UTF-8', regional_format: 'en_US.UTF-8', console_keymap: 'es', root_account: 'password' },
@@ -165,7 +164,7 @@ test('previewing and validating change no input and need no plan', () => {
 test('each editable key accepts a valid value and reports it', () => {
   const valid = {
     target_mode: 'whole_disk',
-    storage_option: 'btrfs-rescue',
+    storage_option: 'btrfs-systemd-boot',
     hibernation: 'false',
     swapfile_size: '2048',
     lang: 'es_ES.UTF-8',

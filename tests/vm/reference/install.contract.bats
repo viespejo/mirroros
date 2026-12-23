@@ -1,7 +1,7 @@
 load discovery-support
 
 # Contract tests for qualify-install (Story 2.5) with doubles for QEMU, xorriso, qemu-img, and Gitleaks.
-# REFERENCE_INSTALL_CASE: the case whose guest report the QEMU double emits (default, limine-nohib, ext4, failure, cancel-password).
+# REFERENCE_INSTALL_CASE: the case whose guest report the QEMU double emits (default, btrfs-nohib, ext4, failure, cancel-password).
 # REFERENCE_INSTALL_BAD: wrong-exit | missing-engine | canary-leak | no-resume makes the report wrong in one way.
 # REFERENCE_INSTALL_LOGIN: ok (default) | none; none makes the second boot never log in.
 # REFERENCE_COMPARE_STATUS: qemu-img compare status (0 identical, 1 different, 2 error).
@@ -123,14 +123,14 @@ case "${REFERENCE_QEMU_MODE:-pass}" in
       const [runId, name, bad, canary] = process.argv.slice(1);
       const digest = "a".repeat(64);
       const expected = {
-        default: [0, "installed"], "limine-nohib": [0, "installed"], ext4: [0, "installed"], "btrfs-rescue": [0, "installed"], failure: [5, "failed"], "cancel-password": [3, "cancelled"],
+        default: [0, "installed"], "btrfs-nohib": [0, "installed"], ext4: [0, "installed"], failure: [5, "failed"], "cancel-password": [3, "cancelled"],
       }[name];
       const exit = bad === "wrong-exit" ? 1 : expected[0];
       const common = { format_version: bad === "old-record" ? 5 : bad === "legacy" ? 6 : 7, run_id: "install-run", outcome: expected[1] };
       const timing = { total: { status: "available", duration_ms: 1000 }, intervals: [] };
       const vendor = /^vendor_id\s*:\s*(\S+)/m.exec(require("node:fs").readFileSync("/proc/cpuinfo", "utf8"))?.[1];
       const microcode = vendor === "AuthenticAMD" ? ["amd-ucode", "AuthenticAMD.bin"] : ["intel-ucode", "GenuineIntel.bin"];
-      const plan = { format_version: 6, choices: { storage_option: { value: name === "ext4" ? "ext4-systemd-boot" : "btrfs-limine" }, hibernation: { value: name === "default" || name === "ext4" } },
+      const plan = { format_version: 6, choices: { storage_option: { value: name === "ext4" ? "ext4-systemd-boot" : "btrfs-systemd-boot" }, hibernation: { value: name === "default" || name === "ext4" } },
         hardware_selections: { rule_packages: [{ name: microcode[0] }] }, operations: [
           { kind: "configure_zram", parameters: { swap_priority: 100 } },
           { kind: "configure_memory_reclaim", parameters: { "vm.swappiness": 180, "vm.page-cluster": 0, "vm.watermark_scale_factor": 125, "vm.watermark_boost_factor": 0 } },
@@ -255,11 +255,11 @@ install_result_field() {
   [ ! -e "${REFERENCE_REPOSITORY_ROOT}/build" ]
 }
 
-@test "the default and limine-nohib cases are enabled, log in as the user, and expect resume only with hibernation" {
+@test "the default and btrfs-nohib cases are enabled, log in as the user, and expect resume only with hibernation" {
   use_matching_bundle
   local case_name
 
-  for case_name in default limine-nohib btrfs-rescue; do
+  for case_name in default btrfs-nohib; do
     rm -rf -- "${REFERENCE_REPOSITORY_ROOT}/evidence" "${REFERENCE_REPOSITORY_ROOT}/build"
     export REFERENCE_INSTALL_CASE="$case_name"
     reference_invoke_install --case "$case_name" "$REFERENCE_BUNDLE_DIR"

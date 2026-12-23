@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 # shellcheck disable=SC2034 # Run state is consumed by common.sh and apply.
-# Boot loader operation of the installation engine for the systemd-boot options. The initramfs policy is the
+# Boot loader operation of the installation engine. The initramfs policy is the
 # distribution's default mkinitcpio hooks without a unified kernel image.
 
 # The planned kernel command line with the resolved values, left in CMDLINE (not printed, so that a failure
@@ -21,7 +21,7 @@ install_systemd_boot() {
   resolved_cmdline
   cmdline="$CMDLINE"
   # Engine constant: the Btrfs option boots the flat @ subvolume.
-  [[ "$STORAGE_OPTION" != btrfs-rescue ]] || cmdline+=' rootflags=subvol=@'
+  [[ "$STORAGE_OPTION" != btrfs-systemd-boot ]] || cmdline+=' rootflags=subvol=@'
   [[ "$(param bootloader)" == systemd-boot ]] || check_fail 'the plan does not select systemd-boot'
   timeout="$(param options.timeout)"
   [[ "$timeout" =~ ^[0-9]+$ ]] || check_fail 'the boot timeout is not valid'
@@ -82,8 +82,7 @@ op_register_uefi_boot_entry() {
 
 op_install_bootloader() {
   case "$STORAGE_OPTION" in
-    ext4-systemd-boot | btrfs-rescue) install_systemd_boot ;;
-    btrfs-limine) op_install_limine_bootloader ;;
+    ext4-systemd-boot | btrfs-systemd-boot) install_systemd_boot ;;
     *) check_fail "no boot loader function is defined for ${STORAGE_OPTION}" ;;
   esac
 }

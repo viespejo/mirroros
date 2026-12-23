@@ -395,14 +395,14 @@ test ! -L build && test ! -L evidence
 mkdir -p build/live-branding evidence/live-branding
 test ! -L build/live-branding && test ! -L evidence/live-branding
 mkdir "$WORK" "$PRIVATE"
-CASE=btrfs-limine
+CASE=btrfs-systemd-boot
 DISK="$WORK/$CASE.qcow2"
 VARS="$WORK/$CASE-OVMF_VARS.fd"
 qemu-img create -f qcow2 "$DISK" 32G
 cp -- /usr/share/edk2/x64/OVMF_VARS.4m.fd "$VARS"
 ```
 
-Stop on any failed command. Repeat with a new case name and **new disk and vars copy** for `ext4-systemd-boot` and `btrfs-rescue`; never overwrite an existing disk. The settings below reuse q35/KVM/host CPU, 2 vCPUs, 4 GiB RAM, 32 GiB VirtIO disk and VirtIO SLIRP Ethernet from `vm/reference/reference-vm.conf`. Only the presentation is graphical and unseeded; this is not an `operations/test` result.
+Stop on any failed command. Repeat with a new case name and **new disk and vars copy** for `ext4-systemd-boot` and `btrfs-nohib`; never overwrite an existing disk. The settings below reuse q35/KVM/host CPU, 2 vCPUs, 4 GiB RAM, 32 GiB VirtIO disk and VirtIO SLIRP Ethernet from `vm/reference/reference-vm.conf`. Only the presentation is graphical and unseeded; this is not an `operations/test` result.
 
 ### Graphical launch, installed boot and rescue boot
 
@@ -487,9 +487,9 @@ Run each case on its own fresh disk. Before **each destructive case**, request a
 
 | Case | Choices | Expected existing behavior |
 | --- | --- | --- |
-| `btrfs-limine` | Default storage, hibernation on, locked root | 2 GiB FAT32 ESP at `/boot`, Btrfs flat `@` layout including `@swap`; Limine; installed success and disposable user login on disk-only boot |
+| `btrfs-systemd-boot` | Default storage, hibernation on, locked root | 2 GiB FAT32 ESP at `/boot`, Btrfs flat `@` layout including `@swap`; systemd-boot; installed success and disposable user login on disk-only boot |
 | `ext4-systemd-boot` | ext4, hibernation on, root password policy | 2 GiB FAT32 ESP at `/boot`, ext4 root and swapfile; systemd-boot; installed success, disposable user and root login on disk-only boot |
-| `btrfs-rescue` | Btrfs/systemd-boot, hibernation off, locked root | 2 GiB FAT32 ESP at `/boot`, `@`, `@home`, `@log`, `@pkg`, `@snapshots`, no `@swap`; systemd-boot; installed success and disposable user login on disk-only boot |
+| `btrfs-nohib` | Btrfs/systemd-boot, hibernation off, locked root | 2 GiB FAT32 ESP at `/boot`, `@`, `@home`, `@log`, `@pkg`, `@snapshots`, no `@swap`; systemd-boot; installed success and disposable user login on disk-only boot |
 
 Expected: no disk writes before the actual bound confirmation/password/final revalidation; installation progress and success screens work, with exit `0` if returning to the shell. Record failure stage/status instead of treating a partially installed disk as success. Guest records normally live under the live shell's `evidence/install/<run-id>/`; inspect `install-run.json`, `install.log` and `engine/` privately before shutdown (live storage is ephemeral). Do not attach a shared folder or publish raw records to retain them: record a sanitized verdict and relevant non-secret fields in the host worksheet. No automatic destructive retry; regenerate and review a new plan after a failure.
 

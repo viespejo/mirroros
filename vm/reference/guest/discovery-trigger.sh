@@ -71,7 +71,7 @@ run_plan() {
 
 if [[ "${MIRROROS_DISCOVERY_SCENARIO:-}" == 'plan' && "$discover_status" -eq 0 ]]; then
   mkdir -m 700 -- "$PLAN_DIR"
-  printf '%s\n' '{"format_version":3,"hostname":"mirroros-edit","storage_option":"btrfs-rescue"}' > "${PLAN_DIR}/choices-valid.json"
+  printf '%s\n' '{"format_version":3,"hostname":"mirroros-edit","storage_option":"ext4-systemd-boot"}' > "${PLAN_DIR}/choices-valid.json"
   printf '%s\n' '{"format_version":3,"unknown_key":"value"}' > "${PLAN_DIR}/choices-invalid.json"
   run_plan default ''
   sha256sum -- "${PLAN_DIR}/default/installation-plan.json" 2>/dev/null | cut -d' ' -f1 > "${PLAN_DIR}/sha-before" || true

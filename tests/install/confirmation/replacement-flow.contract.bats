@@ -15,7 +15,7 @@ teardown() {
 
 queue_replacement_review() {
   confirm_queue choose '0|Continue' '0|Continue' '0|/dev/nvme0n1 (238G) [vfat, btrfs, vfat, crypto_LUKS]' \
-    '0|Replace existing MirrorOS' '0|Btrfs + Snapper + Limine - Default' '0|Enabled' \
+    '0|Replace existing MirrorOS' '0|Btrfs + Snapper + systemd-boot - Default' '0|Enabled' \
     '0|Europe/Madrid' '0|English (US)' '0|Follow system language' '0|English (US)' \
     '0|Locked (default)' '0|Continue to confirmation'
   confirm_queue input '0|4096' '0|mirroros-ref' '0|mirroros' '0|nvme0n1'

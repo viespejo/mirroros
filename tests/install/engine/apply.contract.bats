@@ -631,117 +631,8 @@ SCRIPT
   [ ! -e "$OUTPUT" ]
 }
 
-@test "an approved btrfs-limine plan installs the Limine tools, the baseline, and the snapshot entries" {
-  engine_use_plan btrfs-limine--locked
-  engine_run
-  [ "$ENGINE_STATUS" -eq 0 ]
-  [ "$(engine_json outcome)" = installed ]
-  [ "$(engine_json not_started)" = '[]' ]
-  [ "$(engine_json constants.sync_limine_snapshot_entries.baseline_snapshot)" = 1 ]
-  [ ! -e "${RUN_ROOT}/target/var/tmp/mirroros-packages" ]
-  [ ! -s "${DOUBLE_STATE}/mounted.list" ]
-  grep -q 'systemctl enable limine-snapper-sync.service$' "${DOUBLE_STATE}/calls.log"
-}
-
-@test "btrfs-limine writes only the Limine defaults file with the planned command line and rootflags" {
-  engine_use_plan btrfs-limine--locked
-  engine_run
-  [ "$ENGINE_STATUS" -eq 0 ]
-  local defaults="${RUN_ROOT}/target/etc/default/limine"
-  grep -qx 'ESP_PATH="/boot"' "$defaults"
-  grep -qx 'SKIP_UEFI=yes' "$defaults"
-  grep -q '^KERNEL_CMDLINE\[default\]="root=UUID=11111111-2222-4333-8444-555555555555 rw zswap.enabled=0 resume=UUID=11111111-2222-4333-8444-555555555555 resume_offset=1998848 rootflags=subvol=@"$' "$defaults"
-  ! engine_called bootctl
-  ! grep -q '^arch-chroot .* \(limine-update\|limine-deploy\|efibootmgr\|limine\)\( \|$\)' "${DOUBLE_STATE}/calls.log"
-}
-
-@test "btrfs-limine carries resume parameters only when hibernation is planned" {
-  engine_use_plan btrfs-limine--hibernation-disabled
-  engine_run
-  [ "$ENGINE_STATUS" -eq 0 ]
-  ! grep -q 'resume' "${RUN_ROOT}/target/etc/default/limine"
-  ! grep -q 'resume' "${RUN_ROOT}/target/boot/limine.conf"
-  grep -q 'rootflags=subvol=@' "${RUN_ROOT}/target/boot/limine.conf"
-  ! grep -q '@swap' "${DOUBLE_STATE}/calls.log"
-}
-
-@test "no Limine or snapshot tool runs before the package transaction installs it" {
-  engine_use_plan btrfs-limine--locked
-  engine_run
-  [ "$ENGINE_STATUS" -eq 0 ]
-  local install_line sync_line baseline_line
-  install_line="$(grep -n -m1 'pacman -U' "${DOUBLE_STATE}/calls.log" | cut -d: -f1)"
-  sync_line="$(grep -n -m1 'target limine-snapper-sync$' "${DOUBLE_STATE}/calls.log" | cut -d: -f1)"
-  baseline_line="$(grep -n -m1 'snapper --no-dbus -c root create --type single' "${DOUBLE_STATE}/calls.log" | cut -d: -f1)"
-  [ -n "$install_line" ] && [ -n "$sync_line" ] && [ -n "$baseline_line" ]
-  [ "$install_line" -lt "$baseline_line" ]
-  [ "$baseline_line" -lt "$sync_line" ]
-  [ "$(grep -c 'limine-snapper-sync$' "${DOUBLE_STATE}/calls.log")" -eq 1 ]
-  [ -s "${RUN_ROOT}/target/etc/mkinitcpio.conf.d/10-mirroros-limine.conf" ]
-  grep -q 'sd-btrfs-overlayfs' "${RUN_ROOT}/target/etc/mkinitcpio.conf.d/10-mirroros-limine.conf"
-}
-
-@test "a Limine package whose hash differs from the manifest fails with exit 6 and installs nothing" {
-  engine_use_plan btrfs-limine--locked
-  printf 'tampered\n' >> "${CODE_ROOT}/packages/limine-snapper-sync-1.0-1-any.pkg.tar.zst"
-  engine_run
-  [ "$ENGINE_STATUS" -eq 6 ]
-  [ "$(engine_json reasons.0.code)" = engine_asset_mismatch ]
-  [ "$(engine_json failed_operation.id)" = install_limine_snapshot_tools ]
-  ! grep -q 'pacman -U' "${DOUBLE_STATE}/calls.log"
-  [ ! -e "${DOUBLE_STATE}/limine-installed" ]
-}
-
-@test "a missing Limine manifest fails with exit 6 before any package is installed" {
-  engine_use_plan btrfs-limine--locked
-  rm -- "${CODE_ROOT}/packages/packages.json"
-  engine_run
-  [ "$ENGINE_STATUS" -eq 6 ]
-  [ "$(engine_json reasons.0.code)" = engine_asset_mismatch ]
-  ! grep -q 'pacman -U' "${DOUBLE_STATE}/calls.log"
-}
-
-@test "a missing fallback EFI binary, kernel file, or normal entry fails install_limine_snapshot_tools" {
-  engine_use_plan btrfs-limine--locked
-  for switch in limine-no-efi limine-missing-kernel limine-no-entry limine-uki; do
-    rm -rf -- "$RUN_ROOT" "$OUTPUT"
-    mkdir -p "$RUN_ROOT"
-    : > "${DOUBLE_STATE}/calls.log"
-    : > "${DOUBLE_STATE}/${switch}"
-    engine_run
-    [ "$ENGINE_STATUS" -eq 5 ]
-    [ "$(engine_json reasons.0.code)" = stage_failed ]
-    [ "$(engine_json failed_operation.id)" = install_limine_snapshot_tools ]
-    ! grep -q 'limine-snapper-sync$' "${DOUBLE_STATE}/calls.log"
-    rm -f -- "${DOUBLE_STATE}/${switch}"
-  done
-}
-
-@test "a Limine timeout that differs from the plan fails install_limine_snapshot_tools" {
-  engine_use_plan btrfs-limine--locked
-  printf '9\n' > "${DOUBLE_STATE}/limine-timeout"
-  engine_run
-  [ "$ENGINE_STATUS" -eq 5 ]
-  [ "$(engine_json failed_operation.id)" = install_limine_snapshot_tools ]
-}
-
-@test "a missing snapshot entry or snapshot file fails sync_limine_snapshot_entries" {
-  engine_use_plan btrfs-limine--locked
-  for switch in limine-no-snapshot-entry limine-missing-snapshot-file; do
-    rm -rf -- "$RUN_ROOT" "$OUTPUT"
-    mkdir -p "$RUN_ROOT"
-    : > "${DOUBLE_STATE}/calls.log"
-    rm -f -- "${DOUBLE_STATE}/snapshots.list"
-    : > "${DOUBLE_STATE}/${switch}"
-    engine_run
-    [ "$ENGINE_STATUS" -eq 5 ]
-    [ "$(engine_json failed_operation.id)" = sync_limine_snapshot_entries ]
-    rm -f -- "${DOUBLE_STATE}/${switch}"
-  done
-}
-
-@test "an approved btrfs-rescue plan installs the flat subvolumes, the @swap swapfile, Snapper, and the baseline" {
-  engine_use_plan btrfs-rescue--locked
+@test "an approved btrfs-systemd-boot plan installs the flat subvolumes, the @swap swapfile, Snapper, and the baseline" {
+  engine_use_plan btrfs-systemd-boot--locked
   engine_run
   [ "$ENGINE_STATUS" -eq 0 ]
   [ "$(engine_json outcome)" = installed ]
@@ -757,8 +648,8 @@ SCRIPT
   [ ! -s "${DOUBLE_STATE}/mounted.list" ]
 }
 
-@test "btrfs-rescue mounts every subvolume with the planned options and keeps subvolume ids out of fstab" {
-  engine_use_plan btrfs-rescue--locked
+@test "btrfs-systemd-boot mounts every subvolume with the planned options and keeps subvolume ids out of fstab" {
+  engine_use_plan btrfs-systemd-boot--locked
   engine_run
   [ "$ENGINE_STATUS" -eq 0 ]
   grep -q '^mount -o compress=zstd:1,relatime,subvol=@ .*/target$' "${DOUBLE_STATE}/calls.log"
@@ -775,8 +666,8 @@ SCRIPT
   [ "$(stat -c %a "${RUN_ROOT}/target/swap/swapfile")" = 600 ]
 }
 
-@test "btrfs-rescue boots the flat root subvolume with resume parameters and the fallback entry" {
-  engine_use_plan btrfs-rescue--locked
+@test "btrfs-systemd-boot boots the flat root subvolume with resume parameters and the fallback entry" {
+  engine_use_plan btrfs-systemd-boot--locked
   engine_run
   [ "$ENGINE_STATUS" -eq 0 ]
   grep -qx 'options root=UUID=11111111-2222-4333-8444-555555555555 rw zswap.enabled=0 resume=UUID=11111111-2222-4333-8444-555555555555 resume_offset=1998848 rootflags=subvol=@' \
@@ -784,8 +675,8 @@ SCRIPT
   grep -q 'rootflags=subvol=@$' "${RUN_ROOT}/target/boot/loader/entries/mirroros-fallback.conf"
 }
 
-@test "btrfs-rescue without hibernation has no @swap, no swapfile, and no resume parameter" {
-  engine_use_plan btrfs-rescue--hibernation-disabled
+@test "btrfs-systemd-boot without hibernation has no @swap, no swapfile, and no resume parameter" {
+  engine_use_plan btrfs-systemd-boot--hibernation-disabled
   engine_run
   [ "$ENGINE_STATUS" -eq 0 ]
   [ "$(engine_json completed | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).length))')" = 22 ]
@@ -797,7 +688,7 @@ SCRIPT
 }
 
 @test "Snapper is configured for the root only after the packages, around the @snapshots mount, and the baseline comes last" {
-  engine_use_plan btrfs-rescue--locked
+  engine_use_plan btrfs-systemd-boot--locked
   engine_run
   [ "$ENGINE_STATUS" -eq 0 ]
   local calls="${DOUBLE_STATE}/calls.log" pacstrap umount_line create_config delete_line mount_line baseline enable_line
@@ -822,8 +713,8 @@ SCRIPT
   grep -q 'post-install baseline' "${DOUBLE_STATE}/snapshots.list"
 }
 
-@test "btrfs-rescue enables the cleanup timer and leaves the timeline timer disabled" {
-  engine_use_plan btrfs-rescue--locked
+@test "btrfs-systemd-boot enables the cleanup timer and leaves the timeline timer disabled" {
+  engine_use_plan btrfs-systemd-boot--locked
   engine_run
   [ "$ENGINE_STATUS" -eq 0 ]
   [ -f "${DOUBLE_STATE}/enabled/snapper-cleanup.timer" ]
@@ -833,7 +724,7 @@ SCRIPT
 }
 
 @test "a Snapper failure stops the later operations and the baseline is never taken" {
-  engine_use_plan btrfs-rescue--locked
+  engine_use_plan btrfs-systemd-boot--locked
   printf '3\n' > "${DOUBLE_STATE}/fail.arch-chroot.snapper"
   engine_run
   [ "$ENGINE_STATUS" -eq 5 ]
@@ -845,7 +736,7 @@ SCRIPT
 }
 
 @test "a failing subvolume creation ends the run at that operation with the top-level mount cleaned up" {
-  engine_use_plan btrfs-rescue--locked
+  engine_use_plan btrfs-systemd-boot--locked
   printf '1\n' > "${DOUBLE_STATE}/fail.btrfs"
   engine_run
   [ "$ENGINE_STATUS" -eq 5 ]

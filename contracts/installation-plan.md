@@ -130,7 +130,7 @@ Each entry is `{ "value", "provenance", "source", "editable" }`. The keys are th
 | `target_disk` | yes | The `by_id` of the selected disk, or its `path` when it has no `by_id`. |
 | `target_mode` | yes | `whole_disk` (default) or `replace_installation`. |
 | `replace_root_partuuid` | yes | Full root PARTUUID of the chosen candidate, required only in replacement. Never automatically selected; absent in whole-disk mode. |
-| `storage_option` | yes | `ext4-systemd-boot`, `btrfs-rescue`, or `btrfs-limine` (the default). The entry also carries `tier`, `filesystem`, `bootloader`, and `resume_offset_method` from the tier table. |
+| `storage_option` | yes | `ext4-systemd-boot` or `btrfs-systemd-boot` (the default). The entry also carries `tier`, `filesystem`, `bootloader`, and `resume_offset_method` from the tier table. |
 | `hibernation` | yes | Boolean, initially `true`. Enables the hibernation swapfile and resume configuration; see [Hibernation and swapfile](#hibernation-and-swapfile). |
 | `hibernate_mode` | no | `platform` from policy (`arch_guidance`, `editable: false`), or `platform`/`shutdown` from a matched-profile override. Never accepted in choices. |
 | `swapfile_size` | yes | Present only when `hibernation` is `true`. Integer MiB from 512 to the RAM-derived maximum; the maximum is also the default. |
@@ -145,13 +145,11 @@ Each entry is `{ "value", "provenance", "source", "editable" }`. The keys are th
 | `root_account` | yes | `locked` or `password`. |
 | `firmware_mode`, `partition_table`, `esp`, `root_minimum_bytes`, `kernel`, `initramfs`, `kernel_cmdline`, `bootloader_options`, `zram`, `memory_reclaim`, `packages`, `mirrorlist`, `hardware_clock`, `time_sync`, `network`, `user_groups`, `user_shell`, `sudoers`, `sysrq`, `pacman_options`, `fstrim` | no | Fixed by policy. |
 
-The tier table of the policy reflects [ADR 0009](../docs/adr/0009-storage-option-promotion-and-esp-size.md):
-`btrfs-limine` is `default` and is the default `storage_option`, while `ext4-systemd-boot` and `btrfs-rescue`
-are `supported`. The ESP is 2 GiB for every option. `efibootmgr` is a base target package for all options,
-not a Limine-only additional package, because registration and `mirroros-boot-first` apply to both bootloaders. The additional packages of `btrfs-limine` do not include
-`base-devel` or `git`: its Limine snapshot tools are prebuilt in the artifact
-([ADR 0008](../docs/adr/0008-installation-engine-execution-boundary.md)). Selecting an option whose tier is
-`experimental` adds the warning `storage_option_experimental`; no option has that tier under the current policy.
+The tier table of the policy reflects [ADR 0052](../docs/adr/0052-btrfs-systemd-boot-default-and-limine-retirement.md):
+`btrfs-systemd-boot` is `default` and is the default `storage_option`, while `ext4-systemd-boot` is `supported`.
+The retired values `btrfs-limine` and `btrfs-rescue` are rejected. The ESP is 2 GiB for every option. Selecting an
+option whose tier is `experimental` adds the warning `storage_option_experimental`; no option has that tier under the
+current policy.
 
 ### Hibernation and swapfile
 
@@ -278,7 +276,7 @@ is defined in [`installation-engine.md`](installation-engine.md).
 | `remove_stale_uefi_entries` | no | Whole-disk only: remove only entries referencing the captured PARTUUID set, preserving unrelated entries. Parameters: `partuuids`, exactly the capture list; this mutates firmware, not disk content. |
 | `wipe_partition_signatures` | yes | Replacement only: wipe signatures on the selected partition nodes, never the disk. Parameters: `esp` and `root`, exact copies of `target.installation` partition identities. |
 | `format_partitions` | yes | Replacement only: format the selected partition nodes without rewriting the partition table. Parameters: `esp`, `root`, `esp_filesystem` (`vfat`) and `root_filesystem` (selected option). Resolves new `partition_uuids` by `blkid`; existing PARTUUIDs remain unchanged. |
-| `register_uefi_boot_entry` | no | Both modes, last: find/create the selected loader's entry on the target ESP and move it first, preserving other entries' relative order. Parameters: `bootloader`, `label`, `loader_path`, `first` (`true`). Limine uses `Limine MirrorOS` and `\EFI\BOOT\BOOTX64.EFI`; systemd-boot uses `MirrorOS` and `\EFI\systemd\systemd-bootx64.efi`. The ESP is the selected replacement ESP or the newly created whole-disk ESP, never inferred from an unrelated entry. Duplicate matches fail closed, deleting none; the appropriate fallback remains deployed. |
+| `register_uefi_boot_entry` | no | Both modes, last: find/create the selected loader's entry on the target ESP and move it first, preserving other entries' relative order. Parameters: `bootloader`, `label`, `loader_path`, `first` (`true`). The label is `MirrorOS` and the path is `\EFI\systemd\systemd-bootx64.efi`. The ESP is the selected replacement ESP or the newly created whole-disk ESP, never inferred from an unrelated entry. Duplicate matches fail closed, deleting none; the appropriate fallback remains deployed. |
 | `wipe_disk_signatures` | yes | Whole-disk only: remove existing filesystem and partition-table signatures from the target disk. |
 | `create_partition_table` | yes | Write an empty GPT. |
 | `create_partitions` | yes | Create the ESP and the root partition on the remaining space. |
@@ -297,11 +295,9 @@ is defined in [`installation-engine.md`](installation-engine.md).
 | `configure_root_account` | no | Lock the root account, or give it the same password as the user. Consumes `account_password` only for `password`. |
 | `configure_sudo_sysrq_pacman` | no | Sudoers drop-in, sysrq, and pacman options. |
 | `install_bootloader` | no | Install and configure the option's bootloader and kernel command line, including `zswap.enabled=0`. Resolves `root_uuid`, and `resume_offset` only when `hibernation` is `true`. |
-| `install_limine_snapshot_tools` | no | Install the pinned Limine snapshot tools prebuilt in the artifact, after verifying them against the embedded manifest. `btrfs-limine` only. |
 | `configure_snapper` | no | Snapper root configuration for `@` only, with `snap-pac`. Btrfs only. |
 | `enable_services` | no | Enable NetworkManager, the time sync service, `fstrim.timer`, and the option's services. |
 | `create_baseline_snapshot` | no | Take the post-install baseline snapshot. Btrfs only. |
-| `sync_limine_snapshot_entries` | no | Write the Limine snapshot entries. `btrfs-limine` only. |
 
 #### Order per storage option
 
@@ -330,16 +326,12 @@ immediately after `create_swapfile` in every sequence below; all other relative 
 16. `install_bootloader`
 17. `enable_services`
 
-`btrfs-rescue`: the same sequence with `create_btrfs_subvolumes` inserted after `format_filesystems`,
+`btrfs-systemd-boot`: the same sequence with `create_btrfs_subvolumes` inserted after `format_filesystems`,
 `configure_snapper` after `install_bootloader`, and `create_baseline_snapshot` after `enable_services`.
-
-`btrfs-limine`: the `btrfs-rescue` sequence with `install_limine_snapshot_tools` inserted after
-`install_bootloader` (before `configure_snapper`) and `sync_limine_snapshot_entries` appended after
-`create_baseline_snapshot`.
 
 For whole-disk mode, prepend `record_disk_partuuids` to the sequences above, insert
 `remove_stale_uefi_entries` immediately after `create_partitions`, and append `register_uefi_boot_entry`
-after all storage-option steps (including Limine snapshot synchronization).
+after all storage-option steps.
 For replacement, replace the four initial disk operations (`wipe_disk_signatures` through `format_filesystems`)
 with `wipe_partition_signatures` then `format_partitions`. Omit capture and stale-entry cleanup entirely;
 retain all subsequent option-specific steps and append `register_uefi_boot_entry` last. Thus replacement
@@ -348,7 +340,7 @@ exactly with the declared targets and selected option; unknown extra parameters 
 
 The resume offset method comes from the tier table: `filefrag` for ext4 and
 `btrfs inspect-internal map-swapfile -r` for Btrfs, and applies only when hibernation is enabled. The Btrfs
-subvolume, Snapper, baseline, and Limine steps derive from ADR 0003, amended for `@swap` and resume by
+subvolume, Snapper, and baseline steps derive from ADR 0003, amended for `@swap` and resume by
 [ADR 0007](../docs/adr/0007-zram-and-hibernation-policy.md); the prototypes under `prototypes/storage/` are reference only and never
 sourced.
 
@@ -438,7 +430,7 @@ not a second one. The choices file is not hashed: its effect is already in `choi
 {
   "format_version": 3,
   "hostname": "laptop",
-  "storage_option": "btrfs-rescue"
+  "storage_option": "ext4-systemd-boot"
 }
 ```
 

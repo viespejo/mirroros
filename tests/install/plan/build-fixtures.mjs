@@ -13,7 +13,7 @@ const policyPath = resolve(here, '../../../install/plan/policy.json');
 const profileDefinitionPath = resolve(here, '../../../targets/reference-vm/target.json');
 const assetsRoot = resolve(here, '../../../install/plan/assets');
 
-export const STORAGE_OPTION_NAMES = ['ext4-systemd-boot', 'btrfs-rescue', 'btrfs-limine'];
+export const STORAGE_OPTION_NAMES = ['ext4-systemd-boot', 'btrfs-systemd-boot'];
 export const ROOT_ACCOUNT_MODES = ['locked', 'password'];
 
 export function fixtureFacts() {
@@ -41,9 +41,7 @@ function parametersFor(kind, context) {
     case 'format_partitions':
       return { esp: installation.esp, root: installation.root, esp_filesystem: values.esp.filesystem, root_filesystem: option.filesystem };
     case 'register_uefi_boot_entry':
-      return option.bootloader === 'limine'
-        ? { bootloader: 'limine', label: 'Limine MirrorOS', loader_path: '\\EFI\\BOOT\\BOOTX64.EFI', first: true }
-        : { bootloader: 'systemd-boot', label: 'MirrorOS', loader_path: '\\EFI\\systemd\\systemd-bootx64.efi', first: true };
+      return { bootloader: 'systemd-boot', label: 'MirrorOS', loader_path: '\\EFI\\systemd\\systemd-bootx64.efi', first: true };
     case 'wipe_disk_signatures':
       return { disk };
     case 'create_partition_table':
@@ -132,8 +130,8 @@ function resolvedAtApply(kind, option, hibernation) {
 export const REFERENCE_MEMORY_BYTES = 4294967296;
 export const REFERENCE_SWAPFILE_MIB = 4096;
 
-export function buildValidPlan(storageOption, rootAccount, hibernation = true, targetMode = 'whole_disk') {
-  const facts = targetMode === 'whole_disk' ? fixtureFacts() : discover(`coexistence-${storageOption}`);
+export function buildValidPlan(storageOption, rootAccount, hibernation = true, targetMode = 'whole_disk', existing = storageOption) {
+  const facts = targetMode === 'whole_disk' ? fixtureFacts() : discover(`coexistence-${existing}`);
   const policy = readPolicy();
   const option = policy.storage_options[storageOption];
   const disk = facts.layers.detected.storage.disks[0];
@@ -172,7 +170,7 @@ export function buildValidPlan(storageOption, rootAccount, hibernation = true, t
   choices.storage_option = {
     value: storageOption,
     provenance: policy.policy.storage_option.provenance,
-    source: storageOption === 'btrfs-limine' ? 'policy' : 'choice',
+    source: storageOption === 'btrfs-systemd-boot' ? 'policy' : 'choice',
     editable: true,
     tier: option.tier,
     filesystem: option.filesystem,
@@ -332,10 +330,10 @@ export const INVALID_CASES = [
   ['plan_format_unsupported--version-5', ['ext4-systemd-boot', 'locked'], plan => { plan.format_version = 5; }],
   ['target_mode_mismatch--mode', ['ext4-systemd-boot', 'locked'], plan => { plan.target_mode = 'free_space'; }],
   ['target_mode_mismatch--cleanup-scope', ['ext4-systemd-boot', 'locked'], plan => { operationOf(plan, 'remove_stale_uefi_entries').parameters.partuuids.push('other-disk'); }],
-  ['target_mode_mismatch--uefi-path', ['btrfs-limine', 'locked'], plan => { operationOf(plan, 'register_uefi_boot_entry').parameters.loader_path = '\\EFI\\other.efi'; }],
-  ['target_mode_mismatch--partition-wipe', ['btrfs-limine', 'locked', false, 'replace_installation'], plan => { operationOf(plan, 'wipe_partition_signatures').parameters.root = { path: '/dev/vda' }; }],
-  ['replacement_target_invalid--identity', ['btrfs-limine', 'locked', false, 'replace_installation'], plan => { plan.target.installation.root.partuuid = 'ffffffff-ffff-ffff-ffff-ffffffffffff'; }],
-  ['operations_storage_mismatch--replace-disk-wipe', ['btrfs-limine', 'locked', false, 'replace_installation'], plan => {
+  ['target_mode_mismatch--uefi-path', ['btrfs-systemd-boot', 'locked'], plan => { operationOf(plan, 'register_uefi_boot_entry').parameters.loader_path = '\\EFI\\other.efi'; }],
+  ['target_mode_mismatch--partition-wipe', ['btrfs-systemd-boot', 'locked', false, 'replace_installation', 'btrfs-limine'], plan => { operationOf(plan, 'wipe_partition_signatures').parameters.root = { path: '/dev/vda' }; }],
+  ['replacement_target_invalid--identity', ['btrfs-systemd-boot', 'locked', false, 'replace_installation', 'btrfs-limine'], plan => { plan.target.installation.root.partuuid = 'ffffffff-ffff-ffff-ffff-ffffffffffff'; }],
+  ['operations_storage_mismatch--replace-disk-wipe', ['btrfs-systemd-boot', 'locked', false, 'replace_installation', 'btrfs-limine'], plan => {
     plan.operations[0] = { id: 'wipe_disk_signatures', kind: 'wipe_disk_signatures', destructive: true, parameters: { disk: plan.choices.target_disk.value }, description: OPERATION_DESCRIPTIONS.wipe_disk_signatures };
   }],
   ['plan_field_missing--target', ['ext4-systemd-boot', 'locked'], plan => { delete plan.target; }],
@@ -347,7 +345,7 @@ export const INVALID_CASES = [
   ['plan_secret_value_present--secret-entry', ['ext4-systemd-boot', 'locked'], plan => { plan.secret_requirements[0].value = 'x'; }],
   ['plan_secret_value_present--parameters', ['ext4-systemd-boot', 'locked'], plan => { operationOf(plan, 'create_user').parameters.password = 'x'; }],
   ['operations_storage_mismatch--option', ['ext4-systemd-boot', 'locked'], plan => {
-    plan.choices.storage_option.value = 'btrfs-rescue';
+    plan.choices.storage_option.value = 'btrfs-systemd-boot';
     plan.choices.storage_option.filesystem = 'btrfs';
     operationOf(plan, 'format_filesystems').parameters.root_filesystem = 'btrfs';
   }],
@@ -398,7 +396,7 @@ export const INVALID_CASES = [
   ['hibernation_plan_mismatch--disabled-with-resume', ['ext4-systemd-boot', 'locked', false], plan => {
     plan.choices.kernel_cmdline.value += ' resume=UUID=<root> resume_offset=<resume_offset>';
   }],
-  ['hibernation_plan_mismatch--disabled-with-swap-subvolume', ['btrfs-rescue', 'locked', false], plan => {
+  ['hibernation_plan_mismatch--disabled-with-swap-subvolume', ['btrfs-systemd-boot', 'locked', false], plan => {
     operationOf(plan, 'create_btrfs_subvolumes').parameters.subvolumes.push('@swap');
   }],
   ['hibernation_plan_mismatch--disabled-with-offset-resolution', ['ext4-systemd-boot', 'locked', false], plan => {
@@ -415,7 +413,7 @@ export const INVALID_CASES = [
   ['hibernation_plan_mismatch--enabled-without-priority', ['ext4-systemd-boot', 'locked'], plan => {
     operationOf(plan, 'create_swapfile').parameters.priority = 100;
   }],
-  ['hibernation_plan_mismatch--enabled-without-swap-subvolume', ['btrfs-rescue', 'locked'], plan => {
+  ['hibernation_plan_mismatch--enabled-without-swap-subvolume', ['btrfs-systemd-boot', 'locked'], plan => {
     operationOf(plan, 'mount_target').parameters.subvolumes = ['@', '@home', '@log', '@pkg', '@snapshots'];
   }],
   ['configuration_asset_mismatch--zram-priority', ['ext4-systemd-boot', 'locked'], plan => {
@@ -465,8 +463,8 @@ export const INVALID_CASES = [
   ['digest_mismatch--edited-content', ['ext4-systemd-boot', 'locked'], plan => { plan.choices.hostname.value = 'edited'; }, false],
 ];
 
-export function buildInvalidPlan([, [storageOption, rootAccount, hibernation = true, targetMode = 'whole_disk'], mutate, resign = true]) {
-  const plan = structuredClone(buildValidPlan(storageOption, rootAccount, hibernation, targetMode));
+export function buildInvalidPlan([, [storageOption, rootAccount, hibernation = true, targetMode = 'whole_disk', existing = storageOption], mutate, resign = true]) {
+  const plan = structuredClone(buildValidPlan(storageOption, rootAccount, hibernation, targetMode, existing));
   mutate(plan);
   return resign ? withDigest(plan) : plan;
 }
@@ -480,6 +478,7 @@ export function allFixtures() {
     files.set(`valid/${storageOption}--hibernation-disabled.json`, buildValidPlan(storageOption, 'locked', false));
     files.set(`valid/${storageOption}--replace.json`, buildValidPlan(storageOption, 'locked', true, 'replace_installation'));
   }
+  files.set('valid/btrfs-systemd-boot--replace-limine.json', buildValidPlan('btrfs-systemd-boot', 'locked', true, 'replace_installation', 'btrfs-limine'));
   for (const testCase of INVALID_CASES) files.set(`invalid/${testCase[0]}.json`, buildInvalidPlan(testCase));
   return files;
 }

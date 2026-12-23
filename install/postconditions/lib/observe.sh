@@ -119,17 +119,6 @@ observe_swapfile() {
   obs "attrs:${relative}" "${attributes%% *}"
 }
 
-# The kernel and initramfs files that the Limine configuration references (boot():/<path>) are looked up on the ESP.
-observe_limine_references() {
-  local line
-  target_file /boot/limine.conf || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    if [[ "$line" =~ ^[[:space:]]*(module_)?path:[[:space:]]*boot\(\):(/[^#[:space:]]+) ]]; then
-      [[ "${BASH_REMATCH[2]}" == *..* ]] || observe_stat "/boot${BASH_REMATCH[2]}"
-    fi
-  done < "${TARGET_ROOT}/boot/limine.conf"
-}
-
 # The fixed allowlisted destinations of the configuration drop-ins (install/plan/configuration-assets.mjs).
 readonly ZRAM_DESTINATION=/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf
 readonly SYSCTL_DESTINATION=/usr/lib/sysctl.d/60-mirroros-memory.conf
@@ -164,15 +153,13 @@ collect_observations() {
     observe_stat "$path"
   done
   for path in /etc/fstab /etc/hostname /boot/loader/loader.conf /boot/loader/entries/mirroros.conf \
-    /boot/loader/entries/mirroros-fallback.conf /etc/default/limine /boot/limine.conf "$ZRAM_DESTINATION" "$SYSCTL_DESTINATION" "$HIBERNATE_MODE_DESTINATION"; do
+    /boot/loader/entries/mirroros-fallback.conf "$ZRAM_DESTINATION" "$SYSCTL_DESTINATION" "$HIBERNATE_MODE_DESTINATION"; do
     observe_text "$path"
   done
   observe_sha256 "$ZRAM_DESTINATION"
   observe_sha256 "$SYSCTL_DESTINATION"
   observe_sha256 "$HIBERNATE_MODE_DESTINATION"
   observe_list /etc/NetworkManager/system-connections
-  observe_list /boot/EFI/Linux
-  observe_limine_references
   observe_enabled NetworkManager.service
   observe_microcode /boot/initramfs-linux.img
   observe_microcode /boot/initramfs-linux-fallback.img

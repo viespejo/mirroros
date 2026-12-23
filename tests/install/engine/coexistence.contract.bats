@@ -10,8 +10,8 @@ teardown() {
   engine_teardown
 }
 
-@test "replacement formats only the selected partitions for all storage options" {
-  for option in ext4-systemd-boot btrfs-rescue btrfs-limine; do
+@test "replacement formats only the selected partitions for every existing installation" {
+  for option in ext4-systemd-boot btrfs-systemd-boot btrfs-limine; do
     engine_teardown
     engine_setup
     engine_replacement_layout "$option"
@@ -106,8 +106,8 @@ JS
 import { readFileSync, writeFileSync } from 'node:fs';
 const file = process.argv[2];
 const state = JSON.parse(readFileSync(file));
-for (const id of ['0005', '0006']) state.entries.push({ id, label: 'Limine MirrorOS',
-  guid: '10000000-0000-4000-8000-000000000001', path: '\\EFI\\BOOT\\BOOTX64.EFI' });
+for (const id of ['0005', '0006']) state.entries.push({ id, label: 'MirrorOS',
+  guid: '10000000-0000-4000-8000-000000000001', path: '\\EFI\\systemd\\systemd-bootx64.efi' });
 writeFileSync(file, JSON.stringify(state));
 JS
   engine_run

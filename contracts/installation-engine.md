@@ -129,11 +129,9 @@ operation that installs it.
 | `configure_root_account` | `locked`: `passwd -l root`. `password`: the same password through `chpasswd`. | The root entry is locked, or has a password hash, accordingly. |
 | `configure_sudo_sysrq_pacman` | Write the plan's `sudoers` line to `/etc/sudoers.d/10-mirroros-wheel` (mode `0440`, checked with `visudo -cf`); write the plan's `sysrq` line to `/etc/sysctl.d/90-sysrq.conf`; apply `pacman_options` only to the target `/etc/pacman.conf`, never to the live one. | `visudo -cf` passes; each option is active in the target `pacman.conf`. |
 | `install_bootloader` | Per option, see [Boot](#boot). | Per option. |
-| `install_limine_snapshot_tools` | `btrfs-limine` only, see [Limine](#limine-btrfs-limine). | See there. |
 | `configure_snapper` | Btrfs only. Replace the mount of `@snapshots` around `snapper --no-dbus -c root create-config /`, delete the subvolume Snapper created, recreate `/.snapshots` with mode `0750`, and mount `@snapshots` again. Configuration constants: `TIMELINE_CREATE=no`, `NUMBER_CLEANUP=yes`, `NUMBER_LIMIT=10`. Root only, `@` only, no timeline, no `@home` configuration. `snap-pac` stays installed; the engine runs package transactions after this point with `SNAP_PAC_SKIP=y` when they happen inside the chroot. | `/etc/snapper/configs/root` holds the constants as `KEY="value"` lines; `/.snapshots` is the `@snapshots` subvolume. |
-| `enable_services` | `systemctl enable` inside the chroot of the plan's `services` (NetworkManager, the time sync service, `fstrim.timer`) plus the option's services: `systemd-boot` options `systemd-boot-update.service`; both Btrfs options `snapper-cleanup.timer` (and `snapper-timeline.timer` disabled); `btrfs-limine` also `limine-snapper-sync.service` (and not `systemd-boot-update.service`). | `systemctl is-enabled` agrees for every service. |
+| `enable_services` | `systemctl enable` inside the chroot of the plan's `services` (NetworkManager, the time sync service, `fstrim.timer`) plus the option's services: `systemd-boot-update.service` for both options, and `snapper-cleanup.timer` for Btrfs (with `snapper-timeline.timer` disabled). | `systemctl is-enabled` agrees for every service. |
 | `create_baseline_snapshot` | Btrfs only. `snapper --no-dbus -c root create --type single --description "post-install baseline"`. | The snapshot is listed. |
-| `sync_limine_snapshot_entries` | `btrfs-limine` only, see [Limine](#limine-btrfs-limine). | See there. |
 
 Before completing the final `register_uefi_boot_entry` operation, replacement mode re-reads `sfdisk --dump` and `lsblk` without writing.
 The GPT entries must still agree with the reviewed plan, and the filtered table and non-target partition
@@ -158,14 +156,14 @@ when the engine ends. A password is never retried or re-read.
 
 ### Boot
 
-**`ext4-systemd-boot` and `btrfs-rescue` (systemd-boot).** `install_bootloader` runs `bootctl install
+Both storage options use systemd-boot. `install_bootloader` runs `bootctl install
 --esp-path=/boot --variables=no` inside the chroot and writes:
 
 - `/boot/loader/loader.conf` with `default mirroros.conf`, `timeout` from the plan's `bootloader_options.timeout`,
   and `editor no` when `bootloader_options.editor` is `false` (`yes` otherwise).
 - `/boot/loader/entries/mirroros.conf`: `title MirrorOS`, `linux /vmlinuz-linux`, `initrd /initramfs-linux.img`,
   and `options` set to the plan's `kernel_cmdline` with `<root>` replaced by the root UUID and, only when
-  hibernation is enabled, `<resume_offset>` replaced by the resolved offset. For `btrfs-rescue` the options also
+  hibernation is enabled, `<resume_offset>` replaced by the resolved offset. For `btrfs-systemd-boot` the options also
   carry `rootflags=subvol=@`. `zswap.enabled=0` is always present.
 - When `bootloader_options.fallback_entry` is `true`, `/boot/loader/entries/mirroros-fallback.conf` with the title
   `MirrorOS (fallback initramfs)` and `initrd /initramfs-linux-fallback.img`, with the same options. Before
@@ -182,12 +180,10 @@ distribution's default mkinitcpio hooks without UKI (`mkinitcpio-default-hooks-n
 ### Explicit UEFI registration and installed recovery command
 
 [ADR 0022](../docs/adr/0022-installer-coexistence-and-uefi-boot-entry.md) governs both modes.
-`register_uefi_boot_entry` runs after the loader's files have been deployed (after snapshot entry synchronization
-for Limine). The engine sources `operations/lib/uefi-boot-entry.sh` from its code root and uses the live
+`register_uefi_boot_entry` runs after the loader's files have been deployed. The engine sources `operations/lib/uefi-boot-entry.sh` from its code root and uses the live
 `efibootmgr`, not a chroot invocation. It resolves the ESP PARTUUID with `blkid` and its partition number with
-`lsblk`; replacement additionally checks both against the approved identities. Limine uses `Limine MirrorOS`
-and `\EFI\BOOT\BOOTX64.EFI`; systemd-boot uses `MirrorOS` and
-`\EFI\systemd\systemd-bootx64.efi`. Both keep `EFI/BOOT/BOOTX64.EFI`.
+`lsblk`; replacement additionally checks both against the approved identities. The entry uses the label
+`MirrorOS` and the path `\EFI\systemd\systemd-bootx64.efi`. `EFI/BOOT/BOOTX64.EFI` stays as the fallback.
 
 Lookup uses PARTUUID plus loader path. Duplicates fail without NVRAM mutation. Missing entries are created
 with `--create-only`, then explicitly placed first while the remaining BootOrder entries retain their relative
@@ -199,59 +195,6 @@ Before postconditions, the engine delivers `operations/boot-first` (0755) and
 `operations/lib/uefi-boot-entry.sh` (0644) under `/usr/local/lib/mirroros/operations/`, root-owned, with
 `/usr/local/bin/mirroros-boot-first` linked to the command. This independent delivery leaves the existing
 configure delivery and invocation unchanged. There is no automatic BootOrder service.
-
-### Limine (`btrfs-limine`)
-
-The plan's order is `install_bootloader`, `install_limine_snapshot_tools`, `configure_snapper`,
-`enable_services`, `create_baseline_snapshot`, `sync_limine_snapshot_entries`. Responsibilities are split as
-follows, and no operation invokes a Limine or snapshot tool before `install_limine_snapshot_tools` installs it.
-
-- **`install_bootloader`** writes only `/etc/default/limine`: `ESP_PATH="/boot"`, `SKIP_UEFI=yes` (the binary
-  goes to the fallback path and package hooks create no firmware entry; the engine registers it explicitly later), and `KERNEL_CMDLINE` set to the plan's
-  `kernel_cmdline` (resolved as above) plus `rootflags=subvol=@`, written as the `KERNEL_CMDLINE[default]`
-  array entry the tool reads. It deploys no EFI binary, runs no tool, and
-  verifies only the content of that file.
-- **`install_limine_snapshot_tools`** reads `/usr/local/lib/mirroros/packages/packages.json` of the running
-  artifact and verifies the SHA-256 of every listed package file against it, before installing anything. A
-  missing or invalid manifest, or a mismatching hash, ends the run `failed` with `engine_asset_mismatch`, exit
-  `6`, without installing. It then writes `/etc/mkinitcpio.conf.d/10-mirroros-limine.conf` with
-  `HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems sd-btrfs-overlayfs fsck)`
-  immediately before `pacman -U` of the verified packages inside the chroot with `SNAP_PAC_SKIP=y`. Their runtime
-  dependencies come signed from the official repositories; signature verification is never disabled. The
-  package transaction regenerates the initramfs, deploys the EFI binary to the fallback path, and writes the
-  normal entries of the Limine configuration. The engine then verifies, and fails without trying any other
-  mechanism when something is missing:
-  - `/boot/EFI/BOOT/BOOTX64.EFI` exists and is not empty;
-  - the Limine configuration `/boot/limine.conf` written by the tool contains a normal entry (above the
-    `//Snapshots` line) whose `cmdline:` carries `root=UUID=<root>`, `rootflags=subvol=@`, `zswap.enabled=0`,
-    and `resume=` and `resume_offset=` only when hibernation is enabled, and a global `timeout:` equal to the
-    plan's `bootloader_options.timeout`;
-  - the kernel and initramfs files that entry references (`path:` and `module_path:` lines of the form
-    `boot():/<machine-id>/linux/...`) exist on the ESP;
-  - no unified kernel image exists on the ESP.
-
-  The `/boot/vmlinuz-linux` and `/boot/initramfs-linux.img` files that `pacstrap` leaves on the ESP are not
-  referenced by the Limine entries and are neither verified nor removed.
-
-  The engine never calls `limine-update`, never deploys the EFI binary itself, and never writes `limine.conf` by
-  hand.
-- **`configure_snapper`** and **`enable_services`** behave as for `btrfs-rescue` plus the service constant above.
-- **`sync_limine_snapshot_entries`** runs `limine-snapper-sync` after the baseline and verifies at least one
-  snapshot entry that points to the baseline snapshot, and that the files it references exist. The snapshot
-  entries are written by the tool below the `//Snapshots` line, with `rootflags=subvol=/@snapshots/<N>/snapshot`
-  and kernel and initramfs copies under `/boot/<machine-id>/limine_history/`. The service needs `inotifywait`
-  (package `inotify-tools`, part of the option's `additional_packages`) to stay active.
-
-The configuration path, the entry syntax, and the behavior described above were observed against the pinned
-packages in a development check before this option was implemented.
-
-#### Mapping of `bootloader_options`
-
-| Option | systemd-boot | Limine |
-| --- | --- | --- |
-| `timeout` | `timeout` in `loader.conf`. | Applies through the tool's default (3 seconds): the engine verifies that the `timeout:` of the generated configuration equals the plan's value and fails the operation otherwise; it does not rewrite the file. |
-| `editor` | `editor no` when `false`. | Does not apply: the pinned tools offer no supported key for it, so the Limine menu editor stays enabled. The engine records `not_applicable_to_limine`. |
-| `fallback_entry` | A second entry using the fallback initramfs. | Does not apply as an extra entry: the fallback-path binary on the ESP and the snapshot entries are the recovery path of this option, and the pinned tools write no fallback-initramfs entry. The engine records `not_applicable_to_limine`. |
 
 ## Evidence and state
 
@@ -307,7 +250,6 @@ Each JSON file is written to a temporary file in the same directory, re-read, va
 | `configure_evidence` | String on `not_configured`: target-relative evidence directory under `/var/log/mirroros/configure/`, or empty when evidence could not be created. |
 | `mirrors` | `servers` (the active `Server =` lines) and `mirrorlist_sha256`. |
 | `constants` | The engine constants used, per kind. |
-| `constants.install_limine_snapshot_tools.package.<name>` | `btrfs-limine` only: the `version` and `sha256` of each verified package. The AUR and upstream pins stay in the embedded `packages.json` and the artifact metadata. |
 | `cleanup` | The cleanup actions taken and their results; present when cleanup ran. |
 
 The record contains no secret and no value derived from one.
@@ -357,7 +299,7 @@ operation or pre-check step), `message`, `next_step`, and `child_exit_status` (o
 | `target_identity_changed` | `invalidated`, `2` | The disk behind the plan's path no longer matches the confirmed identity. The password is discarded. |
 | `target_layout_changed` | `invalidated`, `2` | The disk's layout or eligibility changed. The password is discarded. |
 | `target_disk_in_use` | `blocked`, `2` | A partition is mounted or used as swap, or the disk has `lvm`, `crypt`, or `raid*` holders. |
-| `engine_asset_mismatch` | `failed`, `6` | A configuration asset or a prebuilt package fails its hash, or the Limine manifest is missing or invalid. Nothing is written or installed from it. |
+| `engine_asset_mismatch` | `failed`, `6` | A configuration asset fails its hash. Nothing is written from it. |
 | `stage_failed` | `failed`, `5` | An operation failed or its immediate-effect check failed; `operation` names it and `child_exit_status` keeps the original status. |
 | `postcondition_failed` | `not_verified`, `4` | The postconditions suite finished with at least one failed check. `operation` is `postconditions`; `message` names the first failed check by its id and states what was expected and observed (the non-secret `detail`); `next_step` states that the installed system must not be relied on, that the run directory holds the full result, and that a new installation attempt is a new run. One reason per failed check, in suite order. |
 | `engine_interrupted` | `failed`, `128+n` | A signal arrived outside the configure phase. Configure interruptions use `not_configured` and the configure fields instead. |
@@ -434,16 +376,16 @@ Standard input is `/dev/null`, and neither fd 3 nor fd 4 is inherited. Helpers e
 installation-time snap-pac snapshots. SDDM is enabled, never started. See the
 [configure procedure](../docs/procedures/configure.md) for validation and helper boundaries.
 
-The boot files described in [Boot](#boot) and [Limine](#limine-btrfs-limine) are the base installation: the
+The boot files described in [Boot](#boot) are the base installation: the
 postconditions verify them exactly before configure runs, and neither the approved plan, its `kernel_cmdline`,
 nor the base policy changes afterwards. The configure step `system/boot-splash` then applies an additive overlay
 that configure owns and verifies ([ADR 0014](../docs/adr/0014-native-login-and-boot-presentation.md),
 [greeter and Plymouth procedure](../docs/procedures/greeter-plymouth.md)): `quiet` and `splash`, each once, appended
-to the normal systemd-boot entry or to `KERNEL_CMDLINE[default]` in `/etc/default/limine`, with every other
-parameter kept (the systemd-boot fallback entry and existing Limine snapshot entries keep the base command line);
+to the normal systemd-boot entry, with every other
+parameter kept (the fallback entry keeps the base command line);
 `/etc/mkinitcpio.conf.d/90-mirroros-plymouth.conf` with the `plymouth` hook inserted into the recognized hook
-sequence; and boot images regenerated by `mkinitcpio -p linux` or `limine-update` inside the target. The engine
-itself still never calls `limine-update` or rewrites a boot entry. A configured system therefore holds the base
+sequence; and boot images regenerated by `mkinitcpio -p linux` inside the target. The engine
+itself never rewrites a boot entry. A configured system therefore holds the base
 plus this overlay; the base checks are not relaxed to accept it and are not rerun after configure.
 
 Combined output is appended line by line to `engine.log`. Markers `== <k>/<total> <step> ==` update the optional

@@ -29,12 +29,12 @@ INSTALL_MONITOR_NAME='m.sock'
 INSTALL_MONITOR_DIR=''
 INSTALL_DRIVER_MARGIN_SECONDS=300
 # Cases whose engine kinds exist in this version. A case that is wired but missing here stays disabled.
-INSTALL_ENABLED_CASES=(default limine-nohib ext4 btrfs-rescue failure cancel-password)
+INSTALL_ENABLED_CASES=(default btrfs-nohib ext4 failure cancel-password)
 
 install_usage_error() {
   printf 'MirrorOS qualify-install: %s\n' "$1" >&2
   printf '%s\n' \
-    'Accepted forms: qualify-install --case default|limine-nohib|ext4|btrfs-rescue|failure|cancel-password [--development-overlay] BUNDLE_DIRECTORY, qualify-install --help.' >&2
+    'Accepted forms: qualify-install --case default|btrfs-nohib|ext4|failure|cancel-password [--development-overlay] BUNDLE_DIRECTORY, qualify-install --help.' >&2
   return 2
 }
 
@@ -49,14 +49,14 @@ install_configure_case() {
   INSTALL_BOOT_USERS=()
   case "$INSTALL_CASE" in
     default)
-      INSTALL_CHOICES="{${base},\"storage_option\":\"btrfs-limine\",\"hibernation\":true,\"root_account\":\"locked\"}"
+      INSTALL_CHOICES="{${base},\"storage_option\":\"btrfs-systemd-boot\",\"hibernation\":true,\"root_account\":\"locked\"}"
       INSTALL_EXPECTED_EXIT=0
       INSTALL_EXPECTED_OUTCOME='installed'
       INSTALL_EXPECTED_HIBERNATION='true'
       INSTALL_BOOT_USERS=(mirroros)
       ;;
-    limine-nohib)
-      INSTALL_CHOICES="{${base},\"storage_option\":\"btrfs-limine\",\"hibernation\":false,\"root_account\":\"locked\"}"
+    btrfs-nohib)
+      INSTALL_CHOICES="{${base},\"storage_option\":\"btrfs-systemd-boot\",\"hibernation\":false,\"root_account\":\"locked\"}"
       INSTALL_EXPECTED_EXIT=0
       INSTALL_EXPECTED_OUTCOME='installed'
       INSTALL_BOOT_USERS=(mirroros)
@@ -67,12 +67,6 @@ install_configure_case() {
       INSTALL_EXPECTED_OUTCOME='installed'
       INSTALL_EXPECTED_HIBERNATION='true'
       INSTALL_BOOT_USERS=(mirroros root)
-      ;;
-    btrfs-rescue)
-      INSTALL_CHOICES="{${base},\"storage_option\":\"btrfs-rescue\",\"hibernation\":false,\"root_account\":\"locked\"}"
-      INSTALL_EXPECTED_EXIT=0
-      INSTALL_EXPECTED_OUTCOME='installed'
-      INSTALL_BOOT_USERS=(mirroros)
       ;;
     failure)
       INSTALL_CHOICES="{${base},\"storage_option\":\"ext4-systemd-boot\",\"hibernation\":false,\"root_account\":\"locked\"}"

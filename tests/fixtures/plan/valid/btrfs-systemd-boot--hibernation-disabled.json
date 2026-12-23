@@ -83,11 +83,11 @@
       "editable": false
     },
     "storage_option": {
-      "value": "btrfs-rescue",
+      "value": "btrfs-systemd-boot",
       "provenance": "personal_preference",
-      "source": "choice",
+      "source": "policy",
       "editable": true,
-      "tier": "supported",
+      "tier": "default",
       "filesystem": "btrfs",
       "bootloader": "systemd-boot",
       "resume_offset_method": "btrfs inspect-internal map-swapfile -r"
@@ -695,12 +695,12 @@
     "dirty": false
   },
   "policy_binding": {
-    "policy_sha256": "42afdb7c55e7c39d712954a66f57138a69e1efe768ff491e2f0139c119e7ff2b",
+    "policy_sha256": "22e76c6cfd2a3f6ee3436a6783d1aaa10e49d4b5e1873da812ba13c7f43f796b",
     "profile_definition_sha256": "07146c68c57845690c4fbac875703eabe28bc6550564a1f87ff76dd5c826d1ca",
     "override_sha256": "0fe14dd05a11152640081f186cb5ce4fbf6147b604165f07e0b3ae1141dcc242"
   },
   "digest": {
     "algorithm": "sha256",
-    "value": "8c1e872aebbd4c21982a8402bb7eb8f2768d0a5c7e0d39a87a862520531c9b5a"
+    "value": "95e96e13492cec32db9ddb794c5ddb3c1a0dd710d4f59fcf4c6efef8c0d5a1dc"
   }
 }

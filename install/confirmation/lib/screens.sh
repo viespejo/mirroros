@@ -15,8 +15,7 @@
 storage_label_for() {
   case "$1:$2" in
     ext4-systemd-boot:supported) printf '%s' 'ext4 + systemd-boot - Supported' ;;
-    btrfs-rescue:supported) printf '%s' 'Btrfs + Snapper + systemd-boot - Supported' ;;
-    btrfs-limine:default) printf '%s' 'Btrfs + Snapper + Limine - Default' ;;
+    btrfs-systemd-boot:default) printf '%s' 'Btrfs + Snapper + systemd-boot - Default' ;;
     *) printf '%s - %s' "$1" "$2" ;;
   esac
 }
@@ -217,7 +216,7 @@ storage_layout_form() {
     gum style --foreground 8 --padding "$PADDING" 'Planned layout: GPT, 2 GiB FAT32 EFI partition, unencrypted root.' 'Selection only: no partitioning, formatting, or erasure runs here.'
   fi
   echo
-  gum style --foreground 8 --padding "$PADDING" 'ext4: recovery from independent rescue media.' 'Btrfs + systemd-boot: root snapshots; restore from rescue media.' 'Btrfs + Limine: snapshot boot; persistent restore remains unvalidated.'
+  gum style --foreground 8 --padding "$PADDING" 'ext4: recovery from independent rescue media.' 'Btrfs + systemd-boot: root snapshots; restore from rescue media.'
   echo
   choice=$(ui_choose --show-help --height 5 --selected "$selected" "${labels[@]}") || return $?
   for index in "${!labels[@]}"; do

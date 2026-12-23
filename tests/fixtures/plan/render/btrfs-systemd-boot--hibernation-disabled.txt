@@ -27,9 +27,9 @@ MirrorOS installation plan (format 6)
 =======================
   target_disk: virtio-SYNTH-VDA-0001
       provenance hardware_detection; source detected [editable]
-  storage_option: btrfs-limine
+  storage_option: btrfs-systemd-boot
       provenance personal_preference; source policy [editable]
-      tier default; filesystem btrfs; boot loader limine
+      tier default; filesystem btrfs; boot loader systemd-boot
       resume offset method: btrfs inspect-internal map-swapfile -r
   bootloader_options: timeout=3; editor=false; fallback_entry=true
       provenance personal_preference; source policy
@@ -45,16 +45,16 @@ MirrorOS installation plan (format 6)
       provenance arch_guidance; source policy
   hibernate_mode: platform
       provenance arch_guidance; source policy
-  hibernation: true
-      provenance personal_preference; source policy [editable]
+  hibernation: false
+      provenance personal_preference; source choice [editable]
+      Hibernation is disabled: no swapfile will be created.
   hostname: mirroros-ref
       provenance personal_preference; source override [editable]
   initramfs: mkinitcpio-default-hooks-no-uki
       provenance arch_guidance; source policy
   kernel: linux
       provenance technical_necessity; source policy
-  kernel_cmdline: root=UUID=<root> rw zswap.enabled=0 resume=UUID=<root>
-      resume_offset=<resume_offset>
+  kernel_cmdline: root=UUID=<root> rw zswap.enabled=0
       provenance personal_preference; source policy
   lang: en_US.UTF-8
       provenance personal_preference; source policy [editable]
@@ -82,14 +82,12 @@ MirrorOS installation plan (format 6)
       provenance technical_necessity; source policy
   regional_format: follow_language
       provenance personal_preference; source policy [editable]
-  root_account: password
-      provenance personal_preference; source choice [editable]
+  root_account: locked
+      provenance personal_preference; source policy [editable]
   root_minimum_bytes: 16106127360
       provenance technical_necessity; source policy
   sudoers: %wheel ALL=(ALL:ALL) ALL
       provenance personal_preference; source policy
-  swapfile_size: 4096
-      provenance hardware_detection; source detected [editable]
   sysrq: kernel.sysrq = 1
       provenance personal_preference; source policy
   target_mode: whole_disk
@@ -151,18 +149,17 @@ MirrorOS installation plan (format 6)
       resolved at apply: partition_uuids (blkid)
   07. create_btrfs_subvolumes
       Create the flat Btrfs subvolumes on the new filesystem.
-      subvolumes: @, @home, @log, @pkg, @snapshots, @swap
+      subvolumes: @, @home, @log, @pkg, @snapshots
       mount_options: compress=zstd:1,relatime
   08. mount_target
       Mount the root filesystem and the ESP under the target root.
       esp_mount_point: /boot
-      subvolumes: @, @home, @log, @pkg, @snapshots, @swap
+      subvolumes: @, @home, @log, @pkg, @snapshots
   09. install_packages
       Install packages.
       packages: base, linux, linux-firmware, zram-generator, efibootmgr, sudo,
         neovim, man-db, man-pages, xkeyboard-config, networkmanager,
-        btrfs-progs, snapper, snap-pac, compsize, limine, libnotify, gettext,
-        inotify-tools
+        btrfs-progs, snapper, snap-pac, compsize
       rule_packages: amd-ucode
   10. configure_zram
       Configure zram as preferred swap.
@@ -184,13 +181,7 @@ MirrorOS installation plan (format 6)
   12. generate_fstab
       Generate /etc/fstab by UUID.
       identifier: uuid
-  13. create_swapfile
-      Create the fallback swapfile, which also holds the hibernation image.
-      path: /swapfile
-      size_mib: 4096
-      priority: 0
-      resolved at apply: resume_offset (btrfs inspect-internal map-swapfile -r)
-  14. configure_locale_time_console
+  13. configure_locale_time_console
       Configure locale, time, and console keymap.
       locales: en_US.UTF-8
       lang: en_US.UTF-8
@@ -201,59 +192,51 @@ MirrorOS installation plan (format 6)
       timezone: Europe/Madrid
       hardware_clock: utc
       time_sync: systemd-timesyncd
-  15. configure_hostname_network
+  14. configure_hostname_network
       Set the hostname and configure NetworkManager.
       hostname: mirroros-ref
       network_manager: NetworkManager
-  16. create_user
+  15. create_user
       Create the user account and set its password from a protected prompt.
       user_name: mirroros
       groups: wheel
       shell: bash
-  17. configure_root_account
+  16. configure_root_account
       Configure the root account as selected.
-      mode: password
-  18. configure_sudo_sysrq_pacman
+      mode: locked
+  17. configure_sudo_sysrq_pacman
       Install the sudoers drop-in, the sysrq setting, and the pacman options.
       sudoers: %wheel ALL=(ALL:ALL) ALL
       sysrq: kernel.sysrq = 1
       pacman_options: Color, ParallelDownloads = 5, VerbosePkgLists, ILoveCandy
-  19. install_bootloader
+  18. install_bootloader
       Install and configure the boot loader and the kernel command line.
-      bootloader: limine
-      kernel_cmdline: root=UUID=<root> rw zswap.enabled=0 resume=UUID=<root>
-        resume_offset=<resume_offset>
+      bootloader: systemd-boot
+      kernel_cmdline: root=UUID=<root> rw zswap.enabled=0
       options: timeout=3; editor=false; fallback_entry=true
       resolved at apply: root_uuid (blkid)
-      resolved at apply: resume_offset (btrfs inspect-internal map-swapfile -r)
-  20. install_limine_snapshot_tools
-      Build and install the pinned Limine snapshot tools.
-  21. configure_snapper
+  19. configure_snapper
       Create the Snapper root configuration for the root subvolume only.
-  22. enable_services
+  20. enable_services
       Enable the network, time sync, trim, and storage option services.
       services: NetworkManager, systemd-timesyncd, fstrim.timer
-  23. create_baseline_snapshot
+  21. create_baseline_snapshot
       Take the post-install baseline snapshot.
-  24. sync_limine_snapshot_entries
-      Write the Limine snapshot boot entries.
-  25. register_uefi_boot_entry
+  22. register_uefi_boot_entry
       Register the MirrorOS loader first, preserving other entries.
-      bootloader: limine
-      label: Limine MirrorOS
-      loader_path: \EFI\BOOT\BOOTX64.EFI
+      bootloader: systemd-boot
+      label: MirrorOS
+      loader_path: \EFI\systemd\systemd-bootx64.efi
       first: true
 
 5. Secret requirements
 ======================
   Only names are recorded. Values are never stored in the plan.
-  The root account receives the same password as the user; it is not an
-  independent recovery credential.
 
   account_password
     Purpose           Password of the created user account, shared with the root
                       account when root password access is enabled.
-    Required by       create_user, configure_root_account
+    Required by       create_user
     Channel           protected_prompt
     Provenance        technical_necessity
 
@@ -293,11 +276,11 @@ MirrorOS installation plan (format 6)
 
 8. Digest and bindings
 ======================
-  Digest (sha256)   77d018482970339539c26832a81e656d1484f77a49f78eaf345233e9e9bf4468
+  Digest (sha256)   95e96e13492cec32db9ddb794c5ddb3c1a0dd710d4f59fcf4c6efef8c0d5a1dc
   Facts sha256      4a4f8330eb5c7862e077c124c41b292ae96ce7c52234bcbb762a62268c5862a5
   Facts run         20261007T120000Z-11111111-2222-4333-8444-555555555555
   Code commit       aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (dirty false)
-  Policy sha256     42afdb7c55e7c39d712954a66f57138a69e1efe768ff491e2f0139c119e7ff2b
+  Policy sha256     22e76c6cfd2a3f6ee3436a6783d1aaa10e49d4b5e1873da812ba13c7f43f796b
   Profile sha256    07146c68c57845690c4fbac875703eabe28bc6550564a1f87ff76dd5c826d1ca
   Override sha256   0fe14dd05a11152640081f186cb5ce4fbf6147b604165f07e0b3ae1141dcc242
 

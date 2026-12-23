@@ -463,7 +463,7 @@ if (errors.length === 0 && scenario === 'plan' && isRecord(report.plan)) {
       && report.plan.sha256_before === report.plan.sha256_after,
     default_hostname_from_override: first?.choices?.hostname?.value === 'mirroros-ref' && first.choices.hostname.source === 'override',
     edited_values_from_choice: second?.choices?.hostname?.source === 'choice'
-      && second.choices.storage_option?.value === 'btrfs-rescue' && second.choices.storage_option.source === 'choice',
+      && second.choices.storage_option?.value === 'ext4-systemd-boot' && second.choices.storage_option.source === 'choice',
     invalid_choices_wrote_no_plan: runs[2].plan === null && runs[2].plan_text === null,
   };
   verdict.plan = {

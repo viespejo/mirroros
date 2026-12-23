@@ -128,37 +128,16 @@ run_as_builder() {
   grep -Fq 'runuser -u "$BUILD_USER"' "$AUR_SCRIPT"
 }
 
-@test "the Limine stage runs before mkarchiso and records the pinned packages" {
-  printf '/build/\n/dist/\n/evidence/\n' >> "$BUILDER_REPOSITORY_ROOT/.git/info/exclude"
+@test "the ISO build neither builds nor embeds Limine packages" {
   builder_invoke
   [ "$BUILDER_COMMAND_STATUS" -eq 0 ]
-  local stage_line
-  local build_line
-  stage_line="$(grep -n 'mirroros-aur-build /var/tmp/mirroros-limine-packages' "$BUILDER_CALL_LOG" | cut -d: -f1)"
-  build_line="$(grep -n 'mkarchiso -v' "$BUILDER_CALL_LOG" | cut -d: -f1)"
-  [ -n "$stage_line" ]
-  [ "$stage_line" -lt "$build_line" ]
-  grep -Fq 'base-devel,git,gradle' "$BUILDER_CALL_LOG"
-  grep -Fq ":${AUR_COMMIT_A}:${UPSTREAM_COMMIT_A}" "$BUILDER_CALL_LOG"
-  local bundle
-  bundle="$(dirname -- "$(find "${BUILDER_REPOSITORY_ROOT}/dist" -maxdepth 2 -name artifact-metadata.json -print -quit)")"
-  local set
-  set="$(find "${BUILDER_REPOSITORY_ROOT}/dist/limine" -mindepth 1 -maxdepth 1 -type d -print -quit)"
-  [ -f "$set/packages.json" ]
-  [ "$(stat -c %a -- "$set")" = 555 ]
-  [ "$(jq -r '.package_set.revision' -- "$set/packages.json")" = "$(git -C "$BUILDER_REPOSITORY_ROOT" rev-parse HEAD)" ]
-  [ -f "${bundle}/artifact-metadata.json" ]
-  run node --input-type=module -e "
-    import { readFileSync } from 'node:fs';
-    const metadata = JSON.parse(readFileSync(process.argv[1], 'utf8'));
-    const names = metadata.prebuilt_packages.packages.map(entry => entry.name).join(',');
-    process.stdout.write(names + ' ' + metadata.prebuilt_packages.manifest_path);
-  " "${bundle}/artifact-metadata.json"
-  [ "$status" -eq 0 ]
-  [ "$output" = 'limine-mkinitcpio-hook,limine-snapper-sync /usr/local/lib/mirroros/packages/packages.json' ]
-  builder_invoke
-  [ "$BUILDER_COMMAND_STATUS" -eq 0 ]
-  ! grep -Fq 'mirroros-aur-build /var/tmp/mirroros-limine-packages' "$BUILDER_CALL_LOG"
+  grep -Fq 'mkarchiso -v' "$BUILDER_CALL_LOG"
+  ! grep -Eq 'mirroros-aur-build|gradle' "$BUILDER_CALL_LOG"
+  [ ! -e "${BUILDER_REPOSITORY_ROOT}/dist/limine" ]
+  local metadata
+  metadata="$(find "${BUILDER_REPOSITORY_ROOT}/dist" -maxdepth 2 -name artifact-metadata.json -print -quit)"
+  [ -f "$metadata" ]
+  [ "$(jq 'has("prebuilt_packages")' -- "$metadata")" = false ]
 }
 
 @test "standalone Limine maintenance shares the verified builder without ISO privileges" {
@@ -179,13 +158,24 @@ run_as_builder() {
   grep -Fq 'cosign verify' "$BUILDER_CALL_LOG"
   grep -Fq 'podman --remote=false --syslog=false rm -f' "$BUILDER_CALL_LOG"
   ! grep -Eq -- '--privileged|mkarchiso -v' "$BUILDER_CALL_LOG"
+  grep -Fq 'base-devel,git,gradle' "$BUILDER_CALL_LOG"
+  grep -Fq ":${AUR_COMMIT_A}:${UPSTREAM_COMMIT_A}" "$BUILDER_CALL_LOG"
+  [ "$(stat -c %a -- "$output")" = 555 ]
+  [ "$(jq -r '.package_set.revision' -- "$output/packages.json")" = "$commit" ]
+  : > "$BUILDER_CALL_LOG"
+  run --separate-stderr "${environment[@]}" "${command[@]}"
+  [ "$status" -eq 0 ]
+  ! grep -Fq 'mirroros-aur-build /var/tmp/mirroros-limine-packages' "$BUILDER_CALL_LOG"
 }
 
-@test "a Limine build failure fails the whole build without running mkarchiso" {
-  BUILDER_LIMINE_STATUS=1 builder_invoke
-  [ "$BUILDER_COMMAND_STATUS" -eq 5 ]
-  ! grep -Fq 'mkarchiso -v' "$BUILDER_CALL_LOG"
-  [ -z "$(find "${BUILDER_REPOSITORY_ROOT}/dist" -name artifact-metadata.json -print 2>/dev/null)" ]
+@test "a standalone Limine build failure publishes no package set" {
+  local commit
+  commit=$(git -C "$BUILDER_REPOSITORY_ROOT" rev-parse HEAD)
+  run env "BUILDER_CALL_LOG=$BUILDER_CALL_LOG" "PATH=$BUILDER_DOUBLE_DIR:$PATH" BUILDER_LIMINE_STATUS=1 \
+    /usr/bin/bash -euo pipefail -c 'source "$1"; container_limine_only "$2" "$3"' \
+    _ "$BUILDER_REPOSITORY_ROOT/image/builder/lib/container.sh" "$commit" "$BUILDER_REPOSITORY_ROOT/dist"
+  [ "$status" -eq 5 ]
+  [ -z "$(find "${BUILDER_REPOSITORY_ROOT}/dist" -name packages.json -print 2>/dev/null)" ]
 }
 
 @test "built packages are never tracked by Git" {

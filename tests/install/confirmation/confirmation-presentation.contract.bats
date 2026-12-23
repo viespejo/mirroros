@@ -9,7 +9,7 @@ setup() {
   CONFIRM_STATUS=0 INPUT_STATUS=0 PROVIDER_STATUS=0 NAME_STATUS=0
   TYPED=vda DISK_ID=synthetic-disk-A ROWS=40 COLS=149
   FLOW_PLAN_FILE=synthetic-plan FLOW_PROFILE_STATUS=matched
-  declare -gA FLOW_REVIEW=([disk]='Synthetic disk A (64 GiB)' [storage_option]=btrfs-limine [storage_tier]=default [plan_reference]=0123456789ab)
+  declare -gA FLOW_REVIEW=([disk]='Synthetic disk A (64 GiB)' [storage_option]=btrfs-systemd-boot [storage_tier]=default [plan_reference]=0123456789ab)
   ui_interactive() { return 1; }
   measure_terminal() {
     TERM_WIDTH=$COLS TERM_HEIGHT=$ROWS
@@ -53,7 +53,7 @@ setup() {
   grep -qxF 'gum style --foreground 7 --padding 0 0 0 34 Disk           Synthetic disk A (64 GiB)' "$CALLS"
   grep -qxF 'gum style --foreground 7 --padding 0 0 0 34 Path           /dev/vda' "$CALLS"
   grep -qxF 'gum style --foreground 7 --padding 0 0 0 34 Disk ID        synthetic-disk-A' "$CALLS"
-  grep -qxF 'gum style --foreground 7 --padding 0 0 0 34 New layout     Btrfs + Snapper + Limine - Default' "$CALLS"
+  grep -qxF 'gum style --foreground 7 --padding 0 0 0 34 New layout     Btrfs + Snapper + systemd-boot - Default' "$CALLS"
   grep -qxF 'gum style --foreground 7 --padding 0 0 0 34 Plan reference 0123456789ab' "$CALLS"
   [[ "$output" == *$'0123456789ab\n\nstyle style --foreground 1'* ]]
   [[ "$output" == *$'This will erase all existing content on this disk.\n\n'* ]]

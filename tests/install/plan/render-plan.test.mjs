@@ -19,7 +19,7 @@ const HEADINGS = [
 
 function planFor(storageOption, rootAccount, extra = {}) {
   const choices = { ...extra };
-  if (storageOption !== 'btrfs-limine') choices.storage_option = storageOption;
+  if (storageOption !== 'btrfs-systemd-boot') choices.storage_option = storageOption;
   if (rootAccount !== 'locked') choices.root_account = rootAccount;
   return generate({ choices }).plan;
 }
@@ -72,7 +72,7 @@ test('choices show their value, provenance, source, and editable marker', () => 
 test('the render shows the digest of the plan and reflects an edit', () => {
   const plan = planFor('ext4-systemd-boot', 'locked');
   assert.ok(renderPlan(plan).includes(plan.digest.value));
-  const edited = planFor('btrfs-rescue', 'locked', { hostname: 'edited' });
+  const edited = planFor('btrfs-systemd-boot', 'locked', { hostname: 'edited' });
   const text = renderPlan(edited);
   assert.ok(text.includes(edited.digest.value));
   assert.ok(!text.includes(plan.digest.value));
@@ -114,10 +114,10 @@ test('the target section shows the observed machine and the profile without clai
 
 test('experimental options and detected capabilities are explained', () => {
   const experimental = structuredClone(policy);
-  experimental.storageOptions['btrfs-limine'].tier = 'experimental';
+  experimental.storageOptions['btrfs-systemd-boot'].tier = 'experimental';
   const text = renderPlan(generate({ policyOverride: experimental }).plan);
   assert.match(text, /tier experimental/);
-  assert.match(text, /storage_option_experimental: .*experimental/);
+  assert.match(text, /storage_option_experimental: [\s\S]*is\s+experimental/);
   assert.match(text, /Hardware rule outcomes:/);
   assert.match(text, /graphics: kernel_driver_only\n\s+fact hardware\.graphics; detected qemu_virtual/);
   assert.match(text, /cpu-microcode: amd_microcode/);
@@ -127,7 +127,7 @@ test('experimental options and detected capabilities are explained', () => {
 });
 
 test('the render is a pure function of the plan', () => {
-  const plan = planFor('btrfs-rescue', 'password');
+  const plan = planFor('btrfs-systemd-boot', 'password');
   const before = JSON.stringify(plan);
   assert.equal(renderPlan(plan), renderPlan(structuredClone(plan)));
   assert.equal(JSON.stringify(plan), before);
@@ -136,8 +136,8 @@ test('the render is a pure function of the plan', () => {
 test('the render matches the committed snapshots', () => {
   const cases = [
     ['ext4-systemd-boot', 'locked', {}, 'locked'],
-    ['btrfs-limine', 'password', {}, 'password'],
-    ['btrfs-rescue', 'locked', { hibernation: false }, 'hibernation-disabled'],
+    ['btrfs-systemd-boot', 'password', {}, 'password'],
+    ['btrfs-systemd-boot', 'locked', { hibernation: false }, 'hibernation-disabled'],
   ];
   for (const [storageOption, rootAccount, extra, name] of cases) {
     const path = join(planFixturesRoot, 'render', `${storageOption}--${name}.txt`);
@@ -151,13 +151,13 @@ test('the render matches the committed snapshots', () => {
 });
 
 test('the console summary lists the decision data and ends with the review sentence', () => {
-  const plan = planFor('btrfs-rescue', 'password');
+  const plan = planFor('btrfs-systemd-boot', 'password');
   const lines = renderSummary(plan, 'evidence/install/run/installation-plan.json').trimEnd().split('\n');
   assert.deepEqual(lines, [
     'Profile: matched reference-vm',
     'Disk: virtio-SYNTH-VDA-0001 (34359738368 bytes (32.0 GiB))',
     'Target mode: whole_disk',
-    'Storage option: btrfs-rescue (supported)',
+    'Storage option: btrfs-systemd-boot (default)',
     'Hibernation: enabled (swapfile 4096 MiB)',
     'Destructive operations: 4',
     'Secrets required: account_password',
@@ -168,13 +168,13 @@ test('the console summary lists the decision data and ends with the review sente
 });
 
 test('a disabled hibernation plan states that no swapfile will be created, and an enabled one lists it', () => {
-  const disabled = planFor('btrfs-rescue', 'locked', { hibernation: false });
+  const disabled = planFor('btrfs-systemd-boot', 'locked', { hibernation: false });
   const text = renderPlan(disabled);
   assert.match(text, /hibernation: false\n\s+provenance personal_preference; source choice \[editable\]\n\s+Hibernation is disabled: no swapfile will be created\./);
   assert.doesNotMatch(text, /swapfile_size|create_swapfile|@swap|resume_offset/);
   assert.match(text, /configure_zram/);
   assert.match(renderSummary(disabled, 'plan.json'), /Hibernation: disabled \(no swapfile\)\n/);
-  const enabled = renderPlan(planFor('btrfs-rescue', 'locked'));
+  const enabled = renderPlan(planFor('btrfs-systemd-boot', 'locked'));
   assert.match(enabled, /swapfile_size: 4096\n\s+provenance hardware_detection; source detected \[editable\]/);
   assert.match(enabled, /create_swapfile\n[\s\S]*priority: 0/);
   assert.doesNotMatch(enabled, /Hibernation is disabled/);

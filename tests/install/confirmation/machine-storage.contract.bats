@@ -12,7 +12,7 @@ setup() {
   FLOW_PLAN_ARG='' FLOW_PLAN_JUMPED=false NEXT_SCREEN=''
   PROFILE_STATUS=matched DISK_COUNT=2 CHOOSE_STATUS=0 DISCOVERY_STATUS=0
   ANSWER=Continue ROWS=40 COLS=149
-  declare -gA CHOICES=([target_disk]=synthetic-b [storage_option]=btrfs-limine [target_mode]=whole_disk)
+  declare -gA CHOICES=([target_disk]=synthetic-b [storage_option]=btrfs-systemd-boot [target_mode]=whole_disk)
   ui_interactive() { return 1; }
   measure_terminal() {
     TERM_WIDTH=$COLS TERM_HEIGHT=$ROWS
@@ -38,7 +38,7 @@ setup() {
         fi
         ;;
       target-modes) printf 'whole_disk\n' ;;
-      storage) printf 'ext4-systemd-boot\tsupported\nbtrfs-rescue\tsupported\nbtrfs-limine\tdefault\n' ;;
+      storage) printf 'ext4-systemd-boot\tsupported\nbtrfs-systemd-boot\tdefault\n' ;;
       *) return 6 ;;
     esac
   }
@@ -108,8 +108,8 @@ setup() {
   storage_layout_form > "${BATS_TEST_TMPDIR}/storage-output"
   [ "$(wc -l < "${BATS_TEST_TMPDIR}/storage-output")" -eq 2 ]
   grep -qxF 'gum style --foreground 8 --padding 0 0 0 0 Planned layout: GPT, 2 GiB FAT32 EFI partition, unencrypted root. Selection only: no partitioning, formatting, or erasure runs here.' "$CALLS"
-  grep -qxF 'gum style --foreground 8 --padding 0 0 0 0 ext4: recovery from independent rescue media. Btrfs + systemd-boot: root snapshots; restore from rescue media. Btrfs + Limine: snapshot boot; persistent restore remains unvalidated.' "$CALLS"
-  grep -qF -- '--height 5 --selected Btrfs + Snapper + Limine - Default ext4 + systemd-boot - Supported Btrfs + Snapper + systemd-boot - Supported Btrfs + Snapper + Limine - Default' "$CALLS"
+  grep -qxF 'gum style --foreground 8 --padding 0 0 0 0 ext4: recovery from independent rescue media. Btrfs + systemd-boot: root snapshots; restore from rescue media.' "$CALLS"
+  grep -qF -- '--height 5 --selected Btrfs + Snapper + systemd-boot - Default ext4 + systemd-boot - Supported Btrfs + Snapper + systemd-boot - Default' "$CALLS"
   grep -qF 'gum choose --header  --cursor › ' "$CALLS"
   [ "${CHOICES[storage_option]}" = ext4-systemd-boot ]
   grep -qxF 'apply storage_option ext4-systemd-boot' "$CALLS"
@@ -127,7 +127,7 @@ setup() {
   run grep -q '^apply ' "$CALLS"
   [ "$status" -eq 1 ]
   [ "${CHOICES[target_disk]}" = synthetic-b ]
-  [ "${CHOICES[storage_option]}" = btrfs-limine ]
+  [ "${CHOICES[storage_option]}" = btrfs-systemd-boot ]
 }
 
 @test "machine-storage headings match welcome spacing and omit the symbol on short consoles" {

@@ -15,7 +15,7 @@ setup() {
   ANSWERS=('Continue to confirmation')
   declare -gA FLOW_REVIEW=(
     [machine]='Recognized (reference-vm)' [disk]='/dev/vda (32.0G) [vfat, ext4]'
-    [storage_option]=btrfs-limine [storage_tier]=default
+    [storage_option]=btrfs-systemd-boot [storage_tier]=default
     [hibernation]=true [hibernation_label]='Enabled (swapfile 4096 MiB)' [swapfile_below_ram]=false
     [rule_graphics]='Kernel driver, nothing additional' [rule_cpu_microcode]='Installs amd-ucode'
     [rule_battery]='No battery detected' [rule_virtualization]='Virtual machine'

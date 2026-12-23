@@ -113,7 +113,7 @@ test('regeneration with an edit is a new run that leaves the original byte-ident
   const second = join(scratch, 'regen', 'second');
   const original = persist(first);
   const before = { json: readFileSync(original.plan), text: readFileSync(original.text), run: readFileSync(original.run) };
-  const edited = generate({ choices: { hostname: 'edited', storage_option: 'btrfs-rescue' } }).plan;
+  const edited = generate({ choices: { hostname: 'edited', storage_option: 'ext4-systemd-boot' } }).plan;
   const regenerated = persist(second, edited);
   assert.deepEqual(readFileSync(original.plan), before.json);
   assert.deepEqual(readFileSync(original.text), before.text);

@@ -413,7 +413,7 @@ EOF
 
 @test "discover identifies all supported replacements through read-only mounts" {
   local option
-  for option in ext4-systemd-boot btrfs-rescue btrfs-limine; do
+  for option in ext4-systemd-boot btrfs-systemd-boot btrfs-limine; do
     discovery_scenario "coexistence-${option}"
     discovery_run --output "$OUTPUT_DIR"
     [ "$DISCOVERY_STATUS" -eq 0 ]
@@ -443,7 +443,7 @@ EOF
 }
 
 @test "discover rejects a conflicting bootloader configuration" {
-  discovery_scenario coexistence-btrfs-rescue
+  discovery_scenario coexistence-btrfs-systemd-boot
   printf '%s\n' 'cmdline: root=UUID=20000000-0000-4000-8000-000000000002 rw' > "${DOUBLE_STATE}/filesystems/vda1/limine.conf"
   discovery_run --output "$OUTPUT_DIR"
   [ "$DISCOVERY_STATUS" -eq 0 ]
@@ -515,7 +515,7 @@ EOF
 }
 
 @test "discover can inspect a Btrfs top-level root without replaying its log" {
-  discovery_scenario coexistence-btrfs-rescue
+  discovery_scenario coexistence-btrfs-systemd-boot
   touch "${DOUBLE_STATE}/btrfs_top_level"
   discovery_run --output "$OUTPUT_DIR"
   [ "$DISCOVERY_STATUS" -eq 0 ]

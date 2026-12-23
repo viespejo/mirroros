@@ -166,4 +166,4 @@ Revisit this decision if any of the following occurs:
 
 ## Superseded by
 
-`None`
+Partially superseded by [ADR 0052](0052-btrfs-systemd-boot-default-and-limine-retirement.md), which replaces the storage tiers and default, and retires `btrfs-limine`. The 2 GiB ESP and the unrelated decisions are unchanged.

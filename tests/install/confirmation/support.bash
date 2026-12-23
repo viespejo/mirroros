@@ -7,7 +7,6 @@ CONFIRM_CANARY='PLANTED-CONFIRM-SECRET-0001'
 # The password the scripted Gum double answers with; it is the canary, so every scan for it covers the password.
 CONFIRM_PASSWORD="$CONFIRM_CANARY"
 CONFIRM_ENGINE_SUPPORT="${CONFIRM_SOURCE_ROOT}/tests/install/engine"
-# The engine helpers provide the embedded Limine packages that the default btrfs-limine plan installs.
 # shellcheck source=tests/install/engine/support.bash
 source "${CONFIRM_ENGINE_SUPPORT}/support.bash"
 # The external tools of the installation engine, answered by the engine double (it also answers systemctl for the
@@ -50,7 +49,6 @@ confirm_setup() {
   cp -a "${CONFIRM_SOURCE_ROOT}/hardware/rules" "${CODE_ROOT}/hardware/rules"
   cp -a "${CONFIRM_SOURCE_ROOT}/targets" "${CODE_ROOT}/targets"
   printf '{\n  "commit": "%s",\n  "dirty": false\n}\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' > "${CODE_ROOT}/identity.json"
-  engine_make_packages
 
   for tool_name in ip getent curl uname systemd-detect-virt bootctl; do
     ln -s "${CONFIRM_DISCOVERY_SUPPORT}/doubles/${tool_name}" "${DOUBLE_BIN}/${tool_name}"

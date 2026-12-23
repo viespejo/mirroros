@@ -22,7 +22,9 @@ export const EXIT_INTERNAL = 6;
 
 export const PROVENANCE_CLASSES = ['personal_preference', 'hardware_detection', 'arch_guidance', 'technical_necessity'];
 export const SOURCES = ['policy', 'detected', 'override', 'choice'];
-export const STORAGE_OPTIONS = ['ext4-systemd-boot', 'btrfs-rescue', 'btrfs-limine'];
+export const STORAGE_OPTIONS = ['ext4-systemd-boot', 'btrfs-systemd-boot'];
+// Limine is retired (ADR 0052), but an existing installation that uses it can still be replaced.
+const REPLACEABLE_STORAGE_OPTIONS = [...STORAGE_OPTIONS, 'btrfs-limine'];
 export const TIERS = ['default', 'supported', 'experimental'];
 export const ROOT_ACCOUNT_MODES = ['locked', 'password'];
 export const ACCOUNT_PASSWORD = 'account_password';
@@ -100,11 +102,9 @@ export const KINDS = {
   configure_root_account: false,
   configure_sudo_sysrq_pacman: false,
   install_bootloader: false,
-  install_limine_snapshot_tools: false,
   configure_snapper: false,
   enable_services: false,
   create_baseline_snapshot: false,
-  sync_limine_snapshot_entries: false,
 };
 
 const EXT4_SEQUENCE = [
@@ -133,7 +133,7 @@ function insertAfter(sequence, anchor, ...kinds) {
   return [...sequence.slice(0, index + 1), ...kinds, ...sequence.slice(index + 1)];
 }
 
-const RESCUE_SEQUENCE = insertAfter(
+const BTRFS_SEQUENCE = insertAfter(
   insertAfter(
     insertAfter(EXT4_SEQUENCE, 'format_filesystems', 'create_btrfs_subvolumes'),
     'install_bootloader',
@@ -143,15 +143,9 @@ const RESCUE_SEQUENCE = insertAfter(
   'create_baseline_snapshot',
 );
 
-const LIMINE_SEQUENCE = [
-  ...insertAfter(RESCUE_SEQUENCE, 'install_bootloader', 'install_limine_snapshot_tools'),
-  'sync_limine_snapshot_entries',
-];
-
 const SEQUENCES = {
   'ext4-systemd-boot': EXT4_SEQUENCE,
-  'btrfs-rescue': RESCUE_SEQUENCE,
-  'btrfs-limine': LIMINE_SEQUENCE,
+  'btrfs-systemd-boot': BTRFS_SEQUENCE,
 };
 
 // The fixed operation order of a storage option. Hibernation operations exist only when enabled;
@@ -756,7 +750,7 @@ export function replacementProblems(installation, layout, { espBytes, rootMinimu
   if (![root, esp].every(isRecord)) return ['Missing root or ESP identity.'];
   const problems = [];
   const guid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-  if (layout.partition_table?.type !== 'gpt' || !STORAGE_OPTIONS.includes(installation.storage_option)
+  if (layout.partition_table?.type !== 'gpt' || !REPLACEABLE_STORAGE_OPTIONS.includes(installation.storage_option)
     || root.path === esp.path || root.partuuid === esp.partuuid || root.partition_number === esp.partition_number
     || root.label !== 'mirroros' || root.type_guid !== '0fc63daf-8483-4772-8e79-3d69d8477de4'
     || esp.type_guid !== 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b' || esp.fstype !== 'vfat'
@@ -782,9 +776,7 @@ export function replacementProblems(installation, layout, { espBytes, rootMinimu
 }
 
 export function bootEntryParameters(bootloader) {
-  return bootloader === 'limine'
-    ? { bootloader, label: 'Limine MirrorOS', loader_path: '\\EFI\\BOOT\\BOOTX64.EFI', first: true }
-    : { bootloader, label: 'MirrorOS', loader_path: '\\EFI\\systemd\\systemd-bootx64.efi', first: true };
+  return { bootloader, label: 'MirrorOS', loader_path: '\\EFI\\systemd\\systemd-bootx64.efi', first: true };
 }
 
 function checkTargetMode(plan, reasons) {
@@ -836,9 +828,8 @@ function checkTargetMode(plan, reasons) {
     }
   }
   const option = plan.choices?.storage_option;
-  const expectedBootloader = option?.value === 'btrfs-limine' ? 'limine' : 'systemd-boot';
   const expectedFilesystem = option?.value === 'ext4-systemd-boot' ? 'ext4' : 'btrfs';
-  if (option?.bootloader !== expectedBootloader || option?.filesystem !== expectedFilesystem) {
+  if (option?.bootloader !== 'systemd-boot' || option?.filesystem !== expectedFilesystem) {
     add(reasons, 'target_mode_mismatch', 'The bootloader and filesystem must match the selected storage option.');
   }
 }

@@ -175,7 +175,7 @@ assert_private_permissions() {
   [ "$PLAN_STATUS" -eq 0 ]
   grep -Fq 'Profile: matched reference-vm' "$STDOUT_PATH"
   grep -Fq 'Disk: virtio-SYNTH-VDA-0001' "$STDOUT_PATH"
-  grep -Fq 'Storage option: btrfs-limine (default)' "$STDOUT_PATH"
+  grep -Fq 'Storage option: btrfs-systemd-boot (default)' "$STDOUT_PATH"
   grep -Fq 'Destructive operations: ' "$STDOUT_PATH"
   grep -Fq 'Secrets required: account_password' "$STDOUT_PATH"
   grep -Fq "Digest: sha256 $(plan_digest "${WORK_DIR}/out/installation-plan.json")" "$STDOUT_PATH"
@@ -198,13 +198,13 @@ assert_private_permissions() {
   first_sum="$(sha256sum "${WORK_DIR}"/first/*)"
   first_digest="$(plan_digest "${WORK_DIR}/first/installation-plan.json")"
 
-  write_choices '{"format_version":3,"hostname":"edited-host","storage_option":"btrfs-rescue"}'
+  write_choices '{"format_version":3,"hostname":"edited-host","storage_option":"ext4-systemd-boot"}'
   run_plan --facts "$FACTS" --choices "${WORK_DIR}/choices.json" --output "${WORK_DIR}/second"
   [ "$PLAN_STATUS" -eq 0 ]
   second_digest="$(plan_digest "${WORK_DIR}/second/installation-plan.json")"
   [ "$first_digest" != "$second_digest" ]
   json_assert "${WORK_DIR}/second/installation-plan.json" "d.choices.hostname.value === 'edited-host' && d.choices.hostname.source === 'choice'"
-  json_assert "${WORK_DIR}/second/installation-plan.json" "d.choices.storage_option.value === 'btrfs-rescue' && d.choices.storage_option.tier === 'supported'"
+  json_assert "${WORK_DIR}/second/installation-plan.json" "d.choices.storage_option.value === 'ext4-systemd-boot' && d.choices.storage_option.tier === 'supported'"
   grep -Fq 'edited-host' "${WORK_DIR}/second/installation-plan.txt"
   [ "$first_sum" == "$(sha256sum "${WORK_DIR}"/first/*)" ]
 }
@@ -416,7 +416,7 @@ assert_private_permissions() {
   [ ! -s "$STDERR_PATH" ]
   json_assert "$STDOUT_PATH" "d.format_version === 3 && d.choices.hostname.source === 'override' && d.choices.target_disk.source === 'detected'"
   json_assert "$STDOUT_PATH" "d.derived.locales.join() === 'en_US.UTF-8' && !('LC_ALL' in d.derived.locale_categories)"
-  json_assert "$STDOUT_PATH" "d.options.storage_option.length === 3 && d.options.regional_format.join() === 'follow_language,en_US.UTF-8,es_ES.UTF-8'"
+  json_assert "$STDOUT_PATH" "d.options.storage_option.length === 2 && d.options.regional_format.join() === 'follow_language,en_US.UTF-8,es_ES.UTF-8'"
   [ ! -e "${WORK_DIR}/evidence" ]
   [ "$before" == "$(find "$WORK_DIR" | sort)" ]
 }
@@ -574,7 +574,7 @@ EOF
 }
 
 @test "replacement CLI writes format 6 partition-scoped plans for all storage options" {
-  for option in ext4-systemd-boot btrfs-rescue btrfs-limine; do
+  for option in ext4-systemd-boot btrfs-systemd-boot; do
     make_facts "coexistence-${option}" "$FACTS"
     write_choices "{\"format_version\":3,\"target_mode\":\"replace_installation\",\"replace_root_partuuid\":\"10000000-0000-4000-8000-000000000002\",\"storage_option\":\"${option}\"}"
     run_plan --facts "$FACTS" --choices "${WORK_DIR}/choices.json" --output "${WORK_DIR}/${option}"

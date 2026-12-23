@@ -22,7 +22,6 @@ export const CHECK_IDS = [
   'mounts_active',
   'fstab_by_uuid',
   'bootloader_systemd_boot',
-  'bootloader_limine',
   'uefi_boot_entry',
   'boot_first_delivered',
   'untouched_partitions',
@@ -42,7 +41,6 @@ export const CHECK_IDS = [
 export const MAX_DETAIL_LENGTH = 512;
 
 const MIBIBYTE = 1048576;
-const SYSTEMD_BOOT_OPTIONS = ['ext4-systemd-boot', 'btrfs-rescue'];
 const ROOTFLAGS = 'rootflags=subvol=@';
 const ROOT_PATTERN = '[0-9A-Fa-f-]+';
 const OFFSET_PATTERN = '[0-9]+';
@@ -160,38 +158,15 @@ function matchesTemplate(actual, template) {
   return found.length === wanted.length && wanted.every((token, index) => tokenPattern(token).test(found[index]));
 }
 
-function limineSections(observations) {
-  const text = observations.get('text:/boot/limine.conf');
-  if (text === undefined) return undefined;
-  const all = text.split('\n');
-  const split = all.findIndex(line => /^\s*\/\/Snapshots\s*$/.test(line));
-  return split === -1 ? { normal: all, snapshots: [] } : { normal: all.slice(0, split), snapshots: all.slice(split + 1) };
-}
-
-function limineCmdline(section) {
-  for (const line of section) {
-    const match = /^\s*cmdline:\s*(.*)$/.exec(line);
-    if (match !== null) return match[1];
-  }
-  return undefined;
-}
-
 function expectedCmdline(context) {
   const template = context.bootloaderPlan.parameters.kernel_cmdline;
-  if (context.bootloader === 'limine' || context.option === 'btrfs-rescue') return `${template} ${ROOTFLAGS}`;
+  if (context.option === 'btrfs-systemd-boot') return `${template} ${ROOTFLAGS}`;
   return template;
 }
 
 // The normal boot entries as { name, cmdline }, or problems when one cannot be read.
 function normalEntries(context) {
   const { observations } = context;
-  if (context.bootloader === 'limine') {
-    const sections = limineSections(observations);
-    if (sections === undefined) return { problems: ['/boot/limine.conf is missing'], entries: [] };
-    const cmdline = limineCmdline(sections.normal);
-    if (cmdline === undefined) return { problems: ['/boot/limine.conf has no normal entry with a command line'], entries: [] };
-    return { problems: [], entries: [{ name: 'the Limine normal entry', cmdline }] };
-  }
   const entries = [];
   const problems = [];
   for (const [file, required] of [['mirroros.conf', true], ['mirroros-fallback.conf', false]]) {
@@ -215,10 +190,10 @@ function parameter(cmdline, key) {
 // The checks. Each returns the list of problems it found; an empty list means it passed.
 
 function kernelInstalled(context) {
-  const { observations, bootloader, fallbackEntry } = context;
+  const { observations, fallbackEntry } = context;
   const problems = [];
   const files = ['/boot/vmlinuz-linux', '/boot/initramfs-linux.img'];
-  if (bootloader === 'systemd-boot' && fallbackEntry) files.push('/boot/initramfs-linux-fallback.img');
+  if (fallbackEntry) files.push('/boot/initramfs-linux-fallback.img');
   for (const path of files) problems.push(...fileProblems(observations, path));
   if (context.packages === undefined) problems.push('the package database of the target cannot be read');
   else if (!context.packages.has('linux')) problems.push('the package linux is not installed');
@@ -328,45 +303,6 @@ function bootloaderSystemdBoot(context) {
   if (context.fallbackEntry) problems.push(...entryProblems('mirroros-fallback.conf', 'MirrorOS (fallback initramfs)', '/initramfs-linux-fallback.img'));
   else if (fallbackText !== undefined) problems.push('the fallback entry exists although the plan has none');
   for (const path of ['/boot/EFI/systemd/systemd-bootx64.efi', '/boot/EFI/BOOT/BOOTX64.EFI']) problems.push(...fileProblems(observations, path));
-  return problems;
-}
-
-function bootloaderLimine(context) {
-  const { observations } = context;
-  const problems = [];
-  const defaults = observations.get('text:/etc/default/limine');
-  if (defaults === undefined) problems.push('/etc/default/limine is missing');
-  else {
-    const present = lines(defaults);
-    for (const line of ['ESP_PATH="/boot"', 'SKIP_UEFI=yes']) if (!present.includes(line)) problems.push(`/etc/default/limine lacks ${line}`);
-    const setting = present.map(line => /^KERNEL_CMDLINE\[default\]="(.*)"$/.exec(line)).find(match => match !== null);
-    if (setting === undefined) problems.push('/etc/default/limine has no KERNEL_CMDLINE[default]');
-    else if (!matchesTemplate(setting[1], expectedCmdline(context))) {
-      problems.push(`KERNEL_CMDLINE[default] is "${setting[1]}", expected "${expectedCmdline(context)}"`);
-    }
-  }
-  problems.push(...fileProblems(observations, '/boot/EFI/BOOT/BOOTX64.EFI'));
-  const sections = limineSections(observations);
-  if (sections === undefined) {
-    problems.push('/boot/limine.conf is missing');
-  } else {
-    const timeout = `${context.bootloaderPlan.parameters.options.timeout}`;
-    if (!sections.normal.some(line => new RegExp(`^timeout:\\s*${timeout}\\s*$`).test(line))) problems.push(`limine.conf lacks the global timeout ${timeout}`);
-    const cmdline = limineCmdline(sections.normal);
-    if (cmdline === undefined) problems.push('limine.conf has no normal entry with a command line');
-    else if (!matchesTemplate(cmdline, expectedCmdline(context))) problems.push(`the Limine normal entry is "${cmdline}", expected "${expectedCmdline(context)}"`);
-    if (sections.snapshots.length === 0 || !sections.snapshots.some(line => /^\s*\/\/\/[^/]/.test(line))) {
-      problems.push('limine.conf has no snapshot entry below //Snapshots');
-    }
-    for (const line of [...sections.normal, ...sections.snapshots]) {
-      const match = /^\s*(?:module_)?path:\s*boot\(\):(\/[^#\s]+)/.exec(line);
-      if (match === null) continue;
-      if (match[1].includes('..')) problems.push(`a Limine entry references ${match[1]}`);
-      else if (!(statOf(observations, `/boot${match[1]}`)?.size > 0)) problems.push(`a Limine entry references ${match[1]}, which is missing or empty on the ESP`);
-    }
-  }
-  const unified = (observations.get('list:/boot/EFI/Linux') ?? '').split('\n').filter(name => name.endsWith('.efi'));
-  if (unified.length > 0) problems.push(`a unified kernel image exists on the ESP (${unified.join(', ')})`);
   return problems;
 }
 
@@ -483,7 +419,7 @@ function bootResumeParameters(context) {
     return found;
   }
   const found = [];
-  for (const path of ['/boot/loader/entries/mirroros.conf', '/boot/loader/entries/mirroros-fallback.conf', '/etc/default/limine', '/boot/limine.conf']) {
+  for (const path of ['/boot/loader/entries/mirroros.conf', '/boot/loader/entries/mirroros-fallback.conf']) {
     const text = observations.get(`text:${path}`);
     if (text !== undefined && RESUME_IN_TEXT.test(text)) found.push(`${path} carries resume parameters although hibernation is disabled`);
   }
@@ -616,7 +552,6 @@ const CHECKS = {
   mounts_active: mountsActive,
   fstab_by_uuid: fstabByUuid,
   bootloader_systemd_boot: bootloaderSystemdBoot,
-  bootloader_limine: bootloaderLimine,
   uefi_boot_entry: uefiBootEntry,
   boot_first_delivered: bootFirstDelivered,
   untouched_partitions: untouchedPartitions,
@@ -635,13 +570,9 @@ const CHECKS = {
 
 // The checks that apply to a plan, in the declared order.
 export function applicableChecks(plan) {
-  const option = plan.choices.storage_option.value;
   const hibernation = plan.choices.hibernation.value;
-  const systemdBoot = SYSTEMD_BOOT_OPTIONS.includes(option);
   const hibernateMode = operation(plan, 'configure_hibernate_mode') !== undefined;
   return CHECK_IDS.filter(id => {
-    if (id === 'bootloader_systemd_boot') return systemdBoot;
-    if (id === 'bootloader_limine') return !systemdBoot;
     if (id === 'untouched_partitions') return plan.target_mode === 'replace_installation';
     if (id === 'swapfile') return hibernation;
     if (id === 'swap_absent') return !hibernation;
@@ -664,7 +595,6 @@ function buildContext(plan, observations) {
     option: storage.value,
     filesystem,
     hibernation,
-    bootloader: bootloaderPlan.parameters.bootloader,
     bootloaderPlan,
     fallbackEntry: bootloaderPlan.parameters.options.fallback_entry === true,
     subvolumes: operation(plan, 'mount_target').parameters.subvolumes ?? [],

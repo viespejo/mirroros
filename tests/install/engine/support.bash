@@ -34,7 +34,6 @@ engine_setup() {
     ln -s "${ENGINE_SUPPORT_DIR}/doubles/engine-double" "${DOUBLE_BIN}/${tool}"
   done
   : > "${DOUBLE_STATE}/calls.log"
-  engine_make_packages
   node "${ENGINE_DISCOVERY_SUPPORT}/build-root.mjs" "${ENGINE_SOURCE_ROOT}/tests/fixtures/discovery/raw/reference-vm-layout.json" \
     "$FIXTURE_ROOT" "$DOUBLE_STATE"
   mkdir -p "${FIXTURE_ROOT}/etc/pacman.d"
@@ -46,14 +45,16 @@ engine_setup() {
 }
 
 engine_replacement_layout() {
-  local option="$1" original_root="$FIXTURE_ROOT"
+  local option="$1" original_root="$FIXTURE_ROOT" plan="${1}--replace"
+  # Limine is only an installation to replace; the plan installs the default option over it.
+  [[ "$option" != btrfs-limine ]] || plan=btrfs-systemd-boot--replace-limine
   FIXTURE_ROOT="$TEST_ROOT/replacement fixture root"
   mkdir -p "$FIXTURE_ROOT"
   node "$ENGINE_DISCOVERY_SUPPORT/build-root.mjs" "$ENGINE_SOURCE_ROOT/tests/fixtures/discovery/raw/coexistence-${option}.json" \
     "$FIXTURE_ROOT" "$DOUBLE_STATE"
   mkdir -p "$FIXTURE_ROOT/etc/pacman.d"
   cp "$original_root/etc/pacman.d/mirrorlist" "$FIXTURE_ROOT/etc/pacman.d/mirrorlist"
-  engine_use_plan "${option}--replace"
+  engine_use_plan "$plan"
   node --input-type=module - "$PLAN" "$DOUBLE_STATE" "$FIXTURE_ROOT" <<'JS'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const [planFile, state, root] = process.argv.slice(2);
@@ -68,31 +69,6 @@ for (const p of layout.partitions) {
 }
 writeFileSync(`${state}/out/sfdisk`, `${lines.join('\n')}\n`);
 JS
-}
-
-# The prebuilt Limine packages and their manifest, as the artifact embeds them next to the engine code.
-engine_make_packages() {
-  local directory="${CODE_ROOT}/packages"
-  mkdir -p "$directory"
-  printf 'package one\n' > "${directory}/limine-mkinitcpio-hook-1.0-1-any.pkg.tar.zst"
-  printf 'package two\n' > "${directory}/limine-snapper-sync-1.0-1-any.pkg.tar.zst"
-  # shellcheck disable=SC2016 # Template literals are expanded by JavaScript, not Bash.
-  node -e '
-    const { createHash } = require("crypto");
-    const { readFileSync, writeFileSync } = require("fs");
-    const directory = process.argv[1];
-    const entry = (name, file) => ({
-      name, file, version: "1.0-1",
-      sha256: createHash("sha256").update(readFileSync(`${directory}/${file}`)).digest("hex")
-    });
-    writeFileSync(`${directory}/packages.json`, JSON.stringify({
-      schema_version: 1,
-      packages: [
-        entry("limine-mkinitcpio-hook", "limine-mkinitcpio-hook-1.0-1-any.pkg.tar.zst"),
-        entry("limine-snapper-sync", "limine-snapper-sync-1.0-1-any.pkg.tar.zst")
-      ]
-    }));
-  ' "$directory"
 }
 
 engine_teardown() {

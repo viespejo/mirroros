@@ -146,8 +146,7 @@ observe_target() {
       cp -- "${OBSERVE_MOUNT}/etc/fstab" "${OBSERVE_DIR}/fstab" 2>/dev/null || true
       find "${OBSERVE_MOUNT}/boot" -maxdepth 3 -type f 2>/dev/null | sed "s#^${OBSERVE_MOUNT}##" | sort \
         > "${OBSERVE_DIR}/boot-files.txt"
-      for entry in "${OBSERVE_MOUNT}"/boot/loader/loader.conf "${OBSERVE_MOUNT}"/boot/loader/entries/*.conf \
-        "${OBSERVE_MOUNT}"/boot/limine.conf; do
+      for entry in "${OBSERVE_MOUNT}"/boot/loader/loader.conf "${OBSERVE_MOUNT}"/boot/loader/entries/*.conf; do
         [[ -f "$entry" ]] || continue
         { printf '## %s\n' "${entry#"$OBSERVE_MOUNT"}"; cat -- "$entry"; } >> "${OBSERVE_DIR}/boot-entries.txt"
       done

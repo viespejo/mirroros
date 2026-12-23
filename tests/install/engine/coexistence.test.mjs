@@ -13,8 +13,8 @@ function dumpFor(plan) {
 }
 
 test('replacement streams contain no disk-destructive operation for every storage option', () => {
-  for (const option of ['ext4-systemd-boot', 'btrfs-rescue', 'btrfs-limine']) {
-    const { fields } = verify(planText('valid', `${option}--replace`));
+  for (const name of ['ext4-systemd-boot--replace', 'btrfs-systemd-boot--replace', 'btrfs-systemd-boot--replace-limine']) {
+    const { fields } = verify(planText('valid', name));
     assert.equal(fields[0], 'ok');
     assert.equal(fields[7], 'replace_installation');
     const operations = streamOperations(fields);
@@ -28,7 +28,7 @@ test('replacement streams contain no disk-destructive operation for every storag
 });
 
 test('preservation records exclude only the selected ESP/root and tolerate their new filesystem UUIDs', () => {
-  const plan = JSON.parse(planText('valid', 'btrfs-limine--replace'));
+  const plan = JSON.parse(planText('valid', 'btrfs-systemd-boot--replace-limine'));
   const raw = rawStorage('coexistence-btrfs-limine');
   const dump = dumpFor(plan);
   const before = partitionRecord(plan, dump, raw);
@@ -48,7 +48,7 @@ test('preservation records exclude only the selected ESP/root and tolerate their
 });
 
 test('GPT entry changes and missing table metadata fail closed', () => {
-  const plan = JSON.parse(planText('valid', 'btrfs-limine--replace'));
+  const plan = JSON.parse(planText('valid', 'btrfs-systemd-boot--replace-limine'));
   const raw = rawStorage('coexistence-btrfs-limine');
   const dump = dumpFor(plan);
   for (const changed of [
