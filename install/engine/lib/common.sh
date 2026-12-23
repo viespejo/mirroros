@@ -143,12 +143,15 @@ chroot_run() {
 }
 
 # Writes stdin to a file of the target with ordinary permissions (the engine itself runs with umask 077).
+# Stdin is read to its end before the file is opened, because callers may derive it from that same file.
 put_file() {
   local mode="$1" relative="$2"
   (
     umask 022
     mkdir -p -- "$(dirname -- "${TARGET}${relative}")"
-    cat > "${TARGET}${relative}"
+    staged="$(mktemp)" || exit 1
+    trap 'rm -f -- "$staged"' EXIT
+    cat > "$staged" && cat -- "$staged" > "${TARGET}${relative}"
   ) || { LAST_ARGV=(write "$relative"); LAST_STATUS=1; stage_fail; }
   chmod "$mode" -- "${TARGET}${relative}"
 }

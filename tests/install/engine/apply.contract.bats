@@ -43,6 +43,20 @@ teardown() {
   grep -Fxq '# fr_FR.UTF-8 UTF-8  ' "$RUN_ROOT/target/etc/locale.gen"
 }
 
+@test "put_file reads all of its input before it opens a file that is also the source" {
+  mkdir -p "$TEST_ROOT/put-file/etc"
+  printf 'first\nsecond\n' > "$TEST_ROOT/put-file/etc/example.conf"
+  run bash -c '
+    set -euo pipefail
+    source "$1/install/engine/lib/common.sh"
+    TARGET="$2"
+    { sleep 0.5; cat "$TARGET/etc/example.conf"; echo third; } | put_file 0644 /etc/example.conf
+  ' _ "$CODE_ROOT" "$TEST_ROOT/put-file"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_ROOT/put-file/etc/example.conf")" = $'first\nsecond\nthird' ]
+  [ "$(stat -c %a "$TEST_ROOT/put-file/etc/example.conf")" = 644 ]
+}
+
 @test "unavailable timing preserves engine success without fabricated durations" {
   printf '\ntiming_clock_read() { TIMING_NOW=""; TIMING_CLOCK_REASON=clock_malformed; }\n' >> "$CODE_ROOT/operations/lib/timing.sh"
   engine_run
