@@ -16,7 +16,7 @@ test('Quickshell shared font requests the monospace alias', () => {
 
 test('Hyprland group bar requests the monospace alias', () => {
   const defaults = read('capabilities/desktop/compositor/providers/hyprland/defaults.lua');
-  assert.match(defaults, /^    group = \{ groupbar = \{ font_family = "monospace" \} \},$/m);
+  assert.match(defaults, /^        groupbar = \{[^{}]*^            font_family = "monospace",$/m);
 });
 
 test('hyprlock shared font requests the monospace alias', () => {
