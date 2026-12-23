@@ -933,6 +933,8 @@ provider from VM exploration.
 - **System information.** A terminal summary of the device; Omarchy ships `fastfetch`.
 - **Resource monitoring.** CPU, memory, temperature, and disk usage; the presentation is open.
 - **Multi-monitor arrangement.** Output placement beyond the [ADR 0027](adr/0027-display-panel-mirror-toggle.md) mirror toggle.
+  Its interview also covers an HDR toggle per display in the display panel, offered only on HDR-capable outputs, because
+  automatic HDR is [off by default](procedures/hardware.md). Both share the decision on whether display settings persist.
 - **Battery panel.** A review against the current Omarchy power panel, which adds a charge limit, a one-time full
   charge, a usage history, and sleep statistics.
 - **Music playback.** A terminal streaming player (Omarchy ships `cliamp`) and Spotify (Omarchy launches the native

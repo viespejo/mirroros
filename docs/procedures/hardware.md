@@ -108,6 +108,7 @@ not repeated on `2.2`. The initial `2.1` cross-client-match failure is retained,
 | Power key | V1, V2: effective HandlePowerKey=ignore; no key press | A1 (`9b48ec5`, 2026-11-05): a brief press opens only the session menu; no shutdown or suspend | pending target-laptop validation |
 | Lid lock timing and clamshell | Not applicable: no lid or external monitor | A1 (`9b48ec5`, 2026-11-05): with an external monitor, lid close disabled only the internal panel and lid open restored both at their original scales, with the personal `monitors.lua` hash unchanged. Without a monitor the lock screen was the first content on resume (maintainer observation; the journal shows suspend and resume) | pending target-laptop validation |
 | Display layout and scale | Not applicable: no external monitor; helper and source tests only | A1 (`9b48ec5`, 2026-11-05): internal-display toggle, mirror toggle and scale up/down confirmed visually, with readbacks for toggle and scale; the mirror state was not sampled independently. Persistent monitor files unchanged | pending target-laptop validation |
+| Fullscreen without an HDR switch | Not performed | 2026-12-23, Hyprland 0.57.2-5, MSI MAG342CQR on `HDMI-A-1`: with automatic HDR on, the kernel log showed six switches to HDR and back; with `cm_auto_hdr = 0` set at runtime it showed none and the maintainer reported no stall. The delivered default was not deployed | pending target-laptop validation |
 | Suspend and resume | Not applicable: no lid or sleep hardware | A1 (`9b48ec5`, 2026-11-05): session-menu suspend and lid suspend (s2idle) resumed to the lock screen first, in the same boot | pending target-laptop validation |
 | Hibernate and resume | Not applicable: no sleep hardware | A1 (`9b48ec5`, 2026-11-05/06): session-menu hibernate resumed with the lock screen first, with `HibernateMode=shutdown` delivered per ADR 0023. mt7921e restore errors persist; recovery latency was not measured | pending target-laptop validation |
 | Wi-Fi | Not applicable: no Wi-Fi hardware; do not infer Wi-Fi from wired networking | A1 (`4a3fa61`, 2026-11-06): terminal reconnection through `nmtui` restored connectivity; the outage was not timed and no fresh public lookup was made. E1: power-save latency compared; mt7921e finding open. Global `wifi.powersave` delivery deferred (TODO-005) | pending target-laptop validation |
@@ -189,6 +190,11 @@ or `personal-monitors.lua`. A reload, including the one from a theme change, re-
 lid closed and an external monitor active it is disabled again right after and may light up briefly. A panel turned
 off with the lid open comes back on after a reload. Starting a session with the lid already closed is not covered.
 Untrusted connector names are rejected before mutation.
+
+Automatic HDR is off by default (`render.cm_auto_hdr = 0`). With Hyprland's default, a fullscreen client that requests
+HDR switches a capable display to HDR and back, and each switch stalls the picture. Clients can request HDR for SDR
+video too. With it off, fullscreen HDR content is shown in SDR. To turn it back on, add
+`hl.config({ render = { cm_auto_hdr = 1 } })` to the personal `~/.config/hypr/looknfeel.lua`.
 
 Power-profile changes are occasional terminal actions, not reserved frequent-action bindings:
 

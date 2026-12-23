@@ -49,6 +49,7 @@ for reload = 1, 2 do
     equal(config.scrolling, { column_width = 0.49 })
     equal(config.master, { new_status = 'slave' })
     assert(config.misc.on_focus_under_fullscreen == 1)
+    equal(config.render, { cm_auto_hdr = 0 })
     equal(config.group, {
         col = { border_active = borders.active_border, border_inactive = borders.inactive_border },
         groupbar = {

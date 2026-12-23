@@ -322,6 +322,10 @@ The QEMU-only `quirks.skip_non_kms_dmabuf_formats = false` in `defaults.lua` is 
 no upstream configuration is copied. See
 [Virtual display defaults](../../../../../docs/procedures/configure.md#virtual-display-defaults).
 
+`render.cm_auto_hdr = 0` in `defaults.lua` is original MirrorOS configuration; no upstream configuration is copied.
+Hyprland 0.57.2 defaults to `1`. The reason and the personal override are in the
+[hardware procedure](../../../../../docs/procedures/hardware.md).
+
 ## Registration and reload
 
 The prototype loaded these files into a running session with `hyprctl eval` and removed them with
