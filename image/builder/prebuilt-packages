@@ -1,0 +1,4 @@
+# Local recipes compiled during the ISO build and embedded in it (ADR 0053).
+# <recipe directory under capabilities/> <official dependencies whose exact version the binary needs, comma separated>
+desktop/recording/reel qt6-base,qt6-declarative,qt6-multimedia,qt6-svg
+desktop/recording/reel-hyprland-plugin hyprland

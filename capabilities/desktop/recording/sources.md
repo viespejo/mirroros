@@ -22,6 +22,9 @@
   in `/usr/lib/reel`, and the upstream MIT notice. Update both recipes together when re-pinning. Configure
   compares the sidecar with the installed headers and rebuilds only this package when they differ. `reel` up to
   `0.7.0-3` owned these files, so configure installs both packages in one transaction when moving from it.
+- Installation: the ISO build compiles both recipes ([ADR 0053](../../../docs/adr/0053-prebuilt-local-packages-in-the-iso.md)).
+  Configure uses them only in an installation, when the recipe and the exact versions of the packages listed in
+  `image/builder/prebuilt-packages` match, and compiles otherwise.
 - Maintenance: both packages are in `system/maintenance/external-packages.json`. The plugin's `rebuild_with`
   makes a plan that updates `hyprland` propose its rebuild as the `recipe-rebuild-reel-hyprland-plugin` risk.
 - Licences installed under `/usr/share/licenses/reel`: upstream MIT notice, `THIRD-PARTY.md` and the complete

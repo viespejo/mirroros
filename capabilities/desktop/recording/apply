@@ -1,5 +1,6 @@
 #!/usr/bin/bash
-# Prerequisites: visual/theme and a non-root target user. Only a needed build fetches sources.
+# Prerequisites: visual/theme and a non-root target user. Only a needed build fetches sources; an installation uses the
+# packages embedded in the ISO when they match.
 # Postconditions: the reviewed Reel and matching plugin packages are installed, and the theme bridge checks.
 set -Eeuo pipefail
 
@@ -49,8 +50,15 @@ done
 
 if (( ${#rebuild[@]} )); then
   packages=()
+  prebuilt=()
   for name in "${rebuild[@]}"; do
     recipe="$STEP_DIR/$name/PKGBUILD"
+    cfg_prebuilt_package "$name" "$recipe" || exit "$?"
+    if [[ -n "$CFG_PREBUILT_PACKAGE" ]]; then
+      packages+=("$CFG_PREBUILT_PACKAGE")
+      prebuilt+=("$(cfg_path "$CFG_PREBUILT_PACKAGE")")
+      continue
+    fi
     build_args=("$(base64 -w0 -- "$recipe")")
     if compgen -G "${recipe%/*}/*.patch" > /dev/null; then
       build_args+=("$(cd -- "${recipe%/*}" && tar -czf - -- ./*.patch | base64 -w0)")
@@ -67,6 +75,7 @@ if (( ${#rebuild[@]} )); then
     cfg_run pacman -U "${install_flags[@]}" -- "${packages[@]}"
   fi
   cfg_changed
+  if (( ${#prebuilt[@]} )); then rm -f -- "${prebuilt[@]}"; fi
   for name in "${rebuild[@]}"; do
     recipe="$STEP_DIR/$name/PKGBUILD"
     cfg_require cfg_local_package_present "$name" "$recipe"

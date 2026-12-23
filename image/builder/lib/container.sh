@@ -861,6 +861,13 @@ container_construct() {
   else
     return "$CONTAINER_FAILURE_STATUS"
   fi
+  if prebuilt_prepare_packages; then
+    :
+  else
+    status=$?
+    (( CONTAINER_FAILURE_STATUS != 0 )) || container_set_failure prebuilt-packages "$status" ''
+    return "$CONTAINER_FAILURE_STATUS"
+  fi
   if container_prepare_build_user; then
     :
   else

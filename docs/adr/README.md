@@ -91,6 +91,9 @@ plugin and native validation venue. Input telemetry is deferred to ADR 0050.
 Accepted. It supplies Reel's clicks and shortcuts from a take-scoped Hyprland controller, without access to
 input devices or a new privilege.
 
+[ADR 0053: Prebuilt Local Packages in the ISO](0053-prebuilt-local-packages-in-the-iso.md) is Accepted. It narrowly
+amends ADR 0049: the ISO build compiles Reel and its plugin, and an installation uses them when they match exactly.
+
 ## Authentication agent extension
 
 [ADR 0030: Shell-Hosted Polkit Agent and Fingerprint](0030-shell-hosted-polkit-agent-and-fingerprint.md) is

@@ -92,6 +92,12 @@ function validatePrebuiltPackageEntries(entries, path, errors) {
     stringField(entry, 'version', `${entryPath}.version`, errors);
     if (!safeFilename(entry.file) || !entry.file.endsWith('.pkg.tar.zst')) errors.push(`${entryPath}.file must be a safe package filename`);
     validateHash(entry.sha256, `${entryPath}.sha256`, errors);
+    // Local recipes (ADR 0053) are identified by their digest; the retired Limine packages by their AUR and upstream pins.
+    if (entry.recipe_sha256 !== undefined) {
+      validateHash(entry.recipe_sha256, `${entryPath}.recipe_sha256`, errors);
+      stringArrayField(entry, 'requires', `${entryPath}.requires`, errors);
+      return;
+    }
     if (typeof entry.aur_commit !== 'string' || !COMMIT_PATTERN.test(entry.aur_commit)) errors.push(`${entryPath}.aur_commit must be a 40-character commit`);
     if (typeof entry.upstream_commit !== 'string' || !COMMIT_PATTERN.test(entry.upstream_commit)) errors.push(`${entryPath}.upstream_commit must be a 40-character commit`);
   });
@@ -265,7 +271,7 @@ export function validateArtifactMetadata(metadata) {
   if (!safeFilename(manifest.name)) errors.push('artifact.package_manifest.name must be a safe filename');
   validateHash(manifest.sha256, 'artifact.package_manifest.sha256', errors);
 
-  // Only artifacts built before ADR 0052 embed prebuilt packages.
+  // Artifacts built between ADR 0052 and ADR 0053 embed no prebuilt packages.
   if (metadata.prebuilt_packages !== undefined) {
     const prebuilt = objectAt(metadata, 'prebuilt_packages', 'prebuilt_packages', errors);
     stringField(prebuilt, 'manifest_path', 'prebuilt_packages.manifest_path', errors);

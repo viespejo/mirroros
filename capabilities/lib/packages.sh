@@ -75,6 +75,55 @@ cfg_recipe_version() {
   printf '%s-%s\n' "$version" "$release"
 }
 
+# The identity of a local recipe: its PKGBUILD and patches. The ISO build uses this function too (ADR 0053).
+cfg_recipe_digest() (
+  cd -- "${1%/*}" || return 1
+  shopt -s nullglob
+  LC_ALL=C
+  set -o pipefail
+  sha256sum -- PKGBUILD *.patch | sha256sum | cut -d' ' -f1
+)
+
+# Select a package that the ISO build compiled from this same recipe, and copy it into the target.
+# CFG_PREBUILT_PACKAGE is its path inside the target, or empty when the caller must build it: outside an installation,
+# or when the recipe or an exact dependency version differs. A listed package that is damaged fails with 6.
+cfg_prebuilt_package() {
+  local name="$1" recipe="$2" packages="$CODE_ROOT/packages" staging=/var/tmp/mirroros-packages
+  local listed version file sum digest requires requirement found='' actual
+  local -a required=()
+  CFG_PREBUILT_PACKAGE=''
+  cfg_context
+  [[ "$CONFIGURE_CONTEXT" == target && -f "$packages/prebuilt.tsv" ]] || return 0
+  while IFS=$'\t' read -r listed version file sum digest requires; do
+    [[ "$listed" != "$name" ]] || { found=1; break; }
+  done < "$packages/prebuilt.tsv"
+  [[ -n "$found" ]] || return 0
+  if [[ ! "$file" =~ ^[A-Za-z0-9@._+-]+\.pkg\.tar\.zst$ || ! "$sum" =~ ^[a-f0-9]{64}$ || -z "$requires" ]]; then
+    printf 'The prebuilt package list has an invalid entry for %s.\n' "$name" >&2
+    return 6
+  fi
+  if [[ "$version" != "$(cfg_recipe_version "$recipe")" || "$digest" != "$(cfg_recipe_digest "$recipe")" ]]; then
+    cfg_log "prebuilt $name does not match this recipe; building it"
+    return 0
+  fi
+  IFS=, read -r -a required <<< "$requires"
+  for requirement in "${required[@]}"; do
+    actual="$(cfg_exec pacman -Q -- "${requirement%%=*}" 2>/dev/null)" || actual=''
+    if [[ "$actual" != "${requirement%%=*} ${requirement#*=}" ]]; then
+      cfg_log "prebuilt $name needs ${requirement/=/ }, found ${actual:-none}; building it"
+      return 0
+    fi
+  done
+  cfg_run_host install -D -m 0644 -- "$packages/$file" "$(cfg_path "$staging/$file")" || return 6
+  # Check the copy that pacman installs.
+  if ! actual="$(sha256sum < "$(cfg_path "$staging/$file")")" || [[ "${actual%% *}" != "$sum" ]]; then
+    printf 'The prebuilt package %s does not match its recorded SHA-256.\n' "$file" >&2
+    return 6
+  fi
+  cfg_log "using prebuilt $name $version"
+  CFG_PREBUILT_PACKAGE="$staging/$file"
+}
+
 cfg_local_package_present() {
   local version
   cfg_context

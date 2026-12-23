@@ -137,7 +137,7 @@ run_as_builder() {
   local metadata
   metadata="$(find "${BUILDER_REPOSITORY_ROOT}/dist" -maxdepth 2 -name artifact-metadata.json -print -quit)"
   [ -f "$metadata" ]
-  [ "$(jq 'has("prebuilt_packages")' -- "$metadata")" = false ]
+  [ "$(jq '[.prebuilt_packages.packages[].name | select(startswith("limine"))] | length' -- "$metadata")" -eq 0 ]
 }
 
 @test "standalone Limine maintenance shares the verified builder without ISO privileges" {

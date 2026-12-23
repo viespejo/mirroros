@@ -31,7 +31,7 @@ Run the command by path from any working directory; it does not need to be insta
 | Invocation | Behavior |
 | --- | --- |
 | `operations/build` | Builds with the shared rootless Podman volume `mirroros-pacman-cache` used for the live profile's Pacman package cache. |
-| `operations/build --no-cache` | Builds without mounting the shared cache volume; it does not remove or change that volume. |
+| `operations/build --no-cache` | Builds without mounting the shared cache volume; it does not remove or change that volume. It also compiles the prebuilt packages again. |
 | `operations/build --help` | Prints help and exits `0` without performing construction. It is also available when invoked as root. |
 
 These are the only accepted forms. Unknown, repeated, or combined arguments exit `2` before Podman is invoked or build files are created. Construction must run as a normal user, not root. The shared lifecycle help header currently retains generic “help only” availability wording; this procedure is authoritative for build-specific behavior.
@@ -83,6 +83,12 @@ Besides the profile, the build embeds the MirrorOS code the live environment run
 
 **Capture is not atomic.** Git status checks and working-tree copying happen over time; the repository can change between those operations. Do not edit the checkout while a build is capturing it. The fixed private copy is the only profile mounted into the container, read-only, once capture is complete. A dirty run has reduced traceability: its recorded paths identify changes but do not constitute a content hash of the complete dirty source state.
 
+### Prebuilt local packages
+
+[ADR 0053](../adr/0053-prebuilt-local-packages-in-the-iso.md) embeds the packages listed in `image/builder/prebuilt-packages`, so an installation does not compile them. After the Archiso version check, the builder reads each recipe from the captured profile, installs its dependencies, and runs `makepkg` as an unprivileged container user. The packages and `prebuilt.tsv` go to `airootfs/usr/local/lib/mirroros/packages/` in the private profile copy, and the artifact metadata records them in `prebuilt_packages`.
+
+Compiled packages are reused from `${XDG_CACHE_HOME:-~/.cache}/mirroros/iso-prebuilt/<name>/<key>/`. The key changes with the recipe, its patches, the build script, or the version of a direct dependency, so an update of Hyprland compiles only the plugin. A damaged entry is compiled again. Old entries are not removed automatically; the directory can be deleted when no build is running.
+
 ## Construction and timeouts
 
 The builder creates a run-labeled Podman container with `--privileged` inside the invoking user's rootless namespace; this does not grant host root. It uses `--init` for signal handling and omits `--rm` so cleanup can verify the stopped state before removing the container. Package preparation uses UID 0 inside the container. The builder maps the invoking user to a non-root container UID/GID and runs `mkarchiso` as that user so Archiso can use nested user and mount namespaces. It mounts only the captured profile as a read-only bind and, for the default invocation, the named Pacman cache volume. It does not pass the host environment, an env-file, or credential mounts. `/work` and `/out` remain inside the container. `SOURCE_DATE_EPOCH` is the run start time in seconds and is passed explicitly to `mkarchiso`.
@@ -100,6 +106,7 @@ The current operation timeouts are:
 | Image pull | 10 minutes |
 | Cosign verification | 10 minutes |
 | Package update and build dependency installation | 30 minutes |
+| Prebuilt package compilation | 60 minutes |
 | Live splash preparation | 2 minutes |
 | `mkarchiso` | 120 minutes |
 | ISO manifest and mirrorlist extraction | 30 minutes |
@@ -120,7 +127,7 @@ Each run uses an ID of the form `YYYYMMDDTHHMMSSZ-<uuid>`. Existing reserved run
 
 Run-specific directories are mode `0700`; run files are mode `0600` and owned by the invoking user. The builder holds an exclusive lock for the run, including cleanup, and does not unlink `run.lock`. Generated build, distribution, and evidence paths are local outputs; preserve the evidence needed for review or recovery.
 
-Artifact metadata records the execution and source identity, clean/dirty state and profile identity, architecture, verified image digest, exact Archiso version, `SOURCE_DATE_EPOCH`, tool versions, Cosign identity and issuer, the `embedded_code` block (ISO path, declared subtrees with per-subtree Git object hashes, or `dirty-path-list` and the embedded dirty-path list for a dirty run), the effective profile `pacman.conf` reference, mirrorlist hash, ISO name/size/SHA-256, manifest, control outcomes, traceability limitations, and the absence of boot qualification. New records report `podman` in `construction.tool_versions`; legacy metadata with `docker`, or with the `prebuilt_packages` block of ISOs that embedded Limine, remains valid. The native package manifest records installed package names and versions, not per-package repository origin. Compare manifests between runs to review rolling-resolution changes; do not infer repository attribution from them.
+Artifact metadata records the execution and source identity, clean/dirty state and profile identity, architecture, verified image digest, exact Archiso version, `SOURCE_DATE_EPOCH`, tool versions, Cosign identity and issuer, the `embedded_code` block (ISO path, declared subtrees with per-subtree Git object hashes, or `dirty-path-list` and the embedded dirty-path list for a dirty run), the effective profile `pacman.conf` reference, mirrorlist hash, ISO name/size/SHA-256, manifest, control outcomes, traceability limitations, and the absence of boot qualification. New records report `podman` in `construction.tool_versions`; legacy metadata with `docker`, with the `prebuilt_packages` block of ISOs that embedded Limine, or without that block, remains valid. The native package manifest records installed package names and versions, not per-package repository origin. Compare manifests between runs to review rolling-resolution changes; do not infer repository attribution from them.
 
 ## Secret-scan scope
 

@@ -717,7 +717,8 @@ control persistence across device resume or another application's capture is not
 shell's panel list with Reel and bounds its local state, the Arch package's KMS capture privilege, the on-demand
 Hyprland plugin and native validation. Implementation and validation remain with plan 01-05; input telemetry
 follows [ADR 0050](adr/0050-compositor-sourced-input-telemetry-for-reel.md), which is Accepted: a take-scoped Hyprland
-controller without access to input devices or a new privilege.
+controller without access to input devices or a new privilege. For an installation, both packages come compiled in the
+ISO under [ADR 0053](adr/0053-prebuilt-local-packages-in-the-iso.md).
 
 Do not rewrite simple shell operations in JavaScript for uniformity. Do not retain complex parsing or state models in Bash when JavaScript materially reduces risk.
 

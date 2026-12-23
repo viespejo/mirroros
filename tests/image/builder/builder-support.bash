@@ -12,6 +12,7 @@ builder_setup() {
   BUILDER_CALL_LOG="${BUILDER_TEST_ROOT}/tool calls.log"
   BUILDER_STDOUT_PATH="${BUILDER_TEST_ROOT}/stdout.log"
   BUILDER_STDERR_PATH="${BUILDER_TEST_ROOT}/stderr.log"
+  export XDG_CACHE_HOME="${BUILDER_TEST_ROOT}/cache"
   BUILDER_PATH_FILE="${BUILDER_TEST_ROOT}/filtered PATH"
 
   mkdir -p \
@@ -101,6 +102,16 @@ if [[ "${1:-}" == 'exec' ]]; then
     printf '%s\n' "$@" > "${BUILDER_CALL_LOG%/*}/limine.args"
     exit "${BUILDER_LIMINE_STATUS:-0}"
   fi
+  if [[ "$command_name" == 'bash' && "${1:-}" == *'mirroros-prebuilt-build' ]]; then
+    if [[ "$2" == 'keys' ]]; then
+      printf 'reel\t0.7.0-5\t%064d\t%064d\tqt6-base=6.12.1-2\n' 1 2
+      printf 'reel-hyprland-plugin\t0.7.0-1\t%064d\t%064d\thyprland=0.57.2-5\n' "${BUILDER_PLUGIN_KEY:-3}" 4
+      exit 0
+    fi
+    shift 5
+    printf '%s\n' "$@" > "${BUILDER_CALL_LOG%/*}/prebuilt.args"
+    exit "${BUILDER_PREBUILT_STATUS:-0}"
+  fi
   if [[ "$command_name" == 'bash' ]]; then
     script=''
     while [[ "$#" -gt 0 ]]; do
@@ -153,6 +164,15 @@ if [[ "${1:-}" == 'cp' ]]; then
   elif [[ "$source_path" == *'/mirrorlist' ]]; then
     printf '%s\n' 'Server = https://mirror.example.invalid/$repo/os/$arch' > "$destination_path"
   elif [[ "$source_path" == *'aur-build.sh' || "$destination_path" == *':/usr/local/share/mirroros-limine' ]]; then
+    exit 0
+  elif [[ "$source_path" == *'/prebuilt-build.sh' || "$source_path" == *'/prebuilt-packages' ]]; then
+    exit 0
+  elif [[ "$source_path" == *':/var/tmp/mirroros-prebuilt-packages' ]]; then
+    mkdir -p -- "$destination_path"
+    while read -r package_name; do
+      case "$package_name" in reel) version=0.7.0-5 ;; reel-hyprland-plugin) version=0.7.0-1 ;; esac
+      printf 'synthetic package %s\n' "$package_name" > "${destination_path}/${package_name}-${version}-x86_64.pkg.tar.zst"
+    done < "${BUILDER_CALL_LOG%/*}/prebuilt.args"
     exit 0
   elif [[ "$source_path" == *':/var/tmp/mirroros-limine-packages' ]]; then
     mkdir -p -- "$destination_path"
@@ -260,7 +280,7 @@ exec /usr/bin/rm "$@"
 EOF
   cat > "${BUILDER_DOUBLE_DIR}/mv" <<'EOF'
 #!/usr/bin/bash
-if [[ "${BUILDER_MV_STATUS:-0}" -ne 0 ]]; then
+if [[ "${BUILDER_MV_STATUS:-0}" -ne 0 && "$*" != *'/iso-prebuilt/'* ]]; then
   exit "$BUILDER_MV_STATUS"
 fi
 exec /usr/bin/mv "$@"

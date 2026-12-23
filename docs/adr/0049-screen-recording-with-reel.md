@@ -12,6 +12,8 @@
 The maintainer accepted this decision on 2026-12-21 at the plan 01-05 ADR checkpoint. Implementation and
 validation remain with that plan.
 
+[ADR 0053](0053-prebuilt-local-packages-in-the-iso.md) amends where the packages are compiled for an installation.
+
 ## Date
 
 `2026-12-21`

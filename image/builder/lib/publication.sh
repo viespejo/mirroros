@@ -76,7 +76,7 @@ publication_write_metadata_input() {
     "$BUILD_VALIDATION_BUNDLE" \
     "${#tool_versions[@]}" "${tool_versions[@]}" \
     "${#SOURCE_CAPTURE_DIRTY_PATHS[@]}" "${SOURCE_CAPTURE_DIRTY_PATHS[@]}" \
-    "$SOURCE_CAPTURE_EMBEDDED_ISO_PATH" \
+    "$SOURCE_CAPTURE_EMBEDDED_ISO_PATH" "$PREBUILT_MANIFEST_PATH" \
     "${#SOURCE_CAPTURE_EMBEDDED_PATHS[@]}" "${SOURCE_CAPTURE_EMBEDDED_PATHS[@]}" \
     "${#SOURCE_CAPTURE_EMBEDDED_IDENTITIES[@]}" "${SOURCE_CAPTURE_EMBEDDED_IDENTITIES[@]}" \
     "${#SOURCE_CAPTURE_EMBEDDED_DIRTY_PATHS[@]}" "${SOURCE_CAPTURE_EMBEDDED_DIRTY_PATHS[@]}" <<'NODE'
@@ -120,6 +120,11 @@ const dirtyPathCount = Number(args[cursor++]);
 const dirtyPaths = args.slice(cursor, cursor + dirtyPathCount);
 cursor += dirtyPathCount;
 const embeddedIsoPath = args[cursor++];
+const prebuiltManifest = readFileSync(args[cursor++]);
+const prebuiltPackages = prebuiltManifest.toString('utf8').split('\n').filter(line => line.length > 0).map(line => {
+  const [name, version, file, sha256, recipeSha256, requires] = line.split('\t');
+  return { name, version, file, sha256, recipe_sha256: recipeSha256, requires: requires.split(',') };
+});
 const embeddedPathCount = Number(args[cursor++]);
 const embeddedPaths = args.slice(cursor, cursor + embeddedPathCount);
 cursor += embeddedPathCount;
@@ -148,6 +153,11 @@ const document = {
     iso_path: embeddedIsoPath,
     subtrees: embeddedPaths.map((path, index) => ({ path, identity: embeddedIdentities[index] })),
     dirty_paths: embeddedDirtyPaths,
+  },
+  prebuilt_packages: {
+    manifest_path: `${embeddedIsoPath}/packages/prebuilt.tsv`,
+    manifest_sha256: createHash('sha256').update(prebuiltManifest).digest('hex'),
+    packages: prebuiltPackages,
   },
   construction: {
     architecture: 'x86_64',

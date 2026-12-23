@@ -14,7 +14,7 @@ else
   exit 2
 fi
 
-for BUILDER_LIBRARY in preconditions.sh run-resources.sh source-capture.sh outcome.sh container.sh publication.sh; do
+for BUILDER_LIBRARY in preconditions.sh run-resources.sh source-capture.sh outcome.sh container.sh prebuilt.sh publication.sh; do
   BUILDER_LIBRARY_PATH="${BUILDER_DIR}/lib/${BUILDER_LIBRARY}"
   if [[ ! -f "$BUILDER_LIBRARY_PATH" || ! -r "$BUILDER_LIBRARY_PATH" ]] || \
     ! /usr/bin/bash -n "$BUILDER_LIBRARY_PATH" >/dev/null 2>&1; then
