@@ -26,12 +26,49 @@ function writeOverride(root, id, content) {
   writeFileSync(join(root, id, 'overrides', 'discovery.json'), `${JSON.stringify(content)}\n`);
 }
 
+function writePendingProfile(root, id) {
+  mkdirSync(join(root, id));
+  writeFileSync(join(root, id, 'target.json'), JSON.stringify({
+    format_version: 1,
+    target_id: id,
+    identity: { status: 'pending_capture', virtualization: 'none', dmi_fields_pending: ['sys_vendor', 'product_name'] },
+  }));
+}
+
+function asFramework(raw) {
+  raw.firmware.dmi.sys_vendor = 'Framework';
+  raw.firmware.dmi.product_name = 'Laptop 13 (AMD Ryzen AI 300 Series)';
+}
+
 test('the reference VM is recognized without --target and the facts stay valid', () => {
   const document = discover('reference-vm-empty', { targetId: null });
   assert.deepEqual(document.profile, { status: 'matched', profile_id: 'reference-vm' });
   assert.equal(document.source.requested_profile_id, undefined);
   assert.equal(document.validation.status, 'valid');
   assert.deepEqual(validateDocument(document), []);
+});
+
+test('the Framework exact DMI identity is recognized with and without --target', () => {
+  for (const targetId of [null, 'framework-13-pro-amd']) {
+    const document = discover('synthetic-laptop', { targetId, mutateRaw: asFramework });
+    assert.deepEqual(document.profile, { status: 'matched', profile_id: 'framework-13-pro-amd' });
+    assert.equal(document.validation.status, 'valid');
+    assert.deepEqual(document.layers.target_override.policy, {});
+    assert.deepEqual(validateDocument(document), []);
+  }
+});
+
+test('the Framework profile excludes other product names, vendors, and virtualization', () => {
+  const mutations = [
+    raw => { raw.firmware.dmi.product_name = 'Laptop 13 (AMD Ryzen 7040Series)'; },
+    raw => { raw.firmware.dmi.sys_vendor = 'Other Vendor'; },
+    raw => { raw.hardware.virtualization = 'kvm'; },
+  ];
+  for (const mutate of mutations) {
+    const document = discover('synthetic-laptop', { targetId: null, mutateRaw: raw => { asFramework(raw); mutate(raw); } });
+    assert.deepEqual(document.profile, { status: 'unqualified' });
+    assert.equal(document.validation.status, 'valid');
+  }
 });
 
 test('the T14s exact DMI identity is recognized without --target', () => {
@@ -118,12 +155,7 @@ test('a missing identity field prevents a match without becoming a missing fact'
 
 test('a pending identity is never inferred and never enables adjustments', t => {
   const root = temporaryRoot(t);
-  mkdirSync(join(root, 'pending-laptop'));
-  writeFileSync(join(root, 'pending-laptop', 'target.json'), JSON.stringify({
-    format_version: 1,
-    target_id: 'pending-laptop',
-    identity: { status: 'pending_capture', virtualization: 'none', dmi_fields_pending: ['sys_vendor', 'product_name'] },
-  }));
+  writePendingProfile(root, 'pending-laptop');
   writeOverride(root, 'pending-laptop', { minimum_disk_bytes: 42949672960 });
   const document = discover('synthetic-laptop', { targetId: null, root });
   assert.deepEqual(document.profile, { status: 'unqualified' });
@@ -174,17 +206,21 @@ test('an explicit assertion that is verified records the requested profile', () 
   assert.equal(document.validation.status, 'valid');
 });
 
-test('an explicit assertion that is contradicted or pending is rejected and keeps its requested id', () => {
+test('an explicit assertion that is contradicted or pending is rejected and keeps its requested id', t => {
   const contradicted = discover('synthetic-laptop');
   assert.deepEqual(codes(contradicted.validation.reasons), ['target_identity_mismatch']);
   assert.deepEqual(contradicted.profile, { status: 'unqualified' });
   assert.equal(contradicted.source.requested_profile_id, 'reference-vm');
   assert.deepEqual(contradicted.layers.target_override.policy, {});
 
-  const pending = discover('synthetic-laptop', { targetId: 'framework-13-pro-amd' });
+  const root = temporaryRoot(t);
+  writePendingProfile(root, 'pending-laptop');
+  const pending = discover('synthetic-laptop', { targetId: 'pending-laptop', root });
   assert.deepEqual(codes(pending.validation.reasons), ['target_identity_pending_capture']);
+  assert.equal(exitStatusFor(pending), 2);
+  assert.match(pending.validation.reasons[0].next_step, /sys_vendor and product_name/);
   assert.deepEqual(pending.profile, { status: 'unqualified' });
-  assert.equal(pending.source.requested_profile_id, 'framework-13-pro-amd');
+  assert.equal(pending.source.requested_profile_id, 'pending-laptop');
 });
 
 test('a rejected assertion applies no override', t => {
@@ -196,9 +232,11 @@ test('a rejected assertion applies no override', t => {
   assert.deepEqual(document.layers.target_override.policy, {});
 });
 
-test('assertProfile reports mismatch, unobserved, and pending reasons separately', () => {
-  const [framework] = loadAllTargets(targetsRoot).filter(target => target.target_id === 'framework-13-pro-amd');
-  const reasons = assertProfile({ detected: { firmware: {}, hardware: { virtualization: 'kvm' } }, target: framework });
+test('assertProfile reports mismatch, unobserved, and pending reasons separately', t => {
+  const root = temporaryRoot(t);
+  writePendingProfile(root, 'pending-laptop');
+  const [pending] = loadAllTargets(root);
+  const reasons = assertProfile({ detected: { firmware: {}, hardware: { virtualization: 'kvm' } }, target: pending });
   assert.deepEqual(codes(reasons), ['target_identity_mismatch', 'target_identity_pending_capture']);
   const [reference] = loadAllTargets(targetsRoot).filter(target => target.target_id === 'reference-vm');
   assert.deepEqual(codes(assertProfile({ detected: { firmware: {}, hardware: {} }, target: reference })), ['target_identity_unobserved']);

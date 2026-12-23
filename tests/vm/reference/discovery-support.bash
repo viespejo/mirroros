@@ -43,7 +43,7 @@ case "${REFERENCE_QEMU_MODE:-pass}" in
   pass)
     if [[ "$exit_status" -eq 0 ]]; then validation='valid'; else validation='invalid'; fi
     if [[ -n "$smbios" ]]; then profile='{"status":"unqualified"}'; else profile='{"status":"matched","profile_id":"reference-vm"}'; fi
-    facts="{\"format_version\":2,\"profile\":${profile},\"validation\":{\"status\":\"${validation}\",\"reasons\":[{\"code\":\"identity_pending_capture\"}],\"warnings\":[]}}"
+    facts="{\"format_version\":2,\"profile\":${profile},\"validation\":{\"status\":\"${validation}\",\"reasons\":[{\"code\":\"target_identity_mismatch\"}],\"warnings\":[]}}"
     plan_section=''
     if [[ "${REFERENCE_PLAN_REPORT:-0}" == 1 ]]; then
       # shellcheck disable=SC2016 # The Node program is a literal; its arguments are passed explicitly.

@@ -152,7 +152,7 @@ The prerequisites are those of `operations/test`, plus `sfdisk` and `truncate` f
 | --- | --- | --- | --- |
 | `empty` | Fresh sparse 32 GiB qcow2 | `reference-vm` | `0` |
 | `layout` | GPT with two labeled partitions, built without root through `sfdisk` on a raw file and `qemu-img convert` | `reference-vm` | `0` |
-| `framework-target` | Fresh sparse 32 GiB qcow2 | `framework-13-pro-amd` | `2` (identity pending capture) |
+| `framework-target` | Fresh sparse 32 GiB qcow2 | `framework-13-pro-amd` | `2` (identity mismatch: the VM is not the Framework) |
 | `plan` | Fresh sparse 32 GiB qcow2 | `reference-vm` | `0`, then the plan runs below |
 | `confirmation` | Fresh sparse 32 GiB qcow2, one per case | none asserted; the reference VM must be recognized | `0`, then the guided installer runs below |
 | `confirmation-experimental` | Fresh sparse 32 GiB qcow2, one per case | none asserted; synthetic SMBIOS identity | `0` (unqualified), then the guided installer runs below |

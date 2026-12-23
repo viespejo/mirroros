@@ -360,7 +360,7 @@ MirrorOS exposes no remote product API and introduces no application-specific au
 - The root filesystem, ext4 or Btrfs, remains unencrypted.
 - Secure Boot remains disabled for the MVP.
 - Exposure of local data under physical access is an explicitly accepted risk.
-- External backup and independent rescue media remain mandatory before physical installation.
+- External backup and independent rescue media remain mandatory before physical installation, except that [ADR 0051](adr/0051-exploratory-framework-installation.md) requires no backup of an empty disk for exploratory Framework installation.
 
 ### API & Communication Patterns
 
@@ -569,7 +569,7 @@ Hibernation validation covers swapfile resume configuration, offset recalculatio
 - Logs are local, persistent, and associated with an execution identifier.
 - Health checks run explicitly.
 - Scheduled remote CI remains deferred.
-- External backup, independent rescue media, and a known-good ISO are mandatory before physical installation.
+- External backup, independent rescue media, and a known-good ISO are mandatory before physical installation. [ADR 0051](adr/0051-exploratory-framework-installation.md) defines the only exception: exploratory, non-qualifying installation on the Framework before Story 6.4.
 
 ### Decision Impact Analysis
 

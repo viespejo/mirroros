@@ -2,8 +2,11 @@
   "format_version": 1,
   "target_id": "framework-13-pro-amd",
   "identity": {
-    "status": "pending_capture",
+    "status": "defined",
     "virtualization": "none",
-    "dmi_fields_pending": ["sys_vendor", "product_name"]
+    "dmi": {
+      "sys_vendor": "Framework",
+      "product_name": "Laptop 13 (AMD Ryzen AI 300 Series)"
+    }
   }
 }

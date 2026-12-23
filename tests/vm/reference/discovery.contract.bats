@@ -105,7 +105,7 @@ use_matching_bundle() {
   [ "$(reference_result_field discovery.expected_exit)" == '2' ]
   [ "$(reference_result_field discovery.actual_exit)" == '2' ]
   [ "$(reference_result_field discovery.facts_validation)" == 'invalid' ]
-  [ "$(reference_result_field discovery.reason_codes)" == 'identity_pending_capture' ]
+  [ "$(reference_result_field discovery.reason_codes)" == 'target_identity_mismatch' ]
   [ "$(reference_result_field counted)" == 'true' ]
 }
 

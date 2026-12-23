@@ -82,11 +82,14 @@ test('resolvePolicy accepts only valid allowlisted keys', () => {
   assert.equal(result.values.minimum_disk_bytes, 21474836480);
 });
 
-test('the shipped targets load and framework-13-pro-amd stays pending capture', () => {
+test('the shipped targets load and framework-13-pro-amd declares its captured identity', () => {
   assert.equal(loadTarget(targetsRoot, 'reference-vm').target.identity.status, 'defined');
   const framework = loadTarget(targetsRoot, 'framework-13-pro-amd').target;
-  assert.equal(framework.identity.status, 'pending_capture');
-  assert.equal(framework.identity.dmi, undefined);
+  assert.deepEqual(framework.identity, {
+    status: 'defined',
+    virtualization: 'none',
+    dmi: { sys_vendor: 'Framework', product_name: 'Laptop 13 (AMD Ryzen AI 300 Series)' },
+  });
   assert.equal(loadTarget(targetsRoot, 'slimbook-creative').target, null);
 });
 

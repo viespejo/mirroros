@@ -81,7 +81,7 @@ teardown() {
   discovery_assert_no_planted_values
 }
 
-@test "discover does not infer a pending-capture profile for a machine without a defined identity" {
+@test "discover does not infer the Framework profile for a machine with another identity" {
   discovery_scenario synthetic-laptop
   discovery_run --output "$OUTPUT_DIR"
   [ "$DISCOVERY_STATUS" -eq 0 ]
@@ -188,11 +188,11 @@ EOF
   discovery_reason_codes_include fact_missing
 }
 
-@test "discover exits 2 for the Framework target while its identity is pending capture" {
+@test "discover exits 2 for the Framework target on a machine with another identity" {
   discovery_scenario synthetic-laptop
   discovery_run --target framework-13-pro-amd --output "$OUTPUT_DIR"
   [ "$DISCOVERY_STATUS" -eq 2 ]
-  discovery_reason_codes_include target_identity_pending_capture
+  discovery_reason_codes_include target_identity_mismatch
   discovery_json_assert "$(discovery_facts_path)" "d.source.requested_profile_id === 'framework-13-pro-amd' && d.profile.status === 'unqualified'"
 }
 

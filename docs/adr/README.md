@@ -24,6 +24,11 @@ modes, explicit selected-loader UEFI registration and `mirroros-boot-first`. Nar
 records preserve their historical decisions; neither record is superseded by ADR 0022. Storage choices,
 ESP policy and unrelated decisions remain in force.
 
+## Exploratory physical installation exception
+
+[ADR 0051: Exploratory Framework Installation Before Known-Good Promotion](0051-exploratory-framework-installation.md)
+is Accepted. It allows exploratory, non-qualifying installation on the Framework before a known-good ISO exists. It does not replace the Story 6.4 migration gates.
+
 ## Recognized unqualified targets extension
 
 [ADR 0023: Recognized Unqualified Targets and Target Hibernate Mode](0023-recognized-unqualified-targets-and-target-hibernate-mode.md)

@@ -68,9 +68,9 @@ The directory is local, ignored, and never committed. Stdout carries a plain-tex
 
 `target-facts.json` records the commit and dirty state of the code that produced it. On the live medium they come from the `IDENTITY` file at the root of the embedded code (`/usr/local/lib/mirroros/IDENTITY`, lines `commit=<40 hex>` and `dirty=<true|false>`); in a Git checkout they come from Git. Without either, discovery returns `6`.
 
-### Pending Framework identity
+### Framework identity
 
-The DMI identity of the Framework Laptop 13 Pro is not recorded yet, so asserting `--target framework-13-pro-amd` returns `2` with a `target_identity_pending_capture` reason until `targets/framework-13-pro-amd/target.json` is completed from a real capture.
+`framework-13-pro-amd` matches only physical (`virtualization: none`) DMI `sys_vendor: Framework` and `product_name: Laptop 13 (AMD Ryzen AI 300 Series)`, captured on the machine on 2026-12-23. The firmware does not report "Pro", so any Framework Laptop 13 with the same two values also matches. On any other machine, asserting `--target framework-13-pro-amd` returns `2`. Recognition is not physical qualification, which remains pending.
 
 ### Recognized unqualified T14s profile
 
@@ -446,7 +446,7 @@ Coordinate target discovery, reviewable installation planning, confirmation, and
 
 ### Prerequisites
 
-A completed reference-VM reconstruction must precede physical installation. An external backup, independent rescue medium, and known-good ISO are architectural prerequisites before physical migration. The discovery, planning, and confirmation prerequisites are documented above. The engine runs as root in the live session (ADR 0006, ADR 0008), needs the live package keyring to be ready, and needs working mirrors, with signatures always verified. Just before the engine, the assistant moves the mirrors of the plan's time-zone country first and Worldwide second in the live mirror list ([ADR 0013](../adr/0013-regional-live-mirror-selection.md)); the result is logged in `install.log`. A mirror given with the `mirror=` boot parameter, or a list without that country's servers, is left unchanged. The engine then uses the live mirror list unchanged.
+A completed reference-VM reconstruction must precede physical installation. An external backup, independent rescue medium, and known-good ISO are architectural prerequisites before physical migration. [ADR 0051](../adr/0051-exploratory-framework-installation.md) sets the conditions for an exploratory, non-qualifying installation on the Framework before those gates pass. The discovery, planning, and confirmation prerequisites are documented above. The engine runs as root in the live session (ADR 0006, ADR 0008), needs the live package keyring to be ready, and needs working mirrors, with signatures always verified. Just before the engine, the assistant moves the mirrors of the plan's time-zone country first and Worldwide second in the live mirror list ([ADR 0013](../adr/0013-regional-live-mirror-selection.md)); the result is logged in `install.log`. A mirror given with the `mirror=` boot parameter, or a list without that country's servers, is left unchanged. The engine then uses the live mirror list unchanged.
 
 ### Inputs
 

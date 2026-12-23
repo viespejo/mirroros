@@ -109,16 +109,16 @@ test('unavailable identity values are omitted', () => {
   });
 });
 
-test('framework-13-pro-amd exits 2 with a pending-capture reason', () => {
+test('framework-13-pro-amd exits 2 on another laptop', () => {
   const document = discover('synthetic-laptop', { targetId: 'framework-13-pro-amd' });
-  assert.deepEqual(codes(document.validation.reasons), ['target_identity_pending_capture']);
+  assert.deepEqual(codes(document.validation.reasons), ['target_identity_mismatch']);
   assert.equal(exitStatusFor(document), 2);
-  assert.match(document.validation.reasons[0].next_step, /sys_vendor and product_name/);
+  assert.match(document.validation.reasons[0].message, /DMI sys_vendor.*DMI product_name/);
 });
 
-test('framework-13-pro-amd in a virtual machine is also contradictory', () => {
+test('framework-13-pro-amd in a virtual machine is contradictory', () => {
   const document = discover('reference-vm-empty', { targetId: 'framework-13-pro-amd' });
-  assert.deepEqual(codes(document.validation.reasons), ['target_identity_mismatch', 'target_identity_pending_capture']);
+  assert.deepEqual(codes(document.validation.reasons), ['target_identity_mismatch']);
 });
 
 test('a defined synthetic laptop target is valid and records its capabilities', () => {
