@@ -187,6 +187,10 @@ test('engine-progress adds the final configure phase without a package count', (
   })));
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, '3\t4\t4\tConfigure the graphical environment.\tConfigure step: 4/5 desktop/compositor/providers/hyprland\n');
+  const validating = run('engine-progress', write('state-validating.json', state({
+    current: 'configure', operations: operations.map(item => ({ ...item, status: 'completed' })),
+  })));
+  assert.equal(validating.stdout, '3\t4\t4\tConfigure the graphical environment.\tChecking packages and prerequisites...\n');
 });
 
 const engineRun = extra => ({

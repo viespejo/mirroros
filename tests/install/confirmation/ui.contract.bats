@@ -75,11 +75,12 @@ setup() {
   [[ "$output" != *'Base system verified and graphical environment configured.'* ]]
 }
 
-@test "D17 initial configure progress never presents the step label as a package count" {
+@test "D17 initial configure progress shows the validation text instead of an empty step or a package count" {
   PADDING_LEFT_SPACES='     '
-  run ui_progress 3 4 4 'Configure the graphical environment.' 'Configure step:'
+  run ui_progress 3 4 4 'Configure the graphical environment.' 'Checking packages and prerequisites...'
   [ "$status" -eq 0 ]
-  [[ "$output" == *'Configure step:'* ]]
+  [[ "$output" == *'Checking packages and prerequisites...'* ]]
+  [[ "$output" != *'Configure step:'* ]]
   [[ "$output" != *'Packages installed:'* ]]
 }
 

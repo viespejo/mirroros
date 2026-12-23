@@ -209,7 +209,7 @@ ui_setup() {
 }
 
 # The engine progress screen (D17). Arguments: operations completed, total, one-based position of the current
-# operation, its description, and the package count or configure step (empty when none). The bar is the completed
+# operation, its description, and the package count or configure detail (empty when none). The bar is the completed
 # operations over the total; the detail never moves it.
 ui_progress() {
   local completed=$1 total=$2 position=$3 description=$4 packages=$5
@@ -220,7 +220,7 @@ ui_progress() {
   if ((total > 0)); then filled=$((completed * width / total)); fi
   printf -v bar '%*s' "$filled" ''
   printf -v empty '%*s' "$((width - filled))" ''
-  if [[ $packages == 'Configure step:' || $packages == 'Configure step: '* ]]; then
+  if [[ $packages == 'Checking packages and prerequisites...' || $packages == 'Configure step: '* ]]; then
     detail=$packages
   elif [[ -n $packages ]]; then
     detail="Packages installed: ${packages}"
