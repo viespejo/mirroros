@@ -190,3 +190,7 @@ this decision is unchanged.
 Partially superseded by [ADR 0029](0029-clock-calendar-weather-and-world-clock-panels.md), which supersedes only the
 panel list, for the clock calendar, weather and world clock panels, and the "Diagnostics" item, for open-meteo
 traffic only. The rest of this decision is unchanged.
+
+Partially superseded by [ADR 0054](0054-resource-monitoring-with-a-shell-panel-and-btop.md), which supersedes only the
+exclusion of CPU and memory statistics and the panel list, for the resource panel and its bar indicator. The rest of
+this decision is unchanged.

@@ -94,6 +94,10 @@ input devices or a new privilege.
 [ADR 0053: Prebuilt Local Packages in the ISO](0053-prebuilt-local-packages-in-the-iso.md) is Accepted. It narrowly
 amends ADR 0049: the ISO build compiles Reel and its plugin, and an installation uses them when they match exactly.
 
+[ADR 0054: Resource Monitoring with a Shell Panel and btop](0054-resource-monitoring-with-a-shell-panel-and-btop.md)
+is Accepted. It lifts only ADR 0025's exclusion of CPU and memory statistics, for a bar indicator and a resource
+panel without a resident service, and accepts exactly the two file capabilities that Arch packages with btop.
+
 ## Authentication agent extension
 
 [ADR 0030: Shell-Hosted Polkit Agent and Fingerprint](0030-shell-hosted-polkit-agent-and-fingerprint.md) is

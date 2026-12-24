@@ -720,6 +720,12 @@ follows [ADR 0050](adr/0050-compositor-sourced-input-telemetry-for-reel.md), whi
 controller without access to input devices or a new privilege. For an installation, both packages come compiled in the
 ISO under [ADR 0053](adr/0053-prebuilt-local-packages-in-the-iso.md).
 
+[ADR 0054: Resource Monitoring with a Shell Panel and btop](adr/0054-resource-monitoring-with-a-shell-panel-and-btop.md)
+is Accepted. It extends the owned shell with a resource indicator and panel that sample in the shell, without a
+resident service, and pause while the session is locked. It delivers Arch's btop unmodified and accepts exactly its
+packaged `cap_dac_read_search` and `cap_perfmon`; configure fails if that set changes. Implementation and validation
+remain with plan 01-06.
+
 Do not rewrite simple shell operations in JavaScript for uniformity. Do not retain complex parsing or state models in Bash when JavaScript materially reduces risk.
 
 Node.js is included in the live or installed environment wherever accepted plan processing, hardware normalization, or verification components execute. It is not used to replace simple native shell operations. The observed Arch version is `nodejs 26.10.0-1`; implementations record the actual version rather than depending on this observation.
