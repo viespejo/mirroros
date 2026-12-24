@@ -596,6 +596,35 @@ BASH
   [ ! -e "$CFG_TEST_INSTALLED/example" ]
 }
 
+@test "a failed package download is retried and the step then converges" {
+  cfg_test_step
+  export CFG_TEST_DOWNLOAD_FAILURES=2
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/download-retry"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^pacman -S --needed --noconfirm -- extra/example$' "$CFG_TEST_CALLS")" -eq 3 ]
+  grep -qxF 'package download failed; attempt 3 of 3' "$CFG_TEST_DIR/download-retry/configure.log"
+  [ -e "$CFG_TEST_INSTALLED/example" ]
+}
+
+@test "package downloads stop after three failed attempts with the pacman status" {
+  cfg_test_step
+  export CFG_TEST_DOWNLOAD_FAILURES=9
+  run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/download-failure"
+  [ "$status" -eq 5 ]
+  [ "$(grep -c '^pacman -S ' "$CFG_TEST_CALLS")" -eq 3 ]
+  grep -q 'child status 1)' "$CFG_TEST_DIR/download-failure/configure.log"
+  [ ! -e "$CFG_TEST_INSTALLED/example" ]
+}
+
+@test "an earlier download failure does not make another transaction failure retry" {
+  cfg_test_step example 'printf "failed to retrieve some files\n"
+cfg_packages_ensure "$STEP_DIR/packages"'
+  export CFG_TEST_INSTALL_FAIL=1
+  run "$CFG_TEST_ENTRY"
+  [ "$status" -eq 5 ]
+  [ "$(grep -c '^pacman -S ' "$CFG_TEST_CALLS")" -eq 1 ]
+}
+
 @test "a missing base tool is reported before convergence" {
   cfg_test_step
   for tool in bash flock install awk grep cmp dirname mkdir chmod chown ln readlink rm mv cat date find sort stat mktemp; do

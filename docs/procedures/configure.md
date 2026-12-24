@@ -145,6 +145,10 @@ first missing-package transaction uses `pacman -Syu --needed --noconfirm`; later
 Target-context transactions use `env SNAP_PAC_SKIP=y pacman ...` inside `arch-chroot` to avoid installation-time
 snap-pac snapshots; transactions on the running installed system retain normal snap-pac behavior.
 
+If pacman cannot download every file, for example because a mirror stalls, configure repeats that transaction up to
+two more times. Pacman installs nothing in that case, and completed files stay in its cache. `configure.log` records
+each attempt. Any other pacman failure stops configure with outcome `5` at once.
+
 **Never run `pacman -Sy` alone:** refreshing databases without upgrading the system can produce an unsupported
 partial upgrade. Configure never uses that operation. `--refresh` can upgrade the entire system and should be
 chosen deliberately. If no declared package is missing, there is no package transaction, sync, or upgrade even

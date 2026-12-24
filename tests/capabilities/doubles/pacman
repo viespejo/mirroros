@@ -31,6 +31,14 @@ case "$mode" in
     exit "${CFG_TEST_QUERY_STATUS:-0}" ;;
   -S|-Syu)
     [[ "${CFG_TEST_INSTALL_FAIL:-0}" != 1 ]] || exit 17
+    # The first CFG_TEST_DOWNLOAD_FAILURES transactions fail like pacman when a mirror stalls.
+    attempts="$(cat -- "$CFG_TEST_DIR/download-attempts" 2> /dev/null || printf 0)"
+    if (( attempts < ${CFG_TEST_DOWNLOAD_FAILURES:-0} )); then
+      printf '%s\n' "$((attempts + 1))" > "$CFG_TEST_DIR/download-attempts"
+      [[ "${LC_ALL:-}" == C.UTF-8 ]] || exit 98
+      printf 'error: failed to commit transaction (failed to retrieve some files)\n' >&2
+      exit 1
+    fi
     for package in "$@"; do
       [[ "$package" != -* ]] || continue
       : > "$CFG_TEST_INSTALLED/${package#*/}"

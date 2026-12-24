@@ -194,6 +194,8 @@ any package is missing, pending upgrades from `pacman -Qu`, excluding `[ignored]
 convergence. `--refresh` explicitly permits `pacman -Syu --needed --noconfirm` for the first missing-package
 transaction; later transactions use `-S`. No transaction occurs if all declared packages are already installed,
 even with `--refresh`; read-only preflight and evidence queries still occur. Never run `pacman -Sy` without `-u`.
+`cfg_run_download` runs these transactions up to three times, only when pacman reports that it could not retrieve
+some files. Other failures are not retried.
 Target-context transactions run as `env SNAP_PAC_SKIP=y pacman ...` through `cfg_exec`, avoiding installation-time
 snap-pac snapshots after the engine configures Snapper. Running-context transactions retain normal snap-pac
 behavior.

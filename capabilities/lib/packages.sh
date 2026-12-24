@@ -36,6 +36,25 @@ cfg_packages_present() {
   done <<< "$effective"
 }
 
+# Run a repository transaction, up to three times when pacman could not download every file. One stalled mirror can
+# cause that failure while others work. Pacman installs nothing in that case, and keeps the files it completed in its
+# cache. Any other failure returns at once. The fixed locale keeps the message recognizable.
+cfg_run_download() {
+  local attempt=1 log="$CFG_OUTPUT/configure.log" start status
+  while true; do
+    start="$(stat -c %s -- "$log" 2>/dev/null)" || start=0
+    status=0
+    LC_ALL=C.UTF-8 cfg_run "$@" || status=$?
+    (( status != 0 )) || return 0
+    if (( attempt == 3 )) ||
+      ! tail -c "+$((start + 1))" -- "$log" | grep -F 'failed to retrieve some files' > /dev/null; then
+      return "$status"
+    fi
+    attempt=$((attempt + 1))
+    cfg_log "package download failed; attempt $attempt of 3"
+  done
+}
+
 cfg_packages_ensure() {
   local name repository extra mode=-S installed_version effective
   local missing=()
@@ -48,9 +67,9 @@ cfg_packages_ensure() {
   if (( ${#missing[@]} )); then
     if (( CFG_REFRESH )) && [[ ! -e "$CFG_OUTPUT/.transaction" ]]; then mode=-Syu; fi
     if [[ "$CONFIGURE_CONTEXT" == target ]]; then
-      cfg_run env SNAP_PAC_SKIP=y pacman "$mode" --needed --noconfirm -- "${missing[@]}"
+      cfg_run_download env SNAP_PAC_SKIP=y pacman "$mode" --needed --noconfirm -- "${missing[@]}"
     else
-      cfg_run pacman "$mode" --needed --noconfirm -- "${missing[@]}"
+      cfg_run_download pacman "$mode" --needed --noconfirm -- "${missing[@]}"
     fi
     : > "$CFG_OUTPUT/.transaction"
     cfg_changed
