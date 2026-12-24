@@ -10,6 +10,8 @@
   accepted decision to a new consumer within its boundaries is routine: record provenance in the governing
   `sources.md` or `UPSTREAM.md`, not in a new ADR.
 - Update attribution, tests, and documentation together with the change they govern.
+- Run only the tests for the changed code and closely related tests that the change can affect; select them by file
+  or with `bats -f`. Full suites are slow: run them only when the user asks.
 - Route notifications from MirrorOS-owned processes through the shared MirrorOS notification sender unless
   the caller needs to wait for a user action or dismissal. In that case, use `notify-send --wait` directly
   (for example, the fingerprint invitation service). The shared sender's default application name,
