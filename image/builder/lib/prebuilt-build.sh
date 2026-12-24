@@ -45,7 +45,7 @@ print_keys() {
 }
 
 build_packages() {
-  local output="$1" recipe name version directory package dependencies
+  local output="$1" recipe name version directory package dependencies file
   shift
   id -u "$BUILD_USER" > /dev/null 2>&1 || useradd --create-home --shell /usr/bin/bash --user-group "$BUILD_USER"
   rm -rf -- "$BUILD_ROOT" "$output"
@@ -63,9 +63,9 @@ build_packages() {
     pacman -S --needed --noconfirm -- base-devel $dependencies
     install -d -m 0755 -o "$BUILD_USER" -g "$BUILD_USER" -- "$BUILD_ROOT/$name" "$BUILD_ROOT/$name/out"
     install -m 0644 -- "$directory/PKGBUILD" "$BUILD_ROOT/$name/PKGBUILD"
-    if compgen -G "$directory/*.patch" > /dev/null; then
-      install -m 0644 -- "$directory"/*.patch "$BUILD_ROOT/$name/"
-    fi
+    for file in "$directory"/*.patch "$directory"/*.install; do
+      [[ ! -f "$file" ]] || install -m 0644 -- "$file" "$BUILD_ROOT/$name/"
+    done
     (cd -- "$BUILD_ROOT/$name" && runuser -u "$BUILD_USER" -- env -i HOME="/home/$BUILD_USER" PATH=/usr/bin LANG=C.UTF-8 \
       PKGDEST="$BUILD_ROOT/$name/out" makepkg --noconfirm --nocolor)
     [[ -f "$BUILD_ROOT/$name/out/$package" && ! -L "$BUILD_ROOT/$name/out/$package" ]] ||

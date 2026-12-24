@@ -27,8 +27,12 @@ by the selected user through `build-kanata` (adapted from `desktop/files/build-s
 recorded with `cfg_source_record`. `makepkg` runs without `-s`, so `packages` declares `base-devel`, `rust` and the
 recipe's runtime `depends`, resolved by validation before any mutation.
 
+An installation uses the package compiled by the ISO build when it matches
+([ADR 0053](../../../docs/adr/0053-prebuilt-local-packages-in-the-iso.md)). It requires the exact `glibc` of that
+build, because the binary cannot run with an older one.
+
 The package carries every privileged integration file, so Arch's systemd pacman hooks and polkitd activate them
-without new helpers or exceptions (DEC-015). Because configure transmits only the PKGBUILD to the builder, these files
+without new helpers or exceptions (DEC-015). Because configure transmits only the PKGBUILD and its scriptlet to the builder, these files
 are inline heredocs in `package()`:
 
 | Installed path | Purpose |
@@ -40,7 +44,7 @@ are inline heredocs in `package()`:
 | `/usr/lib/systemd/system/mirroros-kanata@.service` | the hardened template whose instance is a logind session ID, bound to `session-%i.scope`, `Restart=no`, no `[Install]` |
 | `/usr/share/polkit-1/rules.d/50-mirroros-kanata.rules` | start and stop only, for a local, active subject, when `loginctl show-session` reports the instance as that user's active, local `wayland` session on `seat0` (DEC-018); the prototype's `polkit.log` calls are removed |
 
-`build-kanata` writes the `mirroros-kanata.install` scriptlet beside the recipe: `post_install` and `post_upgrade` run
+The `kanata/mirroros-kanata.install` scriptlet travels beside the recipe: `post_install` and `post_upgrade` run
 `modprobe uinput`, which happens before the `20-systemd-sysusers` and `35-systemd-udev-reload` PostTransaction hooks
 grant the devices; a failed load (for example inside an installation chroot with another kernel) only warns, and the
 modules-load entry loads the module at the next boot. Nothing unloads `uinput` on removal. The unit, udev and polkit
@@ -48,7 +52,7 @@ contents are those validated in Phase A, with `ExecStart=/usr/bin/kanata --cfg /
 
 To update, select a new tag, verify its commit and archive hash, review the changelog for `defcfg`, device and
 feature changes, check `ferris.kbd` with `kanata --check`, and bump `pkgver`/`pkgrel` with this record. A change to an
-inline integration file or to the scriptlet in `build-kanata` must bump `pkgrel`, because only a version change
+inline integration file or to the scriptlet must bump `pkgrel`, because only a version change
 triggers a rebuild.
 
 Maintenance registers `mirroros-kanata` under [ADR 0039](../../../docs/adr/0039-installed-system-maintenance-boundary.md). The candidate revision's configure capability builds it from the reviewed recipe; the registry records the identity inputs and functional check.

@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # Prebuilt local packages for the ISO (ADR 0053). Each package is cached under
 # ${XDG_CACHE_HOME:-~/.cache}/mirroros/iso-prebuilt/<name>/<key>/, shared by every checkout. The key covers the recipe,
-# its patches, the build script and the exact versions of the direct dependencies.
+# its patches and scriptlet, the build script and the exact versions of the direct dependencies.
 
 # shellcheck disable=SC2034 # Consumed by publication.sh metadata collection.
 PREBUILT_MANIFEST_PATH=''

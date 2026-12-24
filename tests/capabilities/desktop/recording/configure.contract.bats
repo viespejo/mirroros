@@ -108,17 +108,8 @@ plugin_package() { printf '%s/.cache/mirroros/reel-hyprland-plugin/reel-hyprland
 
 # Embed both packages as the ISO build does. The first argument is the Hyprland version they were compiled with.
 embed_prebuilt() {
-  local packages="$CFG_TEST_DIR/code/packages" recording="$CFG_TEST_DIR/code/capabilities/desktop/recording"
-  local entry name version requires file sum digest
-  mkdir -p "$packages"
-  for entry in 'reel 0.7.0-5 qt6-base=1.0-1,qt6-declarative=1.0-1' "reel-hyprland-plugin 0.7.0-1 hyprland=${1:-1.0-1}"; do
-    read -r name version requires <<< "$entry"
-    file="$name-$version-x86_64.pkg.tar.zst"
-    printf 'prebuilt %s\n' "$name" > "$packages/$file"
-    sum=$(sha256sum < "$packages/$file")
-    digest=$(source "$CFG_SOURCE_ROOT/capabilities/lib/packages.sh"; cfg_recipe_digest "$recording/$name/PKGBUILD")
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$version" "$file" "${sum%% *}" "$digest" "$requires"
-  done > "$packages/prebuilt.tsv"
+  cfg_test_embed_prebuilt reel 0.7.0-5 desktop/recording/reel qt6-base=1.0-1,qt6-declarative=1.0-1
+  cfg_test_embed_prebuilt reel-hyprland-plugin 0.7.0-1 desktop/recording/reel-hyprland-plugin "hyprland=${1:-1.0-1}"
 }
 
 prebuilt_configure() { run "$CFG_TEST_ENTRY" --target-root "$CFG_TEST_TARGET_ROOT" --user alice --output "$CFG_TEST_DIR/out"; }

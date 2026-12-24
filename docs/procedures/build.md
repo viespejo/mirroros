@@ -88,7 +88,7 @@ Besides the profile, the build embeds the MirrorOS code the live environment run
 
 [ADR 0053](../adr/0053-prebuilt-local-packages-in-the-iso.md) embeds the packages listed in `image/builder/prebuilt-packages`, so an installation does not compile them. After the Archiso version check, the builder reads each recipe from the captured profile, installs its dependencies, and runs `makepkg` as an unprivileged container user. The packages and `prebuilt.tsv` go to `airootfs/usr/local/lib/mirroros/packages/` in the private profile copy, and the artifact metadata records them in `prebuilt_packages`.
 
-Compiled packages are reused from `${XDG_CACHE_HOME:-~/.cache}/mirroros/iso-prebuilt/<name>/<key>/`. The key changes with the recipe, its patches, the build script, or the version of a direct dependency, so an update of Hyprland compiles only the plugin. A damaged entry is compiled again. Old entries are not removed automatically; the directory can be deleted when no build is running.
+Compiled packages are reused from `${XDG_CACHE_HOME:-~/.cache}/mirroros/iso-prebuilt/<name>/<key>/`. The key changes with the recipe, its patches or install scriptlet, the build script, or the version of a direct dependency, so an update of one library compiles only the packages that depend on it. A damaged entry is compiled again. Old entries are not removed automatically; the directory can be deleted when no build is running.
 
 ## Construction and timeouts
 

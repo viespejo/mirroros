@@ -19,6 +19,9 @@
 - `build-omasnap` follows the owned `desktop/files/build-strata`: user-run makepkg, no `-s` or install flag,
   staging cleanup and package output under `${XDG_CACHE_HOME:-$HOME/.cache}/mirroros/omasnap`.
   `cfg_local_package_ensure` installs with privileges only after building and compares the exact recipe version.
+  An installation uses the package compiled by the ISO build instead when it matches
+  ([ADR 0053](../../../../../../docs/adr/0053-prebuilt-local-packages-in-the-iso.md)), including the exact versions of
+  Qt base, layer-shell-qt and libdeflate.
 
 ## Launcher application name
 

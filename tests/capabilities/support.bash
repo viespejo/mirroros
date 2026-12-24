@@ -46,6 +46,7 @@ cfg_test_step() {
 cfg_test_helpers() {
   local script="$1"
   bash -Eeuo pipefail -c '
+    CODE_ROOT="$CFG_TEST_DIR/code"
     CAPABILITIES_DIR="$CFG_TEST_DIR/code/capabilities"
     source "$CFG_TEST_DIR/code/operations/lib/timing.sh"
     for lib in common validate packages files units evidence repositories network; do
@@ -65,6 +66,16 @@ cfg_test_target_context() {
   mkdir -p "$CFG_TEST_HOME"
   printf 'root:x:0:0:root:/root:/usr/bin/bash\nalice:x:1000:1000::/home/alice:/usr/bin/bash\n' > "$CFG_TEST_TARGET_ROOT/etc/passwd"
   printf '{"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","dirty":true}\n' > "$CFG_TEST_DIR/code/identity.json"
+}
+
+# Embed a package as the ISO build does: <name> <version> <recipe directory> <required versions>.
+cfg_test_embed_prebuilt() {
+  local packages="$CFG_TEST_DIR/code/packages" file="$1-$2-x86_64.pkg.tar.zst" sum digest
+  mkdir -p "$packages"
+  printf 'prebuilt %s\n' "$1" > "$packages/$file"
+  sum=$(sha256sum < "$packages/$file")
+  digest=$(source "$CFG_SOURCE_ROOT/capabilities/lib/packages.sh"; cfg_recipe_digest "$CFG_TEST_DIR/code/capabilities/$3/PKGBUILD")
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$file" "${sum%% *}" "$digest" "$4" >> "$packages/prebuilt.tsv"
 }
 
 cfg_test_no_install() { ! grep -Eq '^pacman -S(yu)? ' "$CFG_TEST_CALLS"; }

@@ -1,0 +1,7 @@
+post_install() {
+  modprobe uinput || echo 'mirroros-kanata: uinput could not be loaded now; it is loaded at the next boot' >&2
+}
+
+post_upgrade() {
+  post_install
+}

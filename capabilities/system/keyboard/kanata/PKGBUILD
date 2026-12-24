@@ -4,8 +4,8 @@
 # (the cmd feature stays disabled). The package also carries the privileged integration of ADR 0033: the
 # mirroros-kanata system user, the udev grant of the built-in i8042 keyboard and /dev/uinput to that group alone, the
 # uinput modules-load entry, the never-enabled session-bound template unit and the polkit rule. These files are kept
-# inline because configure transmits this self-contained recipe to the builder; build-kanata writes the reviewed
-# mirroros-kanata.install scriptlet beside it. Built by the selected user and installed by configure; see
+# inline because configure transmits this recipe to the builder with only the mirroros-kanata.install scriptlet beside
+# it. Built by the selected user, or by the ISO build for an installation, and installed by configure; see
 # ../sources.md.
 pkgname=mirroros-kanata
 pkgver=1.12.0

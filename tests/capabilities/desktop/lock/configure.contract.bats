@@ -213,3 +213,23 @@ lock_packaged_unit() {
   [ "$status" -eq 0 ]
   [[ "$output" == *'desktop/lock: unchanged'* ]]
 }
+
+@test "an installation uses the embedded locker, and a damaged one stops before changing packages" {
+  cfg_test_target_context
+  local root="$CFG_TEST_TARGET_ROOT" file=hyprlock-mirroros-0.9.7-2.3-x86_64.pkg.tar.zst
+  cfg_test_embed_prebuilt hyprlock-mirroros 0.9.7-2.3 desktop/lock/hyprlock hyprutils=1.0-1
+  : > "$CFG_TEST_INSTALLED/hyprutils"
+  cp "$CFG_TEST_DIR/code/packages/$file" "$CFG_TEST_DIR/intact"
+  printf 'altered\n' >> "$CFG_TEST_DIR/code/packages/$file"
+  run "$CFG_TEST_ENTRY" --target-root "$root" --user alice --output "$CFG_TEST_DIR/damaged"
+  [ "$status" -eq 6 ]
+  run grep -Eq '^makepkg |pacman (-U|-Rdd) ' "$CFG_TEST_CALLS"
+  [ "$status" -eq 1 ]
+  cp "$CFG_TEST_DIR/intact" "$CFG_TEST_DIR/code/packages/$file"
+  run "$CFG_TEST_ENTRY" --target-root "$root" --user alice --output "$CFG_TEST_DIR/first"
+  [ "$status" -eq 0 ] || { cat "$CFG_TEST_DIR/first/configure.log" >&3; return 1; }
+  grep -qF "pacman -U --needed --noconfirm -- /var/tmp/mirroros-packages/$file" "$CFG_TEST_CALLS"
+  run grep -q '^makepkg ' "$CFG_TEST_CALLS"
+  [ "$status" -eq 1 ]
+  [ -z "$(find "$root/var/tmp/mirroros-packages" -type f)" ]
+}

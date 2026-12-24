@@ -2,3 +2,7 @@
 # <recipe directory under capabilities/> <official dependencies whose exact version the binary needs, comma separated>
 desktop/recording/reel qt6-base,qt6-declarative,qt6-multimedia,qt6-svg
 desktop/recording/reel-hyprland-plugin hyprland
+desktop/compositor/providers/hyprland/omasnap layer-shell-qt,libdeflate,qt6-base
+desktop/lock/hyprlock hyprgraphics,hyprlang,hyprutils,sdbus-cpp
+desktop/music/cliamp alsa-lib,flac,libogg,libvorbis,mpg123
+system/keyboard/kanata glibc

@@ -66,6 +66,29 @@ kb_assert_delivery() {
   kb_assert_delivery "$root"
 }
 
+@test "an installation uses the embedded package, and compiles it when the scriptlet or a required version differs" {
+  cfg_test_target_context
+  local root="$CFG_TEST_TARGET_ROOT" file=mirroros-kanata-1.12.0-1-x86_64.pkg.tar.zst
+  cfg_test_embed_prebuilt mirroros-kanata 1.12.0-1 system/keyboard/kanata glibc=1.0-1
+  run "$CFG_TEST_ENTRY" --target-root "$root" --user alice --output "$CFG_TEST_DIR/first"
+  [ "$status" -eq 0 ] || { cat "$CFG_TEST_DIR/first/configure.log" >&3; return 1; }
+  refute grep -q '^makepkg ' "$CFG_TEST_CALLS"
+  grep -qxF "arch-chroot $root env SNAP_PAC_SKIP=y pacman -U --needed --noconfirm -- /var/tmp/mirroros-packages/$file" "$CFG_TEST_CALLS"
+  [ -z "$(find "$root/var/tmp/mirroros-packages" -type f)" ]
+  kb_assert_delivery "$root"
+  rm "$CFG_TEST_INSTALLED/mirroros-kanata"
+  printf '2.0-1\n' > "$CFG_TEST_INSTALLED/glibc"
+  run "$CFG_TEST_ENTRY" --target-root "$root" --user alice --output "$CFG_TEST_DIR/version"
+  [ "$status" -eq 0 ]
+  grep -qF 'prebuilt mirroros-kanata needs glibc 1.0-1, found glibc 2.0-1; building it' "$CFG_TEST_DIR/version/configure.log"
+  rm "$CFG_TEST_INSTALLED/mirroros-kanata"
+  printf '# changed\n' >> "$CFG_TEST_DIR/code/capabilities/system/keyboard/kanata/mirroros-kanata.install"
+  run "$CFG_TEST_ENTRY" --target-root "$root" --user alice --output "$CFG_TEST_DIR/recipe"
+  [ "$status" -eq 0 ]
+  grep -qF 'prebuilt mirroros-kanata does not match this recipe; building it' "$CFG_TEST_DIR/recipe/configure.log"
+  [ "$(grep -c '^makepkg --force' "$CFG_TEST_CALLS")" -eq 2 ]
+}
+
 @test "a locally edited Ferris map stops the step with exit 4 and is never overwritten" {
   run "$CFG_TEST_ENTRY" --output "$CFG_TEST_DIR/first"
   [ "$status" -eq 0 ]
@@ -130,9 +153,9 @@ kb_assert_delivery() {
   grep -q 'polkit.addRule' <<< "$polkit"
   grep -q '"/usr/bin/loginctl", "--no-pager", "show-session", id' <<< "$polkit"
   refute grep -q 'polkit.log' <<< "$polkit"
-  # DEC-017: the builder's scriptlet loads uinput on install and upgrade and never unloads it.
+  # DEC-017: the scriptlet loads uinput on install and upgrade and never unloads it.
   local scriptlet
-  scriptlet="$(awk '/<<.SCRIPTLET.$/ { inside = 1; next } /^SCRIPTLET$/ { inside = 0 } inside' "$KB_STEP/build-kanata")"
+  scriptlet="$(< "$KB_STEP/kanata/mirroros-kanata.install")"
   grep -qx 'post_install() {' <<< "$scriptlet"
   grep -q '^  modprobe uinput ' <<< "$scriptlet"
   grep -qx 'post_upgrade() {' <<< "$scriptlet"

@@ -94,13 +94,14 @@ cfg_recipe_version() {
   printf '%s-%s\n' "$version" "$release"
 }
 
-# The identity of a local recipe: its PKGBUILD and patches. The ISO build uses this function too (ADR 0053).
+# The identity of a local recipe: its PKGBUILD, patches and install scriptlet. The ISO build uses this function too
+# (ADR 0053).
 cfg_recipe_digest() (
   cd -- "${1%/*}" || return 1
   shopt -s nullglob
   LC_ALL=C
   set -o pipefail
-  sha256sum -- PKGBUILD *.patch | sha256sum | cut -d' ' -f1
+  sha256sum -- PKGBUILD *.patch *.install | sha256sum | cut -d' ' -f1
 )
 
 # Select a package that the ISO build compiled from this same recipe, and copy it into the target.
@@ -143,6 +144,10 @@ cfg_prebuilt_package() {
   CFG_PREBUILT_PACKAGE="$staging/$file"
 }
 
+cfg_prebuilt_cleanup() {
+  [[ -z "$CFG_PREBUILT_PACKAGE" ]] || rm -f -- "$(cfg_path "$CFG_PREBUILT_PACKAGE")"
+}
+
 cfg_local_package_present() {
   local version
   cfg_context
@@ -156,23 +161,35 @@ cfg_local_recipe_evidence() {
   cfg_record "$1" "$3" "${sum%% *}" >> "$CFG_OUTPUT/local-rebuilds.tsv"
 }
 
+# An installation uses the package embedded in the ISO when it matches (ADR 0053). The builder receives the recipe as
+# base64 plus, when the recipe has an install scriptlet, a base64 tar.gz with that file.
 cfg_local_package_ensure() {
   local name="$1" recipe="$2" builder="$3" version path installed
+  local -a build_args=()
   local -a install_flags=(--needed --noconfirm)
   if [[ " ${MIRROROS_MAINTENANCE_RECIPES-} " == *" $name "* ]]; then install_flags=(--noconfirm); fi
   cfg_context
   version="$(cfg_recipe_version "$recipe")" || { printf 'Invalid package recipe: %s\n' "$recipe" >&2; exit 6; }
   if (( ${#install_flags[@]} == 1 )) || ! cfg_local_package_present "$name" "$recipe"; then
     [[ ! -v MIRROROS_MAINTENANCE_RECIPES || ${#install_flags[@]} == 1 ]] || return 4
-    cfg_user_script "$builder" build "$(base64 -w0 -- "$recipe")"
-    read -r _ path <<< "$CFG_USER_SCRIPT_RESULT"
-    [[ "$path" == /* ]] || { printf 'The package build did not report a package file.\n' >&2; return 5; }
+    cfg_prebuilt_package "$name" "$recipe" || exit "$?"
+    path="$CFG_PREBUILT_PACKAGE"
+    if [[ -z "$path" ]]; then
+      build_args=("$(base64 -w0 -- "$recipe")")
+      if compgen -G "${recipe%/*}/*.install" > /dev/null; then
+        build_args+=("$(cd -- "${recipe%/*}" && tar -czf - -- ./*.install | base64 -w0)")
+      fi
+      cfg_user_script "$builder" build "${build_args[@]}"
+      read -r _ path <<< "$CFG_USER_SCRIPT_RESULT"
+      [[ "$path" == /* ]] || { printf 'The package build did not report a package file.\n' >&2; return 5; }
+    fi
     if [[ "$CONFIGURE_CONTEXT" == target ]]; then
       cfg_run env SNAP_PAC_SKIP=y pacman -U "${install_flags[@]}" -- "$path"
     else
       cfg_run pacman -U "${install_flags[@]}" -- "$path"
     fi
     cfg_changed
+    cfg_prebuilt_cleanup
     installed="$(cfg_exec pacman -Q -- "$name")"
     [[ "$installed" == "$name $version" ]] || return 5
     if [[ -v MIRROROS_MAINTENANCE_RECIPES ]]; then cfg_local_recipe_evidence "$name" "$recipe" "$version" || return 6; fi
@@ -180,7 +197,8 @@ cfg_local_package_ensure() {
   cfg_package_record "$name" "$version" local
 }
 
-# Build before removing an official package, preserving its protected file and attempting recovery on install failure.
+# Build, or select the package embedded in the ISO, before removing an official package, preserving its protected file
+# and attempting recovery on install failure.
 # The builder receives the recipe as base64 plus a base64 tar.gz of its directory for reviewed local sources.
 cfg_local_package_replace() {
   local official="$1" name="$2" recipe="$3" builder="$4" protected="$5" version sources path installed checked
@@ -190,10 +208,14 @@ cfg_local_package_replace() {
   version="$(cfg_recipe_version "$recipe")" || { printf 'Invalid package recipe: %s\n' "$recipe" >&2; exit 6; }
   if (( ${#install_flags[@]} == 1 )) || ! cfg_local_package_present "$name" "$recipe"; then
     [[ ! -v MIRROROS_MAINTENANCE_RECIPES || ${#install_flags[@]} == 1 ]] || return 4
-    sources="$(tar -czf - -C "$(dirname -- "$recipe")" . | base64 -w0)" || return $?
-    cfg_user_script "$builder" build "$(base64 -w0 -- "$recipe")" "$sources" || return $?
-    read -r _ path <<< "$CFG_USER_SCRIPT_RESULT"
-    [[ "$path" == /* ]] || { printf 'The package build did not report a package file.\n' >&2; return 5; }
+    cfg_prebuilt_package "$name" "$recipe" || exit "$?"
+    path="$CFG_PREBUILT_PACKAGE"
+    if [[ -z "$path" ]]; then
+      sources="$(tar -czf - -C "$(dirname -- "$recipe")" . | base64 -w0)" || return $?
+      cfg_user_script "$builder" build "$(base64 -w0 -- "$recipe")" "$sources" || return $?
+      read -r _ path <<< "$CFG_USER_SCRIPT_RESULT"
+      [[ "$path" == /* ]] || { printf 'The package build did not report a package file.\n' >&2; return 5; }
+    fi
     if [[ "$CONFIGURE_CONTEXT" == target ]]; then pacman_command=(env SNAP_PAC_SKIP=y pacman); fi
     # A query can resolve a provider; remove only an installed package with the exact official name.
     if installed="$(cfg_exec pacman -Q -- "$official" 2>/dev/null)" && [[ "$installed" == "$official "* ]]; then
@@ -214,6 +236,7 @@ cfg_local_package_replace() {
       return 5
     fi
     cfg_changed
+    cfg_prebuilt_cleanup
     installed="$(cfg_exec pacman -Q -- "$name")" || return $?
     [[ "$installed" == "$name $version" ]] || return 5
     if [[ -v MIRROROS_MAINTENANCE_RECIPES ]]; then cfg_local_recipe_evidence "$name" "$recipe" "$version" || return 6; fi

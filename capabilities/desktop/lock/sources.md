@@ -57,6 +57,9 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
 - [build-hyprlock](build-hyprlock) stages the reviewed recipe and patches in the selected user's cache and runs
   `makepkg` without `-s`. Configure uses `cfg_local_package_replace`: build first, refuse a modified packaged PAM
   file, remove official hyprlock, install the local artifact and attempt official-package recovery on failure.
+  An installation uses the package compiled by the ISO build instead when it matches
+  ([ADR 0053](../../../docs/adr/0053-prebuilt-local-packages-in-the-iso.md)), including the exact versions of
+  Hyprgraphics, Hyprlang, Hyprutils and sdbus-c++.
   The official-package check requires the exact returned package name: reference-VM pacman
   `7.1.0.r9.g54d9411-3` resolves `pacman -Q hyprlock` to installed `hyprlock-mirroros` through `provides`.
   Checking only query success incorrectly attempts to remove the absent official package during local upgrades.
