@@ -68,6 +68,25 @@ JS
   [ "$status" -eq 0 ]
 }
 
+@test "every executable in the published shell runtime declares its ISO mode" {
+  # mkarchiso drops checkout modes, and install-runtime copies the mode it finds in the ISO.
+  local shell="${REPOSITORY_ROOT}/capabilities/desktop/shell"
+  bash "$shell/install-runtime" publish "$shell" "${BATS_TEST_TMPDIR}/shell" "$(id -u)" "$(id -g)"
+  run bash -c '
+    set -euo pipefail
+    declare -A file_permissions
+    source "$1"
+    prefix=/usr/local/lib/mirroros/capabilities/desktop/shell/
+    published="$(awk -v prefix="$prefix" "\$1 == \"f\" && \$2 == 755 { sub(/^\.\//, \"\", \$4); print prefix \$4 }" "$2" | sort)"
+    declared="$(for path in "${!file_permissions[@]}"; do
+      if [[ "$path" == "$prefix"* && "${file_permissions[$path]}" == 0:0:755 ]]; then printf "%s\n" "$path"; fi
+    done | sort)"
+    [[ -n "$published" ]]
+    diff <(printf "%s\n" "$declared") <(printf "%s\n" "$published")
+  ' _ "${PROFILE}/profiledef.sh" "${BATS_TEST_TMPDIR}/shell/.mirroros-manifest"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+}
+
 @test "live identity is a regular override with accurate Arch lineage" {
   [ "$(<"${PROFILE}/airootfs/etc/hostname")" = mirroros ]
   [ -f "${PROFILE}/airootfs/etc/os-release" ]
