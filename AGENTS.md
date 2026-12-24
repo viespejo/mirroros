@@ -20,9 +20,10 @@
   (for example, the fingerprint invitation service). The shared sender's default application name,
   `mirroros-action`, bypasses Do Not Disturb. For notices that should respect Do Not Disturb, explicitly set
   a different application name with `--app-name`. The notification server enforces delivery and expiration.
-- Derive vendor package facts (versions, packaged file contents and hashes, defaults) from the reference VM or the
-  current Arch repositories, never from the development host; record the source and version in the governing
-  `sources.md`.
+- Derive vendor package facts (versions, packaged file contents and hashes, defaults) from the development host when it
+  runs MirrorOS, otherwise from the reference VM. Use the current Arch repositories for packages not installed there.
+  Take facts only from unmodified package files (`pacman -Qkk <package>`), never from local configuration. Record the
+  source, version and date in the governing `sources.md`.
 - On the reference VM, the shell adds Node.js to `PATH` through `nvm`. Non-interactive SSH may not load it;
   initialize `nvm` explicitly or use the installed `~/.nvm/versions/node/<version>/bin/node` directly.
 - Never add MirrorOS license headers to unmodified vendor files.
