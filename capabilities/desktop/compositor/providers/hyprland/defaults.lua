@@ -96,7 +96,8 @@ hl.window_rule({
     match = { class = "^mirroros-btop$" },
     float = true,
     center = true,
-    size = { 1200, 750 },
+    -- 1200x750, reduced on small displays to keep a 24 px margin below the 26 px bar.
+    size = { "min(1200, monitor_w-48)", "min(750, monitor_h-74)" },
 })
 
 hl.window_rule({

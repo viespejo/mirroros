@@ -903,7 +903,7 @@ test('session defaults disable update news and donation nags on every configurat
         if rule.name == 'mirroros-btop' then
           assert(rule.match.class == '^mirroros-btop$')
           assert(rule.float == true and rule.center == true)
-          assert(rule.size[1] == 1200 and rule.size[2] == 750)
+          assert(rule.size[1] == 'min(1200, monitor_w-48)' and rule.size[2] == 'min(750, monitor_h-74)')
           rules = rules + 1
           return
         end

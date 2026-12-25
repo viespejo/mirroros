@@ -306,7 +306,8 @@ through `uwsm` when none exists. No Omarchy launcher or cliamp configuration is 
 [`2ddeb691a`](https://github.com/omacom/omarchy/blob/2ddeb691a80461c233759516d9ae3ecc971b6d36/default/hypr/bindings/utilities.lua#L131)
 (MIT, David Heinemeier Hansson; see the notice above), where it opens btop as "Activity". MirrorOS registers it as
 `btop.open` and runs the owned `monitor-open`, which focuses an existing `mirroros-btop` window on any workspace or
-opens btop in Foot through `uwsm`. The `mirroros-btop` window rule in `defaults.lua` floats and centers it at 1200x750.
+opens btop in Foot through `uwsm`. The `mirroros-btop` window rule in `defaults.lua` floats and centers it at 1200x750,
+or smaller when the display does not fit that size.
 A failure is reported through the shared MirrorOS notification sender.
 No Omarchy launcher is imported.
 
