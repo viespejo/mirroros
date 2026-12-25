@@ -122,6 +122,11 @@ To hide the indicator and the panel, remove `mirroros.resources` from a personal
   installed window rule gives 1152x601, fully visible.
 - **Not verified in the VM:** physical key chords, temperature and GPU values (the VM has no such sensors), alerts, and
   the pause while locked.
-- **T14s:** pending. **Framework Laptop 13 Pro:** pending.
+- **T14s (2026-12-25, `ee88271`, supervised and non-qualifying):** configure passed and its rerun reported all 46 steps
+  unchanged. The maintainer approved the values against btop, the physical shortcuts and panel keys, the single btop
+  window and the live theme change. A real temperature alert, a threshold kept after a shell restart and the pause while
+  locked were measured. The swap and disk icons were seen together, at 138 px, only in a temporary copy with lowered
+  limits. Sampling used about 0.2% of one core with the panel closed and 2.3% with it open, without drawing the panel.
+- **Framework Laptop 13 Pro:** pending.
 
-Local evidence is in `evidence/story-4-9/plan-01-06-vm/`.
+Local evidence is in `evidence/story-4-9/plan-01-06-vm/` and `evidence/story-4-9/resource-monitoring-t14s.md`.
