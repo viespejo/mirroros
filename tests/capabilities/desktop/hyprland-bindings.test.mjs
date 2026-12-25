@@ -275,7 +275,7 @@ const byChord = new Map(pressBindings.map(binding => [binding.chord, binding]));
 
 test('the bindings load twice without error and no source unbinds at runtime', { skip: !lua && 'no Lua interpreter' }, () => {
   assert.equal(loaded.status, 0, loaded.stderr);
-  assert.equal(bindings.length, 224);
+  assert.equal(bindings.length, 225);
   for (const file of ['shell-bindings.lua', 'window-bindings.lua', 'hardware-bindings.lua', 'clipboard-bindings.lua', 'hyprland.lua', 'defaults.lua']) {
     const code = fs.readFileSync(path.join(provider, file), 'utf8').split('\n').filter(line => !/^\s*--/.test(line)).join('\n');
     assert.doesNotMatch(code, /unbind/, file);
@@ -400,7 +400,7 @@ test('every approved non-hardware key is bound with a description', { skip: !lua
     'CTRL+SUPER+R', 'ALT+CTRL+SUPER+R', 'CTRL+SHIFT+SUPER+R',
     'SHIFT+SUPER+F', 'ALT+SHIFT+SUPER+F',
     'SHIFT+SUPER+B', 'SHIFT+SUPER+RETURN', 'ALT+SHIFT+SUPER+B', 'ALT+SHIFT+SUPER+M',
-    'CTRL+SUPER+E',
+    'CTRL+SUPER+E', 'SHIFT+SUPER+T',
     'SUPER+A', 'SUPER+C', 'SUPER+V', 'SUPER+X', 'CTRL+SUPER+V',
     'PRINT', 'ALT+CTRL+SUPER+C', 'CTRL+SUPER+C', 'SUPER+PRINT', 'ALT+SUPER+PRINT', 'CTRL+SUPER+PRINT', 'CTRL+SUPER+W',
     'ALT+PRINT', 'ALT+SUPER+O', 'ALT+SUPER+R', 'ALT+CTRL+CODE:21', 'ALT+CTRL+CODE:20',
@@ -428,7 +428,7 @@ test('every approved non-hardware key is bound with a description', { skip: !lua
 
 test('reserved, excluded and retired keys stay unbound', { skip: !lua && 'no Lua interpreter' }, () => {
   const unbound = [
-    'SHIFT+SUPER+Q', 'SHIFT+SUPER+E', 'CTRL+SUPER+I', 'SHIFT+SUPER+T', 'ALT+SUPER+L',
+    'SHIFT+SUPER+Q', 'SHIFT+SUPER+E', 'CTRL+SUPER+I', 'ALT+SUPER+L',
     'SHIFT+SUPER+TAB', 'CTRL+SUPER+TAB', 'SUPER+F1', 'SUPER+H',
     'SHIFT+SUPER+N',
     'CTRL+SUPER+CODE:19', 'SUPER+U', 'XF86DISPLAY', 'SUPER+HOME', 'ALT+SUPER+HOME',
@@ -590,6 +590,11 @@ test('the theme picker chord opens the theme IPC, appears in help and leaves SUP
   assert.equal(byChord.get('CTRL+SHIFT+SUPER+SPACE').action, 'qs ipc -p /usr/share/mirroros/shell call theme open');
   assert.match(loaded.registry, /^style\.theme\tSUPER \+ CTRL \+ SHIFT \+ SPACE\tTheme switcher$/m);
   assert.ok(!byChord.has('CTRL+SUPER+T'));
+});
+
+test('the btop chord opens the single btop window and appears in help', { skip: !lua && 'no Lua interpreter' }, () => {
+  assert.equal(byChord.get('SHIFT+SUPER+T').action, '/usr/share/mirroros/compositor/monitor-open');
+  assert.match(loaded.registry, /^btop\.open\tSUPER \+ SHIFT \+ T\tbtop$/m);
 });
 
 test('the emoji picker chord toggles the shell emoji IPC and keeps the world clock chord', { skip: !lua && 'no Lua interpreter' }, () => {
@@ -792,7 +797,7 @@ test('the registry lists launchable entries for the current instance and leaves 
   const rows = lines.slice(1).map(line => line.split('\t'));
   const ids = rows.map(row => row[0]);
   assert.deepEqual(ids, [...ids].sort());
-  assert.equal(rows.length, 198);
+  assert.equal(rows.length, 199);
   for (const row of rows) assert.equal(row.length, 3);
   for (const hidden of ['mouse.move', 'mouse.resize', 'workspace.scroll-next', 'group.scroll-prev', 'display.lid-close', 'display.lid-open']) assert.ok(!ids.includes(hidden));
   assert.ok(ids.includes('help.keybindings') && ids.includes('terminal.open'));
@@ -894,6 +899,13 @@ test('session defaults disable update news and donation nags on every configurat
           rules = rules + 1
           return
         end
+        if rule.name == 'mirroros-btop' then
+          assert(rule.match.class == '^mirroros-btop$')
+          assert(rule.float == true and rule.center == true)
+          assert(rule.size[1] == 1200 and rule.size[2] == 750)
+          rules = rules + 1
+          return
+        end
         if rule.name == 'mirroros-camera-preview' then
           assert(rule.match.class == '^mirroros-camera-preview$')
           assert(rule.float == true and rule.pin == true)
@@ -924,7 +936,7 @@ test('session defaults disable update news and donation nags on every configurat
     }
     for reload = 1, 2 do original_dofile(arg[1]) end
     assert(deliveries == 2)
-    assert(rules == 10)
+    assert(rules == 12)
   `, '-', path.join(provider, 'defaults.lua')], { input: '', encoding: 'utf8' });
   assert.equal(result, '');
 });

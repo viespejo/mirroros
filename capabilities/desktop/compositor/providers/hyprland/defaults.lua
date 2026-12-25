@@ -92,6 +92,14 @@ hl.window_rule({
 })
 
 hl.window_rule({
+    name = "mirroros-btop",
+    match = { class = "^mirroros-btop$" },
+    float = true,
+    center = true,
+    size = { 1200, 750 },
+})
+
+hl.window_rule({
     name = "mirroros-camera-preview",
     match = { class = "^mirroros-camera-preview$" },
     float = true,

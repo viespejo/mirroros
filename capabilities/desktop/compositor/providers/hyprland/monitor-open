@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+set -euo pipefail
+
+sender=/usr/share/mirroros/shell/notifications/mirroros-notification-send
+
+fail() {
+  printf 'monitor-open: %s\n' "$*" >&2
+  # The shortcut, menu and panel discard stderr. Notification delivery must not replace the failure.
+  "$sender" -u normal --transient -- 'btop could not open' "$*" 9>&- || :
+  exit 1
+}
+
+find_window() {
+  hyprctl clients -j | jq -ser '
+    if length != 1 or (.[0] | type) != "array" then error("expected a client list") end
+    | [.[0][] | select(.class == "mirroros-btop")]
+    | if length == 0 then "" else .[0].address end
+    | if type == "string" and (. == "" or test("^0x[0-9a-fA-F]+$")) then . else error("invalid window address") end
+  '
+}
+
+# Keep the lock until the launched client maps; another request during startup can do nothing.
+exec 9>>"${XDG_RUNTIME_DIR:?}/mirroros-btop.lock"
+flock -n -E 75 9 || { [[ $? == 75 ]] && exit 0; fail 'Cannot lock the btop launcher.'; }
+
+address=$(find_window) || fail 'Cannot read the Hyprland client list.'
+if [[ -n $address ]]; then
+  result=$(hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })")
+  [[ $result == ok ]] || fail "Cannot focus btop: $result"
+  exit 0
+fi
+
+# uwsm app stays in the foreground for the life of a scope, so it must not hold the script or its lock.
+uwsm app -- foot --app-id=mirroros-btop -e btop 9>&- &
+launcher=$!
+for ((i = 0; i < 25; i++)); do
+  address=$(find_window) || fail 'Cannot read the Hyprland client list.'
+  [[ -z $address ]] || exit 0
+  kill -0 "$launcher" 2>/dev/null || wait "$launcher" || fail 'Cannot start btop.'
+  sleep 0.2
+done
+fail 'btop did not open a window within five seconds.'

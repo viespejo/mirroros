@@ -252,4 +252,7 @@ bind("music.open", "SUPER + SHIFT + ALT + M", "Music", function()
   end
 end)
 
+-- btop (Story 4.9; utilities.lua:131). The shell menu and the resource panel run the same command.
+bind("btop.open", "SUPER + SHIFT + T", "btop", compositor_command("monitor-open"))
+
 if not MirrorOSKeys.staged then MirrorOSKeys.export() end

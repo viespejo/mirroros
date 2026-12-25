@@ -17,6 +17,7 @@ cfg_tracked_file "$STEP_DIR/capture-region" /usr/share/mirroros/compositor/captu
 cfg_tracked_file "$STEP_DIR/workspace-layout" /usr/share/mirroros/compositor/workspace-layout 0755
 cfg_tracked_file "$STEP_DIR/window-promote" /usr/share/mirroros/compositor/window-promote 0755
 cfg_tracked_file "$STEP_DIR/desktop-toggle" /usr/share/mirroros/compositor/desktop-toggle 0755
+cfg_tracked_file "$STEP_DIR/monitor-open" /usr/share/mirroros/compositor/monitor-open 0755
 for action in window-pop window-close-all window-tiled-fullscreen window-transparency; do
   cfg_tracked_file "$STEP_DIR/$action" "/usr/share/mirroros/compositor/$action" 0755
 done
@@ -76,6 +77,7 @@ cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/capture-regi
 cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/workspace-layout
 cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/window-promote
 cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/desktop-toggle
+cfg_require cfg_tracked_file_present /usr/share/mirroros/compositor/monitor-open
 for action in window-pop window-close-all window-tiled-fullscreen window-transparency; do
   cfg_require cfg_tracked_file_present "/usr/share/mirroros/compositor/$action"
 done

@@ -299,6 +299,16 @@ Omarchy's SUPER+Alt+L reverse chord, XF86Display or window-width save/restore is
 Lua window query and focus dispatcher to select an existing `mirroros-cliamp` window, or opens cliamp in Foot
 through `uwsm` when none exists. No Omarchy launcher or cliamp configuration is imported.
 
+## Story 4.9 resource monitoring bindings
+
+`window-bindings.lua` takes `SUPER + SHIFT + T` from Omarchy
+[`2ddeb691a`](https://github.com/omacom/omarchy/blob/2ddeb691a80461c233759516d9ae3ecc971b6d36/default/hypr/bindings/utilities.lua#L131)
+(MIT, David Heinemeier Hansson; see the notice above), where it opens btop as "Activity". MirrorOS registers it as
+`btop.open` and runs the owned `monitor-open`, which focuses an existing `mirroros-btop` window on any workspace or
+opens btop in Foot through `uwsm`. The `mirroros-btop` window rule in `defaults.lua` floats and centers it at 1200x750.
+A failure is reported through the shared MirrorOS notification sender.
+No Omarchy launcher is imported.
+
 ## Update news and donation prompts
 
 Both `defaults.lua` and `greeter/hyprland.lua` set `ecosystem.no_update_news` and `ecosystem.no_donation_nag`
@@ -350,7 +360,7 @@ The Story 4.8 bar toggle uses SUPER+Alt+Space in place of SUPER+Shift+Space to a
 punctuation behavior. This reassigns the former Apps alias; SUPER+D still opens Apps.
 
 Approved but not bound, because no owner implements the action yet: SUPER+Ctrl+I (idle-lock toggle; no owned
-hypridle control), SUPER+Shift+T (TUI system monitor not chosen),
+hypridle control),
 SUPER+L / SUPER+Alt+L (workspace layout cycling), and the Story 4.5
 editor keys and ALT+PRINT. SUPER+Shift+B and SUPER+Shift+Return open the default HTTPS handler;
 SUPER+Shift+Alt+B requests its private window (plan 02-43, DEC-012/DEC-013). These chords use the MirrorOS
