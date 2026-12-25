@@ -138,7 +138,8 @@ Panel {
         readonly property var geometry: Model.coreBars(cores.length)
         visible: cores.length > 0
         width: Style.spaceReal(geometry.width)
-        height: Style.space(14)
+        // As tall as the RAM glyph and the figures, so that all of them share a base line.
+        height: Style.space(9)
         anchors.verticalCenter: parent.verticalCenter
 
         Repeater {
