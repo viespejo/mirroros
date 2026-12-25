@@ -1,0 +1,85 @@
+#!/usr/bin/bash
+# Run as the target user through cfg_user_script; initialize-only, never replacing existing state (ADR 0054).
+# Usage: prepare-btop apply|check --session|--default. Resolve homes as libadwaita-link does:
+# --session reads the user manager environment; --default uses the XDG defaults.
+# Create <config>/btop/btop.conf only while it is absent, and link <config>/btop/themes/mirroros.theme to
+# <state>/mirroros/current/theme/btop.theme only while that path is absent. btop rewrites btop.conf on exit, so an
+# existing file is the user's.
+# apply prints changed or unchanged, then a notice for foreign content at the link path; check prints nothing and
+# exits 1 while either path is absent.
+set -Eeuo pipefail
+umask 022
+
+mode="${1:-}"
+source="${2:-}"
+if (( $# != 2 )) || [[ "$mode" != apply && "$mode" != check ]] ||
+  [[ "$source" != --session && "$source" != --default ]]; then
+  printf 'Usage: prepare-btop apply|check --session|--default\n' >&2
+  exit 6
+fi
+
+state="$HOME/.local/state"
+config="$HOME/.config"
+if [[ "$source" == --session ]]; then
+  # The administrator's environment is not evidence of the target user's session.
+  session_state='' session_config=''
+  runtime="/run/user/$(id -u)"
+  if environment=$(env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" systemctl --user show-environment 2>/dev/null); then
+    while IFS= read -r line; do
+      case "$line" in
+        XDG_STATE_HOME=*)
+          [[ -z "$session_state" ]] || { printf 'Duplicate XDG_STATE_HOME in user manager environment.\n' >&2; exit 4; }
+          session_state="${line#XDG_STATE_HOME=}" ;;
+        XDG_CONFIG_HOME=*)
+          [[ -z "$session_config" ]] || { printf 'Duplicate XDG_CONFIG_HOME in user manager environment.\n' >&2; exit 4; }
+          session_config="${line#XDG_CONFIG_HOME=}" ;;
+      esac
+    done <<< "$environment"
+  fi
+  state="${session_state:-$state}"
+  config="${session_config:-$config}"
+fi
+for path in "$state" "$config"; do
+  if [[ "$path" != /* ]]; then
+    printf 'XDG state and configuration homes must be absolute paths: %s\n' "$path" >&2
+    exit 4
+  fi
+done
+
+directory="$config/btop"
+conf="$directory/btop.conf"
+link="$directory/themes/mirroros.theme"
+want="$state/mirroros/current/theme/btop.theme"
+result=unchanged
+
+finish() {
+  [[ "$mode" == check ]] || printf '%s\n' "$result" "$@"
+  exit 0
+}
+exists() { [[ -e "$1" || -L "$1" ]]; }
+
+for path in "$directory" "$directory/themes"; do
+  if [[ -L "$path" || ( -e "$path" && ! -d "$path" ) ]]; then finish "user-owned: $path; left untouched"; fi
+done
+if [[ "$mode" == check ]]; then
+  exists "$conf" && exists "$link" || exit 1
+  exit 0
+fi
+
+mkdir -p -- "$directory/themes"
+if ! exists "$conf"; then
+  # noclobber refuses an existing destination, so a file appearing meanwhile stays the user's.
+  if (set -C; printf 'color_theme = "mirroros"\n' > "$conf") 2>/dev/null; then
+    result=changed
+  elif ! exists "$conf"; then
+    printf 'Cannot create %s\n' "$conf" >&2
+    exit 1
+  fi
+fi
+if [[ -L "$link" && "$(readlink -- "$link")" == "$want" ]]; then finish; fi
+if ! exists "$link" && ln -sT -- "$want" "$link" 2>/dev/null; then
+  result=changed
+  finish
+fi
+exists "$link" || { printf 'Cannot create %s\n' "$link" >&2; exit 1; }
+finish "user-owned: $link; left untouched"

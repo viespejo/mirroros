@@ -44,6 +44,8 @@ case "${0##*/}" in
     ;;
   hyprctl) echo "hyprctl $*" >> "$LOG"; echo "${HYPR_REPLY:-ok}" ;;
   qs) echo "qs $*" >> "$LOG"; echo "${QS_REPLY:-accepted}" ;;
+  # Never look for the developer's own btop processes.
+  pgrep) echo "pgrep $*" >> "$LOG"; [[ -z "${BTOP_PIDS:-}" ]] || printf '%s\n' $BTOP_PIDS; exit "${PGREP_STATUS:-1}" ;;
   uwsm) echo "uwsm $*" >> "$LOG"; exit "${UWSM_STATUS:-0}" ;;
   mirroros-notification-send) echo "notice $*" >> "$LOG" ;;
   sudo) echo "unexpected direct sudo" >> "$LOG"; exit 99 ;;
@@ -59,7 +61,7 @@ esac
 EOF
   chmod +x "$bin/stub"
   ln -s "$bin/stub" "$shell/notifications/mirroros-notification-send"
-  for name in dconf gsettings hyprctl qs uwsm sudo mv; do ln -s stub "$bin/$name"; done
+  for name in dconf gsettings hyprctl qs pgrep uwsm sudo mv; do ln -s stub "$bin/$name"; done
   export PATH="$bin:$PATH"
 }
 
@@ -126,6 +128,36 @@ switch() {
   [[ "$output" == *'wallpaper restore failed'* ]]
   [ "$(readlink "$current/theme")" = /usr/share/mirroros/themes/tokyo-night ]
   [ "$(readlink "$current/background")" = "$themes/tokyo-night/backgrounds/1-first.png" ]
+}
+
+@test 'signals the running btop of the calling user after the link changes' {
+  bash -c 'trap '\''readlink "$1" > "$2"; exit 0'\'' USR2; : > "$2.ready"; while :; do sleep 0.05; done' -- \
+    "$current/theme" "$BATS_TEST_TMPDIR/signalled" 3>&- &
+  local pid=$!
+  for _ in {1..100}; do [ ! -e "$BATS_TEST_TMPDIR/signalled.ready" ] || break; sleep 0.05; done
+  export BTOP_PIDS=$pid PGREP_STATUS=0
+  switch tokyo-night
+  [ "$status" -eq 0 ]
+  wait "$pid"
+  [ "$(< "$BATS_TEST_TMPDIR/signalled")" = /usr/share/mirroros/themes/tokyo-night ]
+  grep -Fx "pgrep -x -U $UID btop" "$LOG"
+  # The process has exited since it was listed.
+  switch default
+  [ "$status" -eq 0 ]
+}
+
+@test 'reports a btop that cannot be signalled or listed and keeps the new link' {
+  # PID 1 belongs to root.
+  export BTOP_PIDS=1 PGREP_STATUS=0
+  switch tokyo-night
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'btop reload failed'* ]]
+  [ "$(readlink "$current/theme")" = /usr/share/mirroros/themes/tokyo-night ]
+  [ "$(readlink "$current/background")" = "$themes/tokyo-night/backgrounds/1-first.png" ]
+  export BTOP_PIDS='' PGREP_STATUS=3
+  switch default
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'btop reload failed'* ]]
 }
 
 @test 'uses interactive Foot without a TTY, reports cancellation, and skips matching policy' {

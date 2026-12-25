@@ -3,11 +3,11 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "Music and recording follow browser; Git and SSH follow editor; runtime tools follow utilities; Camera follows audio; Tailscale follows VPN; clipboard is step 39 of 45" {
-  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:7:3}" "${CFG_STEPS[@]:13:3}" "${CFG_STEPS[@]:16:2}" "${CFG_STEPS[@]:21:5}" "${CFG_STEPS[@]:26:2}" "${CFG_STEPS[@]:32:2}" "${CFG_STEPS[@]:35:5}"' \
+@test "Music, recording and monitoring follow browser; Git and SSH follow editor; runtime tools follow utilities; Camera follows audio; Tailscale follows VPN; clipboard is step 40 of 46" {
+  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:7:4}" "${CFG_STEPS[@]:14:3}" "${CFG_STEPS[@]:17:2}" "${CFG_STEPS[@]:22:5}" "${CFG_STEPS[@]:27:2}" "${CFG_STEPS[@]:33:2}" "${CFG_STEPS[@]:36:5}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'45\ndesktop/browser\ndesktop/music\ndesktop/recording\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/audio\nsystem/camera\nsystem/vpn\nsystem/tailscale\nsystem/maintenance\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'46\ndesktop/browser\ndesktop/music\ndesktop/recording\ndesktop/monitoring\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/audio\nsystem/camera\nsystem/vpn\nsystem/tailscale\nsystem/maintenance\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"
@@ -808,6 +808,7 @@ cfg_packages_ensure "$STEP_DIR/packages"'
             'cfg_run env SNAP_PAC_SKIP=y pacman -U "${install_flags[@]}" -- "${packages[@]}"' | \
             'cfg_run pacman -U "${install_flags[@]}" -- "${packages[@]}"') continue ;;
           esac ;;
+        desktop/monitoring/apply) [[ "$line" == 'if ! found=$(cfg_exec getcap /usr/bin/btop); then' ]] && continue ;;
         desktop/portal/apply) [[ "$line" == 'cfg_run dconf update' || "$line" =~ cfg_exec\ env\  ]] && continue ;;
         desktop/browser/apply)
           case "$line" in

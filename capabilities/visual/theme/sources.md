@@ -110,6 +110,7 @@ theme uses that saved background if it still exists, or its first published imag
 The command reads explicit values from MirrorOS's dconf user database before applying the native GSettings
 keys. `MirrorOS-*` GTK/icon selections can be updated; personal settings are reported and left alone. All
 published themes are dark. After replacing the theme link, it reloads Hyprland, asks the shell to refresh,
+signals the user's running btop windows,
 and writes the background through the shared wallpaper helper before requesting display. Shell IPC acknowledges
 requests asynchronously. Failed steps are named and reported without rolling back the link. A new Foot uses
 the selected theme; open Foot terminals are not retinted and other launch-time consumers are not restarted.
@@ -186,6 +187,19 @@ variant in the [research record](../../../docs/technical-interviews/heidisql-qt6
 ([ADR 0038](../../../docs/adr/0038-heidisql-qt6-palette.md)). `Window` uses `lighter_background`. The normal button
 fill `#2a3d35` matches GTK4; `#303d36` and `#878982` distinguish disabled buttons while preserving contrast. These
 are scheme-only values, not new palette keys. The focused palette test checks role provenance and contrast.
+
+## btop colors
+
+Each published theme provides `btop.theme`, MirrorOS-owned data in btop's theme format. Every value is a role of the
+theme's `colors.toml`, and a test checks the exact key set and role mapping for all published themes. The key names come
+from btop 1.4.8; no upstream theme is copied. Load gradients run from `green` through `bright_yellow` to `red`, because
+Osaka Jade's `yellow` is a green. [desktop/monitoring](../../desktop/monitoring/sources.md) links the user's btop theme
+to this file through `current/theme`.
+
+`theme-set` sends `SIGUSR2` to the btop processes of the calling user after replacing the link. No running btop is a
+success. The reload discards options changed inside btop and not yet saved
+([test record](../../desktop/monitoring/sources.md#reload-behaviour)). A btop that receives the signal in the brief moment
+before it installs its handler would exit. Every future theme must publish this file.
 
 ## Backgrounds
 

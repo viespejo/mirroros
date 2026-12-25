@@ -19,7 +19,7 @@ function settings(text) {
 }
 
 test('Tokyo Night has the full dark theme contract and retains the Omarchy notice', () => {
-  assert.deepEqual(readdirSync(path('')).sort(), ['LICENSE.omarchy', 'backgrounds', 'chromium.theme', 'colors.toml',
+  assert.deepEqual(readdirSync(path('')).sort(), ['LICENSE.omarchy', 'backgrounds', 'btop.theme', 'chromium.theme', 'colors.toml',
     'foot.ini', 'gtk-3.0.css', 'gtk-4.0.css', 'heidisql.colors', 'hyprland.lua', 'hyprlock.conf', 'libadwaita.css',
     'neovim.lua', 'shell.toml', 'theme.name']);
   assert.match(palette, /Omarchy at 2ddeb691a/);

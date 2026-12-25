@@ -1,0 +1,35 @@
+# Resource monitoring sources
+
+## btop
+
+- Package: Arch `extra/btop` 1.4.8-1, unmodified, Apache-2.0, from [aristocratos/btop](https://github.com/aristocratos/btop).
+- Observed on 2026-12-24 in the package downloaded from the Arch repositories, because btop was not installed on the
+  development host. The packager signature was valid. SHA-256:
+  `a64c95e16a7d11cc9cb1100cf94844ce43b57f50063f247a66e96fcf2984b907`. The version is an observation, not a pin.
+- File capabilities: exactly `cap_dac_read_search,cap_perfmon=ep` on `/usr/bin/btop`, accepted by
+  [ADR 0054](../../../docs/adr/0054-resource-monitoring-with-a-shell-panel-and-btop.md). `apply` compares the output of
+  `getcap` with that set and fails on any difference. MirrorOS never calls `setcap`.
+- `rocm-smi-lib` is an optional dependency of the package and is not delivered (ADR 0054).
+
+## User configuration
+
+`prepare-btop` is MirrorOS-owned code that follows the interface and home resolution of
+[`libadwaita-link`](../../visual/theme/sources.md#libadwaita-colors).
+
+| Path | Rule |
+| --- | --- |
+| `~/.config/btop/btop.conf` | Created only when absent, with `color_theme = "mirroros"` as its only setting. An existing file is never modified. |
+| `~/.config/btop/themes/mirroros.theme` | Link to `btop.theme` in the active theme. Created only when absent; foreign content is preserved and reported. |
+
+If `~/.config/btop` or its `themes` directory is a link or not a directory, nothing below it is created or changed, and
+the path is reported. The theme files and the live reload belong to
+[visual/theme](../../visual/theme/sources.md#btop-colors).
+
+## Reload behaviour
+
+btop reads its configuration again on `SIGUSR2`. Tested on 2026-12-24 with the 1.4.8-1 binary in an isolated
+configuration: with a complete `btop.conf`, the options changed inside btop and not yet saved returned to the values in
+the file. `update_ms` went from 2100 to 2000 and `proc_reversed` from `true` to `false`. The reload did not write the
+file. btop saves its options when it exits, so a theme change discards only those changed since it started or last saved.
+Options missing from the file kept their current value, as with the file MirrorOS creates until btop first saves it.
+The extracted binary had no file capabilities, which do not take part in reading the configuration.

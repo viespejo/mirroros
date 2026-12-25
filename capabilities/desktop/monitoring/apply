@@ -1,0 +1,27 @@
+#!/usr/bin/bash
+# Prerequisites: visual/theme and a non-root target user.
+# Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, TARGET_USER, STEP_DIR and shared helpers.
+# Postconditions: Arch's btop is installed with exactly the file capabilities accepted by ADR 0054, and the user's
+# btop configuration and theme link exist, created by MirrorOS or user-owned. MirrorOS never sets a capability.
+set -Eeuo pipefail
+
+btop_capabilities='/usr/bin/btop cap_dac_read_search,cap_perfmon=ep'
+if [[ "$CONFIGURE_CONTEXT" == target ]]; then session=--default; else session=--session; fi
+
+cfg_packages_ensure "$STEP_DIR/packages"
+if ! found=$(cfg_exec getcap /usr/bin/btop); then
+  printf 'Cannot read the file capabilities of /usr/bin/btop.\n' >&2
+  exit 4
+fi
+if [[ "$found" != "$btop_capabilities" ]]; then
+  printf 'Unexpected btop file capabilities.\n  Accepted: %s\n  Found: %s\n' "$btop_capabilities" "${found:-none}" >&2
+  printf 'Next action: check the file with "pacman -Qkk btop". If it was modified, reinstall btop and rerun configure.\n' >&2
+  printf 'If the package changed its capabilities, review them in a new ADR first (see ADR 0054).\n' >&2
+  exit 4
+fi
+
+cfg_user_script "$STEP_DIR/prepare-btop" apply "$session" || exit 4
+[[ "$CFG_USER_SCRIPT_RESULT" != *user-owned:* ]] || cfg_log "$CFG_USER_SCRIPT_RESULT"
+
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+cfg_require cfg_user_script "$STEP_DIR/prepare-btop" check "$session"

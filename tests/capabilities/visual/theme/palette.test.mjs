@@ -116,6 +116,33 @@ test('the HeidiSQL scheme uses approved roles and meets the contrast contract (A
   }
 });
 
+test('every published btop theme maps the full key set to palette roles', () => {
+  const load = ['green', 'bright_yellow', 'red'];
+  const expected = {
+    main_bg: 'background', main_fg: 'foreground', title: 'bright_foreground', hi_fg: 'cyan', selected_bg: 'selection',
+    selected_fg: 'bright_foreground', inactive_fg: 'muted', graph_text: 'dark_foreground',
+    meter_bg: 'lighter_background', proc_misc: 'cyan', cpu_box: 'muted', mem_box: 'muted', net_box: 'muted',
+    proc_box: 'muted', div_line: 'muted', proc_pause_bg: 'selection', proc_follow_bg: 'selection',
+    proc_banner_bg: 'selection', proc_banner_fg: 'bright_foreground', followed_bg: 'selection',
+    followed_fg: 'bright_foreground',
+  };
+  for (const [name, colors] of Object.entries({
+    temp: load, cpu: load, used: load, process: load, free: ['green', 'green', 'bright_green'],
+    cached: ['cyan', 'cyan', 'bright_cyan'], available: ['blue', 'blue', 'bright_blue'],
+    download: ['cyan', 'cyan', 'bright_cyan'], upload: ['magenta', 'magenta', 'bright_magenta'],
+  })) ['start', 'mid', 'end'].forEach((stop, index) => { expected[`${name}_${stop}`] = colors[index]; });
+  for (const slug of ['default', 'tokyo-night']) {
+    const palette = new Map([...readFileSync(resolve(theme, slug, 'colors.toml'), 'utf8')
+      .matchAll(/^([a-z_]+) = "(#[0-9a-f]{6})"$/gim)].map(([, key, value]) => [key, value]));
+    const [header, ...lines] = readFileSync(resolve(theme, slug, 'btop.theme'), 'utf8').trimEnd().split('\n');
+    assert.match(header, /^# MirrorOS btop colors/);
+    const actual = lines.map(line => /^theme\[([a-z_]+)\]="(#[0-9a-fA-F]{6})"$/.exec(line)?.slice(1) ?? line);
+    assert.equal(actual.length, Object.keys(expected).length, `${slug} has no duplicate or missing key`);
+    assert.deepEqual(Object.fromEntries(actual),
+      Object.fromEntries(Object.entries(expected).map(([key, role]) => [key, palette.get(role)])));
+  }
+});
+
 test('the Omarchy MIT notice is retained with the palette', () => {
   const notice = readFileSync(resolve(theme, 'default/LICENSE.omarchy'), 'utf8');
   assert.match(notice, /Copyright \(c\) David Heinemeier Hansson/);

@@ -43,6 +43,19 @@ shell_call() {
   [[ "$reply" == accepted ]] || { fail "$*: ${reply:-no IPC response}"; return 1; }
 }
 
+reload_btop() {
+  local pids pid status=0
+  # Match the real user: btop's file capabilities can make its /proc entry belong to root, which hides it from -u.
+  pids=$(pgrep -x -U "$UID" btop) || status=$?
+  (( status <= 1 )) || return 1
+  status=0
+  for pid in $pids; do
+    # A btop that has just exited is not a failure.
+    kill -USR2 "$pid" 2>/dev/null || [[ ! -e "/proc/$pid" ]] || status=1
+  done
+  return "$status"
+}
+
 apply_background() {
   local anchor="$1" selected="$2" memory="$3" path
   local LC_ALL=C
@@ -131,6 +144,7 @@ switch_theme() (
   set_preference color-scheme prefer-dark || { fail 'GSettings color-scheme failed'; status=1; }
   if ! reply=$(hyprctl reload) || [[ "$reply" != ok ]]; then fail 'Hyprland reload failed'; status=1; fi
   shell_call theme refresh || { fail 'shell theme refresh failed'; status=1; }
+  reload_btop || { fail 'btop reload failed'; status=1; }
   apply_background "$anchor" "$selected" "$memory/$slug" || { fail 'wallpaper restore failed'; status=1; }
   if ! apply_chrome "$anchor" "$selected"; then
     fail 'Chrome color policy failed or was cancelled'

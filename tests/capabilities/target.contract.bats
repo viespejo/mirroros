@@ -273,6 +273,12 @@ target_recording_fixture() {
   printf '%s\n' "$commit" > "$root/usr/lib/reel/reel-capture-exclude.so.hash"
 }
 
+# Rejected capability sets are covered in desktop/monitoring/configure.contract.bats.
+target_monitoring_fixture() {
+  printf '#!/usr/bin/bash\nprintf "/usr/bin/btop cap_dac_read_search,cap_perfmon=ep\\n"\n' > "$CFG_TEST_DIR/bin/getcap"
+  chmod +x "$CFG_TEST_DIR/bin/getcap"
+}
+
 target_containers_fixture() {
   local root="$CFG_TEST_TARGET_ROOT"
   mkdir -p "$root/usr/lib/systemd/user"
@@ -363,13 +369,14 @@ target_containers_fixture() {
   target_agent_tools_fixture
   target_containers_fixture
   target_recording_fixture
+  target_monitoring_fixture
   cfg_test_boot_fixture btrfs-limine
   run target_run
   [ "$status" -eq 0 ]
   local index=0 step
   local -a CFG_STEPS
   source "$CFG_SOURCE_ROOT/capabilities/configure-steps"
-  [ "${#CFG_STEPS[@]}" -eq 45 ]
+  [ "${#CFG_STEPS[@]}" -eq 46 ]
   for step in "${CFG_STEPS[@]}"; do
     index=$((index + 1))
     [[ "$output" == *"== $index/${#CFG_STEPS[@]} $step =="* ]]

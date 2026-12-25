@@ -18,6 +18,7 @@ teardown() { cfg_test_teardown; }
   diff -r --exclude=.mirroros-manifest "$CFG_TEST_DIR/code/capabilities/visual/theme/tokyo-night" "${dest%/default}/tokyo-night"
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/gtk-4.0.css" "$dest/gtk-4.0.css"
   cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/heidisql.colors" "$dest/heidisql.colors"
+  cmp "$CFG_TEST_DIR/code/capabilities/visual/theme/default/btop.theme" "$dest/btop.theme"
   [ ! -e "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/gtk4" ]
   [ ! -e "${dest%/default}/gtk4" ]
   [ ! -e "$CFG_TEST_HOME/.config/gtk-4.0" ]
