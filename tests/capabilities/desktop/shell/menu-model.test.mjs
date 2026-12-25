@@ -76,9 +76,10 @@ test('model: Apps is a provider submenu, not an action', () => {
   assert.equal(items.apps.provider, 'apps');
 });
 
-test('model: System preserves the session row order and appends About, all closed-table actions', () => {
+test('model: System preserves the session row order and appends the resource rows and About, all closed-table actions', () => {
   const rows = itemOrder.filter(id => items[id].parent === 'system');
-  assert.deepEqual(rows, ['system.lock', 'system.suspend', 'system.hibernate', 'system.logout', 'system.reboot', 'system.shutdown', 'system.about']);
+  assert.deepEqual(rows, ['system.lock', 'system.suspend', 'system.hibernate', 'system.logout', 'system.reboot', 'system.shutdown',
+    'system.resources', 'system.btop', 'system.about']);
   assert.equal(items['system.about'].label, 'About');
   assert.equal(items['system.about'].icon, '\uF129');
   assert.equal(items['system.about'].action, 'about:open');
@@ -87,6 +88,16 @@ test('model: System preserves the session row order and appends About, all close
     assert.ok(MirrorMenu.isKnownAction(items[id].action), id);
     assert.equal(items[id].when, '');
   }
+});
+
+test('model: System > Resources opens the panel and System > btop the single btop window', () => {
+  assert.equal(items['system.resources'].label, 'Resources');
+  assert.equal(items['system.resources'].action, 'resources:open');
+  assert.equal(items['system.btop'].label, 'btop');
+  assert.equal(items['system.btop'].action, 'btop:open');
+  const qml = fs.readFileSync(path.join(shellDir, 'menu/Menu.qml'), 'utf8');
+  assert.match(qml, /command === "resources:open"\) \{\s*Quickshell\.execDetached\(\["qs", "ipc", "-p", "\/usr\/share\/mirroros\/shell", "call", "resources", "open"\]\)/);
+  assert.match(qml, /command === "btop:open"\) \{\s*Quickshell\.execDetached\(\["\/usr\/share\/mirroros\/compositor\/monitor-open"\]\)/);
 });
 
 test('model: every action belongs to the closed table', () => {

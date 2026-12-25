@@ -103,7 +103,8 @@ the global Git revision above. No default `next` chord is added.
 
 Story 4.8 adds `SUPER + CTRL + SHIFT + SPACE` as `style.theme` ("Theme switcher"), referencing Omarchy
 `2ddeb691a:default/hypr/bindings/utilities.lua`. It opens the shell's `theme open` IPC and appears in shortcut
-help. The alternate `SUPER + CTRL + T` binding is not adopted.
+help. The alternate `SUPER + CTRL + T` theme binding is not adopted; Story 4.9 uses that chord for the resource
+panel (see below).
 
 `defaults.lua` also adopts `disable_hyprland_logo = true` and `disable_splash_rendering = true` from installed
 Omarchy `4.0.6-1` `default/hypr/looknfeel.lua:106-107`, SHA-256
@@ -308,6 +309,10 @@ through `uwsm` when none exists. No Omarchy launcher or cliamp configuration is 
 opens btop in Foot through `uwsm`. The `mirroros-btop` window rule in `defaults.lua` floats and centers it at 1200x750.
 A failure is reported through the shared MirrorOS notification sender.
 No Omarchy launcher is imported.
+
+`SUPER + CTRL + T` is Omarchy's alternate theme menu chord (same file, line 20), which MirrorOS never adopted.
+`shell-bindings.lua` assigns it to the resource panel as `panel.resources`; the theme switcher keeps
+`SUPER + CTRL + SHIFT + SPACE`.
 
 ## Update news and donation prompts
 

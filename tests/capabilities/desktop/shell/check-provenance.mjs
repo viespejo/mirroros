@@ -20,6 +20,7 @@ const revisions = {
   'v4.5.0': 'ac2690cd7be4f47e4a255f5e2e78d904d436b068',
   '520c3ed969d30b58defe03eb19d603f32b4cb002': '520c3ed969d30b58defe03eb19d603f32b4cb002',
   '2eb7eb320a4eb03a721cbaf3fb3af1bc726404d6': '2eb7eb320a4eb03a721cbaf3fb3af1bc726404d6',
+  '2ddeb691a80461c233759516d9ae3ecc971b6d36': '2ddeb691a80461c233759516d9ae3ecc971b6d36',
 };
 for (const [rev, commit] of Object.entries(revisions))
   if (execFileSync('git', ['-C', upstream, 'rev-parse', '--verify', `${rev}^{commit}`], { encoding: 'utf8' }).trim() !== commit)

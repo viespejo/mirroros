@@ -167,3 +167,10 @@
 - **User Response**: Option A, with the checkpoint.
 - **Decision**: Write one ADR, 0053, "Resource Monitoring with a Shell Panel and btop". It partially supersedes ADR 0025 only to remove CPU and memory statistics from its exclusions; admits the indicator and panel with in-shell sampling, no resident service and the on-demand process helper; and accepts exactly `cap_dac_read_search` and `cap_perfmon` as Arch packages them, with a check that fails if the set changes. It records the accepted risk that btop can read files outside the user's permissions and that a btop flaw, or a program exploiting it from the session, could abuse this. It also records the user state: thresholds in `shell.json` and a user-owned `btop.conf`. The ADR starts as Proposed and implementation stops until the maintainer accepts it.
 - **Status**: Accepted
+
+## DEC-018
+- **Question**: Does the resource panel show network rates?
+- **Context/Nuances**: Raised on 2026-12-25 during plan 01-06. In the prototype, the maintainer had read the download and upload rates as GPU values. They are network rates, which the Network panel already shows. Alternative: keep them as a summary row.
+- **User Response**: Remove them.
+- **Decision**: The resource panel shows no network rates and the shell does not read them for it. This supersedes only the network rates in DEC-007 and DEC-011.
+- **Status**: Accepted

@@ -10,7 +10,8 @@
 `Accepted`
 
 The maintainer accepted this decision on 2026-12-24 at the plan 01-06 ADR checkpoint. Implementation and validation
-remain with that plan.
+remain with that plan. On 2026-12-25 the maintainer removed the network rates from the panel, because the Network
+panel already shows them.
 
 ## Date
 
@@ -71,10 +72,10 @@ including those on a general control panel, background management services and a
 
 - **Indicator:** Show one bar per physical core, the temperature and the memory percentage at the start of the right
   panel group. Swap and disk appear only as alert icons. Alerts change colour or show an icon and send no notification.
-- **Panel:** Show CPU, memory, swap, GPU, root filesystem and network readings, 60-second histories and the five top
+- **Panel:** Show CPU, memory, swap, GPU and root filesystem readings, 60-second histories and the five top
   processes. The panel is read-only except for its own alert thresholds. Ending a process stays in btop.
 - **Sampling:** The shell reads CPU, temperature, memory and swap from `/proc` and `/sys` every two seconds, and disk
-  usage every 60 seconds with a short-lived `df`. GPU, network and frequency are read only while a panel is open.
+  usage every 60 seconds with a short-lived `df`. GPU and frequency are read only while a panel is open.
   Sampling stops while the session is locked. Pausing it must never prevent or delay locking.
 - **Process list:** A Bash and `awk` helper takes one pass and exits. It runs only while a panel is open, as the
   session user and without extra privilege.

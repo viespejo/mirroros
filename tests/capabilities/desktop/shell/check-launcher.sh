@@ -73,6 +73,8 @@ entry synthetic-tui "Synthetic TUI" "$tmp/tui-probe.sh" $'Terminal=true\n'
 entry synthetic-nodisplay "Synthetic NoDisplay" "true" $'NoDisplay=true\n'
 entry synthetic-gnome-only "Synthetic GnomeOnly" "true" $'OnlyShowIn=GNOME;\n'
 entry synthetic-not-hyprland "Synthetic NotHyprland" "true" $'NotShowIn=Hyprland;\n'
+# Hidden by the delivered launcher.hides.
+entry btop "btop" "true" $'Terminal=true\n'
 all_labels='["Synthetic Alpha","Synthetic Beta","Synthetic Gamma","Synthetic Term","Synthetic TUI"]'
 
 # Prototype-local terminal preference for uwsm (per process, never ~/.config or /etc).

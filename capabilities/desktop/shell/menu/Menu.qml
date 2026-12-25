@@ -200,6 +200,10 @@ Item {
       root.sessionActions.run(command.substring(8))
     } else if (command === "about:open") {
       Quickshell.execDetached(["uwsm", "app", "--", "foot", "--app-id=mirroros-about", "-e", "/usr/share/mirroros/utilities/about"])
+    } else if (command === "resources:open") {
+      Quickshell.execDetached(["qs", "ipc", "-p", "/usr/share/mirroros/shell", "call", "resources", "open"])
+    } else if (command === "btop:open") {
+      Quickshell.execDetached(["/usr/share/mirroros/compositor/monitor-open"])
     } else if (command === "screenshot:capture") {
       Quickshell.execDetached(["/usr/share/mirroros/screenshot/screenshot"])
     } else if (command === "screenshot:edit") {

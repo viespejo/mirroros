@@ -45,8 +45,8 @@ test('indexed icons retain the first candidate and use a file-signature cache ke
   assert.equal(iconSource({ iconIndex: {} }, qs, Util, '/absolute/icon.svg'), 'file:///absolute/icon.svg');
 });
 
-test('launcher hides only the three approved technical entries', () => {
-  assert.deepEqual(Object.keys(root.configuredHiddenEntryIds).sort(), ['foot-server', 'footclient', 'uuctl']);
+test('launcher hides only the approved technical entries and the packaged btop entry', () => {
+  assert.deepEqual(Object.keys(root.configuredHiddenEntryIds).sort(), ['btop', 'foot-server', 'footclient', 'uuctl']);
   for (const id of Object.keys(root.configuredHiddenEntryIds)) assert.equal(isHiddenEntry(root, { id }), true);
 });
 

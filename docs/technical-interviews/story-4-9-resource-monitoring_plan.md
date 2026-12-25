@@ -80,7 +80,7 @@ The panel is one 380 px column, the usual MirrorOS panel width. From top to bott
 
 1. CPU usage, frequency and temperature, per-core bars and a 60-second history.
 2. RAM and swap, with a 60-second history.
-3. GPU usage, memory, temperature and power; the root filesystem; and download and upload rates.
+3. GPU usage, memory, temperature and power; and the root filesystem. Network rates stay in the Network panel. [DEC-018]
 4. Five top processes, switchable between CPU and memory.
 5. An action that opens btop.
 
@@ -111,7 +111,7 @@ thread. Implementation replaces the prototype's RAM glyph, which looks like a CP
 ## Sampling and alerts
 
 CPU, temperature, RAM and swap are read every two seconds from `/proc` and `/sys` without spawning processes, and disk
-usage every 60 seconds. GPU, network, frequency and processes are read every two seconds only while the panel is open.
+usage every 60 seconds. GPU, frequency and processes are read every two seconds only while the panel is open.
 The 60-second histories use 30 two-second columns and are already filled when the panel opens. Sampling stops while the
 session is locked. [DEC-011]
 

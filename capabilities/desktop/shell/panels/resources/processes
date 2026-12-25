@@ -1,0 +1,31 @@
+#!/usr/bin/bash
+# One pass over the processes for the resource panel (ADR 0054); it prints and exits. The first line is
+# "total<TAB>ticks", the CPU time of the whole machine; then one "pid start ticks rss-bytes name" line per process,
+# tab-separated. Ticks are cumulative, so the panel compares two passes. The optional argument replaces /proc.
+set -Eeuo pipefail
+export LC_ALL=C
+shopt -s nullglob
+
+proc="${1:-/proc}"
+exec awk -v proc="$proc" -v page="$(getconf PAGESIZE)" '
+  BEGIN {
+    if ((getline line < (proc "/stat")) <= 0) exit 1
+    count = split(line, field, " ")
+    for (i = 2; i <= count && i <= 9; i++) total += field[i]
+    printf "total\t%.0f\n", total
+    for (arg = 1; arg < ARGC; arg++) {
+      file = ARGV[arg] "/stat"
+      stat = ""
+      # A name can contain line breaks. A process that exits meanwhile reads as empty and is skipped.
+      while ((getline line < file) > 0) stat = stat (stat == "" ? "" : " ") line
+      close(file)
+      # The name is between the first "(" and the last ")", and can contain both.
+      open = index(stat, "(")
+      if (!open || !match(stat, /.*\)/)) continue
+      name = substr(stat, open + 1, RLENGTH - open - 1)
+      gsub(/[[:cntrl:]]/, " ", name)
+      if (split(substr(stat, RLENGTH + 2), field, " ") < 22) continue
+      printf "%d\t%.0f\t%.0f\t%.0f\t%s\n", stat, field[20], field[12] + field[13], field[22] * page, name
+    }
+  }
+' "$proc"/[0-9]*

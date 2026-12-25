@@ -277,3 +277,28 @@ test('no shell source writes into bar.layout zones; inline saves go through upda
     assert.match(code, /\.updateEntryInline\(/, widget);
   }
 });
+
+// Resource alert thresholds (ADR 0054) are inline widget settings checked by their consumer.
+const resources = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(shellDir, 'panels/resources/Model.js'), 'utf8'), resources);
+
+test('resource thresholds are saved sparsely and restoring one removes its override', () => {
+  const base = clone(defaults);
+  base.bar.layout.right = [{ id: resources.WIDGET_ID }];
+  const save = (overrides, name, value) => saveInline(base, overrides, resources.WIDGET_ID,
+    resources.withThreshold(effectiveSettings(base, overrides, resources.WIDGET_ID), name, value));
+  const one = save({ version: 1 }, 'cpu', 80);
+  assert.deepEqual(one, { version: 1, bar: { widgets: { 'mirroros.resources': { cpuAlert: 80 } } } });
+  const two = save(one, 'swap', 'off');
+  assert.deepEqual(two.bar.widgets['mirroros.resources'], { cpuAlert: 80, swapAlert: 'off' });
+  assert.deepEqual(save(save(two, 'cpu', undefined), 'swap', undefined), { version: 1 });
+});
+
+test('an invalid resource threshold keeps the file valid and only loses its own value', () => {
+  const parsed = P.parse('{"version":1,"bar":{"position":"bottom","widgets":{"mirroros.resources":{"cpuAlert":"high","diskAlert":80}}}}', defaults);
+  assert.equal(parsed.status, 'valid');
+  const effective = P.resolve(defaults, parsed.overrides);
+  assert.equal(effective.bar.position, 'bottom');
+  const limits = resources.thresholds(effective.bar.widgets[resources.WIDGET_ID]);
+  assert.deepEqual([limits.cpu, limits.disk], [90, 80]);
+});

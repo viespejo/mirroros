@@ -238,12 +238,12 @@ check "apps direct: back goes to parent root" "$(field 's.menu')" root
 ipc close >/dev/null
 
 ipc open system >/dev/null
-system_labels='Lock|Suspend|Hibernate|Logout|Reboot|Shutdown|About'
-check "system direct: session rows followed by About" "$(eventually 's.labels.join("|")' "$system_labels")" "$system_labels"
+system_labels='Lock|Suspend|Hibernate|Logout|Reboot|Shutdown|Resources|btop|About'
+check "system direct: session rows followed by Resources, btop and About" "$(eventually 's.labels.join("|")' "$system_labels")" "$system_labels"
 # Wait until every probe answered (no "Checking" reason left).
 expected=0; wait_for field 's.rows.filter(r=>/Checking/.test(r.detail)).length' >/dev/null
 check "system: availability" "$(field 's.rows.map(r=>r.label+"="+(r.disabled?"off":"on")).join(",")')" \
-    "Lock=off,Suspend=on,Hibernate=off,Logout=on,Reboot=on,Shutdown=on,About=on"
+    "Lock=off,Suspend=on,Hibernate=off,Logout=on,Reboot=on,Shutdown=on,Resources=on,btop=on,About=on"
 check "system: lock reason pinned" "$(field 's.rows[0].pinned+"|"+s.rows[0].detail')" "true|Install hyprlock to lock the screen."
 check "system: hibernate reason (logind na)" "$(field 's.rows[2].detail')" "This system reports hibernate is not supported (na)."
 # A logind challenge prompts through the shell-hosted polkit agent (ADR 0030):

@@ -275,7 +275,7 @@ const byChord = new Map(pressBindings.map(binding => [binding.chord, binding]));
 
 test('the bindings load twice without error and no source unbinds at runtime', { skip: !lua && 'no Lua interpreter' }, () => {
   assert.equal(loaded.status, 0, loaded.stderr);
-  assert.equal(bindings.length, 225);
+  assert.equal(bindings.length, 226);
   for (const file of ['shell-bindings.lua', 'window-bindings.lua', 'hardware-bindings.lua', 'clipboard-bindings.lua', 'hyprland.lua', 'defaults.lua']) {
     const code = fs.readFileSync(path.join(provider, file), 'utf8').split('\n').filter(line => !/^\s*--/.test(line)).join('\n');
     assert.doesNotMatch(code, /unbind/, file);
@@ -400,7 +400,7 @@ test('every approved non-hardware key is bound with a description', { skip: !lua
     'CTRL+SUPER+R', 'ALT+CTRL+SUPER+R', 'CTRL+SHIFT+SUPER+R',
     'SHIFT+SUPER+F', 'ALT+SHIFT+SUPER+F',
     'SHIFT+SUPER+B', 'SHIFT+SUPER+RETURN', 'ALT+SHIFT+SUPER+B', 'ALT+SHIFT+SUPER+M',
-    'CTRL+SUPER+E', 'SHIFT+SUPER+T',
+    'CTRL+SUPER+E', 'CTRL+SUPER+T', 'SHIFT+SUPER+T',
     'SUPER+A', 'SUPER+C', 'SUPER+V', 'SUPER+X', 'CTRL+SUPER+V',
     'PRINT', 'ALT+CTRL+SUPER+C', 'CTRL+SUPER+C', 'SUPER+PRINT', 'ALT+SUPER+PRINT', 'CTRL+SUPER+PRINT', 'CTRL+SUPER+W',
     'ALT+PRINT', 'ALT+SUPER+O', 'ALT+SUPER+R', 'ALT+CTRL+CODE:21', 'ALT+CTRL+CODE:20',
@@ -586,14 +586,15 @@ test('shell actions call existing IPC functions of the installed shell', { skip:
     assert.match(binding.action, /^uwsm app -- (foot( |$)|strata$)/);
 });
 
-test('the theme picker chord opens the theme IPC, appears in help and leaves SUPER + CTRL + T unbound', { skip: !lua && 'no Lua interpreter' }, () => {
+test('the theme picker chord opens the theme IPC and appears in help', { skip: !lua && 'no Lua interpreter' }, () => {
   assert.equal(byChord.get('CTRL+SHIFT+SUPER+SPACE').action, 'qs ipc -p /usr/share/mirroros/shell call theme open');
   assert.match(loaded.registry, /^style\.theme\tSUPER \+ CTRL \+ SHIFT \+ SPACE\tTheme switcher$/m);
-  assert.ok(!byChord.has('CTRL+SUPER+T'));
 });
 
-test('the btop chord opens the single btop window and appears in help', { skip: !lua && 'no Lua interpreter' }, () => {
+test('the resource chords open the panel and the single btop window and appear in help', { skip: !lua && 'no Lua interpreter' }, () => {
+  assert.equal(byChord.get('CTRL+SUPER+T').action, 'global mirroros:panel.resources');
   assert.equal(byChord.get('SHIFT+SUPER+T').action, '/usr/share/mirroros/compositor/monitor-open');
+  assert.match(loaded.registry, /^panel\.resources\tSUPER \+ CTRL \+ T\tResources$/m);
   assert.match(loaded.registry, /^btop\.open\tSUPER \+ SHIFT \+ T\tbtop$/m);
 });
 
@@ -797,7 +798,7 @@ test('the registry lists launchable entries for the current instance and leaves 
   const rows = lines.slice(1).map(line => line.split('\t'));
   const ids = rows.map(row => row[0]);
   assert.deepEqual(ids, [...ids].sort());
-  assert.equal(rows.length, 199);
+  assert.equal(rows.length, 200);
   for (const row of rows) assert.equal(row.length, 3);
   for (const hidden of ['mouse.move', 'mouse.resize', 'workspace.scroll-next', 'group.scroll-prev', 'display.lid-close', 'display.lid-open']) assert.ok(!ids.includes(hidden));
   assert.ok(ids.includes('help.keybindings') && ids.includes('terminal.open'));

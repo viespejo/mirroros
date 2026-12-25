@@ -177,6 +177,7 @@ MirrorOSKeys.bind("panel.worldclock", "SUPER + CTRL + ALT + E", "World clock",
 
 MirrorOSKeys.bind("panel.reel", "SUPER + CTRL + PRINT", "Screen recording", hl.dsp.global("mirroros:panel.reel"))
 MirrorOSKeys.bind("panel.camera", "SUPER + CTRL + W", "Camera", hl.dsp.global("mirroros:panel.camera"))
+MirrorOSKeys.bind("panel.resources", "SUPER + CTRL + T", "Resources", hl.dsp.global("mirroros:panel.resources"))
 
 -- The numbers count the panels of the focused monitor's right section; the tray is not counted. A bar with fewer
 -- panels leaves the tail of the range doing nothing.

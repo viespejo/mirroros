@@ -13,6 +13,7 @@ import "emoji"
 import "polkit" as Polkit
 import "panels/camera" as Camera
 import "panels/reel" as Reel
+import "panels/resources" as Resources
 
 // MirrorOS desktop shell entry point. Composes the shell surfaces directly;
 // there is no plugin host. Shared services are created here and injected
@@ -63,6 +64,10 @@ ShellRoot {
   property ThemePicker themePicker: ThemePicker { }
   property Camera.CameraState cameraState: Camera.CameraState { }
   property Reel.ReelState reelState: Reel.ReelState { }
+  property Resources.ResourceState resourceState: Resources.ResourceState {
+    locked: desktopShell.notificationService.lockedNow
+    settings: desktopShell.shellConfigStore.barConfig.widgets?.["mirroros.resources"] ?? ({})
+  }
   Reel.Countdown { }
   Reel.WebcamPreview { }
 
@@ -185,6 +190,12 @@ ShellRoot {
     name: "panel.camera"
     description: "Toggle the Camera panel"
     onPressed: desktopShell.bar.requestPanel("mirroros.camera", "toggle")
+  }
+  GlobalShortcut {
+    appid: "mirroros"
+    name: "panel.resources"
+    description: "Toggle the resource panel"
+    onPressed: desktopShell.bar.requestPanel("mirroros.resources", "toggle")
   }
   Variants {
     model: [1, 2, 3, 4, 5, 6, 7, 8, 9]

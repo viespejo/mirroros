@@ -18,6 +18,7 @@
 //   `fingerprint:setup` (upstream `omarchy-setup-security-fingerprint` in a
 //   floating terminal; here MirrorOS fingerprint-setup in foot, ADR 0030).
 // - Setup > Config > Git adapts the `quattro` Config and Git rows; other Setup rows are excluded.
+// - `system.resources` and `system.btop` are MirrorOS rows (ADR 0054).
 // - `system.screensaver` and the other Learn rows are excluded.
 
 var ITEMS = [
@@ -35,6 +36,8 @@ var ITEMS = [
   ["system.logout", { icon: "\u{F0343}", label: "Logout", action: "session:logout" }],
   ["system.reboot", { icon: "\u{F0709}", label: "Reboot", action: "session:reboot" }],
   ["system.shutdown", { icon: "\u{F0425}", label: "Shutdown", action: "session:shutdown" }],
+  ["system.resources", { icon: "\u{F04C5}", label: "Resources", action: "resources:open" }],
+  ["system.btop", { icon: "\u{F018D}", label: "btop", action: "btop:open" }],
   ["system.about", { icon: "\uF129", label: "About", action: "about:open" }],
 
   ["trigger.capture", { icon: "\uF030", label: "Capture", aliases: ["capture", "screenshot", "record", "recording", "screenrecord"] }],
@@ -60,7 +63,7 @@ var ITEMS = [
 
 // Closed action table: the only values an item's `action` may hold.
 var ACTIONS = ["session:lock", "session:suspend", "session:hibernate", "session:logout",
-  "session:reboot", "session:shutdown", "about:open", "help:keybindings", "wallpaper:open", "wallpaper:install", "theme:open",
+  "session:reboot", "session:shutdown", "about:open", "resources:open", "btop:open", "help:keybindings", "wallpaper:open", "wallpaper:install", "theme:open",
   "fingerprint:setup", "git:setup", "screenshot:capture", "screenshot:edit", "screenshot:ocr", "screenshot:qr", "screenshot:color",
   "recording:toggle", "recording:history"]
 

@@ -52,6 +52,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Resource indicator and panel (Story 4.9 plan 01-06)
+
+[ADR 0054](../../../docs/adr/0054-resource-monitoring-with-a-shell-panel-and-btop.md) governs the indicator, the panel
+and their sampling. Readings come from `/proc`, `/sys` and a short-lived `df`; one `ResourceState` serves every
+monitor's bar. The panel adapts parts of Omarchy's Power panel at `2ddeb691a` and Reel's key hints; see the per-file
+records in [UPSTREAM.md](UPSTREAM.md). [desktop/monitoring](../monitoring/sources.md) delivers btop.
+
+Alert thresholds are sparse overrides in the user's `shell.json`, under `bar.widgets["mirroros.resources"]`:
+`cpuAlert`, `temperatureAlert`, `memoryAlert`, `swapAlert` (MiB of disk-backed swap) and `diskAlert`, each a number or
+`"off"`. An invalid value falls back to its own default. When `shell.json` cannot be read or is not valid, the panel
+says that changes cannot be saved.
+
+The core bars of the indicator share at most 36 logical pixels, whatever the number of cores.
+
 ## Camera panel and preview (Story 4.9 plan 01-04)
 
 - Arch Linux `extra` supplies `qt6-multimedia` and `qt6-multimedia-ffmpeg`, both observed installed at `6.12.1-1`
@@ -89,8 +103,8 @@ symlink. An occupied alias is left untouched; first-party callers use the intern
 
 ## Apps visibility policy
 
-`launcher.hides` owns a bounded launcher-only hide list: `uuctl`, `foot-server` and `footclient`.
-This is a MirrorOS-selected subset of Omarchy v4.5.0's `default/omarchy/launcher.hides`
+`launcher.hides` owns a bounded launcher-only hide list: `uuctl`, `foot-server`, `footclient` and `btop`.
+The `btop` entry is a MirrorOS addition: it would open an ordinary window instead of the single one (ADR 0054). The rest is a MirrorOS-selected subset of Omarchy v4.5.0's `default/omarchy/launcher.hides`
 (commit `ac2690cd7be4f47e4a255f5e2e78d904d436b068`, MIT), not an import of its complete policy.
 `services/AppLibrary.qml` reuses that revision's unchanged `loadConfiguredHides` parser and adapts its FileView
 watcher: the path becomes `Quickshell.shellPath("launcher.hides")`, and `onFileChanged` calls `reload()`.
