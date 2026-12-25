@@ -258,6 +258,21 @@ UV
   chmod +x "$CFG_TEST_DIR/bin/uv"
 }
 
+# Detailed build and installation doubles live in desktop/recording/configure.contract.bats.
+target_recording_fixture() {
+  local root="$CFG_TEST_TARGET_ROOT" commit=11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947 name
+  mkdir -p "$root/usr/include/hyprland/src" "$root/usr/bin" "$root/usr/lib/reel"
+  printf '#define GIT_COMMIT_HASH    "%s"\n' "$commit" > "$root/usr/include/hyprland/src/version.h"
+  for name in reel reel-hyprland-plugin; do
+    (source "$CFG_SOURCE_ROOT/capabilities/desktop/recording/$name/PKGBUILD" && printf '%s-%s\n' "$pkgver" "$pkgrel") \
+      > "$CFG_TEST_INSTALLED/$name"
+  done
+  install -m755 /dev/null "$root/usr/bin/reel"
+  install -m755 /dev/null "$root/usr/lib/reel/reel-editor"
+  printf 'plugin\n' > "$root/usr/lib/reel/reel-capture-exclude.so"
+  printf '%s\n' "$commit" > "$root/usr/lib/reel/reel-capture-exclude.so.hash"
+}
+
 target_containers_fixture() {
   local root="$CFG_TEST_TARGET_ROOT"
   mkdir -p "$root/usr/lib/systemd/user"
@@ -347,13 +362,14 @@ target_containers_fixture() {
   target_pi_node_fixture
   target_agent_tools_fixture
   target_containers_fixture
+  target_recording_fixture
   cfg_test_boot_fixture btrfs-limine
   run target_run
   [ "$status" -eq 0 ]
   local index=0 step
   local -a CFG_STEPS
   source "$CFG_SOURCE_ROOT/capabilities/configure-steps"
-  [ "${#CFG_STEPS[@]}" -eq 44 ]
+  [ "${#CFG_STEPS[@]}" -eq 45 ]
   for step in "${CFG_STEPS[@]}"; do
     index=$((index + 1))
     [[ "$output" == *"== $index/${#CFG_STEPS[@]} $step =="* ]]

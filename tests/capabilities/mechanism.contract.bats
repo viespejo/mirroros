@@ -3,11 +3,11 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "Music follows browser; Git and SSH follow editor; runtime tools follow utilities; Camera follows audio; Tailscale follows VPN; clipboard is step 38 of 44" {
-  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:7:2}" "${CFG_STEPS[@]:12:3}" "${CFG_STEPS[@]:15:2}" "${CFG_STEPS[@]:20:5}" "${CFG_STEPS[@]:25:2}" "${CFG_STEPS[@]:31:2}" "${CFG_STEPS[@]:34:5}"' \
+@test "Music and recording follow browser; Git and SSH follow editor; runtime tools follow utilities; Camera follows audio; Tailscale follows VPN; clipboard is step 39 of 45" {
+  run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:7:3}" "${CFG_STEPS[@]:13:3}" "${CFG_STEPS[@]:16:2}" "${CFG_STEPS[@]:21:5}" "${CFG_STEPS[@]:26:2}" "${CFG_STEPS[@]:32:2}" "${CFG_STEPS[@]:35:5}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'44\ndesktop/browser\ndesktop/music\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/audio\nsystem/camera\nsystem/vpn\nsystem/tailscale\nsystem/maintenance\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'45\ndesktop/browser\ndesktop/music\ndesktop/recording\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/audio\nsystem/camera\nsystem/vpn\nsystem/tailscale\nsystem/maintenance\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"
@@ -774,6 +774,13 @@ cfg_packages_ensure "$STEP_DIR/packages"'
           'handler=$(cfg_exec runuser -u "$TARGET_USER" -- xdg-mime query default x-scheme-handler/https 2>/dev/null) || handler='\'''\''') continue ;;
         esac
       fi
+      # Both Reel packages are installed in one transaction, so this step cannot use cfg_local_package_ensure.
+      if [[ "$script" == "$CFG_SOURCE_ROOT/capabilities/desktop/recording/apply" ]]; then
+        case "$line" in
+          'cfg_run env SNAP_PAC_SKIP=y pacman -U "${install_flags[@]}" -- "${packages[@]}"' | \
+          'cfg_run pacman -U "${install_flags[@]}" -- "${packages[@]}"') continue ;;
+        esac
+      fi
       printf 'Unexpected base command in %s: %s\n' "$script" "$line" >&2
       return 1
     done < <(grep -vE '^[[:space:]]*(#|cfg_run_host install )' "$script" |
@@ -796,6 +803,11 @@ cfg_packages_ensure "$STEP_DIR/packages"'
             [ "$(grep -F 'libraries_resolve' "$script")" = $'libraries_resolve() {\ncfg_require libraries_resolve /opt/heidisql/heidisql\ncfg_require libraries_resolve -r /usr/lib/qt6/plugins/platformthemes/libqt6ct.so\ncfg_require libraries_resolve -r /usr/lib/qt6/plugins/styles/libqt6ct-style.so' ] || return 1
             continue
           fi ;;
+        desktop/recording/apply)
+          case "$line" in
+            'cfg_run env SNAP_PAC_SKIP=y pacman -U "${install_flags[@]}" -- "${packages[@]}"' | \
+            'cfg_run pacman -U "${install_flags[@]}" -- "${packages[@]}"') continue ;;
+          esac ;;
         desktop/portal/apply) [[ "$line" == 'cfg_run dconf update' || "$line" =~ cfg_exec\ env\  ]] && continue ;;
         desktop/browser/apply)
           case "$line" in
