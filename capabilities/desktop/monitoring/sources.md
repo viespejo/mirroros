@@ -9,6 +9,8 @@
 - File capabilities: exactly `cap_dac_read_search,cap_perfmon=ep` on `/usr/bin/btop`, accepted by
   [ADR 0054](../../../docs/adr/0054-resource-monitoring-with-a-shell-panel-and-btop.md). `apply` compares the output of
   `getcap` with that set and fails on any difference. MirrorOS never calls `setcap`.
+- Observed again on 2026-12-25 on the reference VM, installed by configure from `extra`: 1.4.8-1, `pacman -Qkk` with no
+  altered files, and the same file capabilities. A running btop had exactly those two as permitted and effective.
 - `rocm-smi-lib` is an optional dependency of the package and is not delivered (ADR 0054).
 
 ## User configuration
@@ -33,3 +35,6 @@ the file. `update_ms` went from 2100 to 2000 and `proc_reversed` from `true` to 
 file. btop saves its options when it exits, so a theme change discards only those changed since it started or last saved.
 Options missing from the file kept their current value, as with the file MirrorOS creates until btop first saves it.
 The extracted binary had no file capabilities, which do not take part in reading the configuration.
+
+On 2026-12-25 the installed binary, with its capabilities, changed colours live on the reference VM: `theme-set` found
+and signalled it, the process stayed the same and `btop.conf` was unchanged.

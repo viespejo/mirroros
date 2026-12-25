@@ -42,6 +42,18 @@
   [picker record](../capabilities/desktop/compositor/providers/hyprland/UPSTREAM.md#reel-region-picker-story-49-plan-01-05) and
   [Omarchy MIT notice](../capabilities/desktop/compositor/providers/hyprland/capture-extras/LICENSE.omarchy).
 
+## Resource monitoring
+
+- **Projects:** [Omarchy](https://github.com/omacom/omarchy), [Reel/Omareel](https://github.com/omacom/omareel).
+- **License (SPDX):** `MIT`.
+- **Incorporated material:** The hero, column history and label/value pairs of Omarchy's Power panel, and Reel's key
+  hints and fixed footer, adapted into the shell's `bar/widgets/Resources.qml`. The readings, process helper, alerts and
+  btop themes are MirrorOS-owned. Arch's btop is installed unmodified and none of its code is stored.
+- **Notices and provenance:** Omarchy's MIT text remains in the shell's `LICENSE.omarchy`. See the
+  [shell record](../capabilities/desktop/shell/UPSTREAM.md),
+  [Reel MIT notice](../capabilities/desktop/shell/sources.md#reel-mit-notice) and
+  [btop sources](../capabilities/desktop/monitoring/sources.md).
+
 ## Policy
 
 This index covers all externally incorporated material in the repository. Each entry records the project, its SPDX license identifier, the material incorporated into MirrorOS, and a link to a detailed provenance record. Version-specific values belong in that provenance record and are not duplicated in this index.

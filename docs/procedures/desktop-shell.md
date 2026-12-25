@@ -76,11 +76,11 @@ maintainer-authorized `hyprctl reload`; configure does not reload the compositor
 scripted requests use native Quickshell interfaces only; there is no own socket or CLI:
 
 ```bash
-qs ipc -p /usr/share/mirroros/shell call audio toggle     # also open, close; targets bluetooth, network, audio, display, power, clock, weather, worldclock
+qs ipc -p /usr/share/mirroros/shell call audio toggle     # also open, close; targets bluetooth, network, audio, display, power, resources, clock, weather, worldclock
 hyprctl dispatch 'hl.dsp.global("mirroros:panel.audio")'  # GlobalShortcut, appid mirroros
 ```
 
-Global shortcuts are `mirroros:panel.bluetooth`, `panel.network`, `panel.audio`, `panel.display`, `panel.power`, `panel.clock`, `panel.weather`, `panel.worldclock` and
+Global shortcuts are `mirroros:panel.bluetooth`, `panel.network`, `panel.audio`, `panel.display`, `panel.power`, `panel.resources`, `panel.clock`, `panel.weather`, `panel.worldclock` and
 `panel-at-1` to `panel-at-9` (the Nth panel of the focused monitor's right bar section). The globals
 `mirroros:panel.reel` (SUPER+CTRL+PRINT) and `mirroros:panel.camera` (SUPER+CTRL+W) toggle their respective panels.
 The IPC result is
@@ -89,9 +89,9 @@ follow "focused monitor wins": `open` shows the panel on the focused monitor, mo
 closes it wherever it is; `toggle` closes it only when open on the focused monitor; a focus change alone moves
 nothing. Inside an open panel, Tab and Shift+Tab move to the next or previous panel of the same bar section.
 The panel chords are `SUPER+CTRL+B` (Bluetooth), `SUPER+CTRL+N` (network), `SUPER+CTRL+A` (audio), `SUPER+CTRL+D`
-(display), `SUPER+CTRL+P` (power), `SUPER+CTRL+ALT+D` (calendar) and `SUPER+CTRL+ALT+W` (weather). Default positional numbering is Bluetooth 1, network 2, audio 3, display 4,
-power 5; without a Bluetooth adapter its icon is not drawn and the numbering stays network 1, audio 2, display 3,
-power 4. The `bluetooth` and `network` IPC targets expose only `open`, `close` and `toggle`.
+(display), `SUPER+CTRL+P` (power), `SUPER+CTRL+T` ([resources](resource-monitoring.md)), `SUPER+CTRL+ALT+D` (calendar) and `SUPER+CTRL+ALT+W` (weather). Default positional numbering is resources 1, Tailscale 2, Reel 3, Camera 4,
+Bluetooth 5, network 6, audio 7, display 8, power 9. Icons that are not drawn are not counted: without a Bluetooth
+adapter, network is 5, audio 6, display 7 and power 8. The `bluetooth` and `network` IPC targets expose only `open`, `close` and `toggle`.
 Later panels follow the same convention. Panel actions run
 owned commands in `/usr/share/mirroros/hardware/` as the session user; see the
 [hardware procedure](hardware.md).
