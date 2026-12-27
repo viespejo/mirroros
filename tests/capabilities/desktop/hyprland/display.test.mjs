@@ -42,6 +42,7 @@ case "$1" in
         'map(if .name == $name then .[$field] = $value else . end)' "$TEST_DIR/next.json" > "$TEST_DIR/next.tmp"
       mv "$TEST_DIR/next.tmp" "$TEST_DIR/next.json"
     done < <({ grep -oP 'output = "[^"]+", (disabled|scale) = [a-z0-9.]+' <<< "$2" | sed -E 's/^output = "([^"]+)", ([a-z]+) = (.*)$/\\1 \\2 \\3/'
+      grep -oP 'output = "[^"]+", [^}]*?position = "[-0-9]+x[-0-9]+' <<< "$2" | sed -E 's/^output = "([^"]+)", .*position = "(-?[0-9]+)x(-?[0-9]+)$/\\1 x \\2\\n\\1 y \\3/'
       grep -oP 'output = "[^"]+", [^}]*?scale = [0-9.]+' <<< "$2" | sed -E 's/^output = "([^"]+)", .*scale = ([0-9.]+)$/\\1 scale \\2/'; } || true)
     mv "$TEST_DIR/next.json" "$TEST_DIR/pending.json"
     printf '%s' "\${SETTLE_QUERIES:-0}" > "$TEST_DIR/settle"
@@ -258,9 +259,14 @@ test('an unreadable cursor setting leaves the cursor untouched and a malformed r
 });
 
 test('scaling targets the focused display, uses clean presets, and stops at boundaries', () => {
-  for (const [current, direction, expected] of [[1, 'up', 1.25], [1.6, 'down', 1.25], [1.25, 'up', 1.6]]) {
+  for (const [current, direction, expected] of [[1, 'up', 1.25], [1.25, 'up', 1.333333], [1.3333334, 'up', 1.6], [1.6, 'down', 1.333333],
+    [1.3333334, 'down', 1.25], [2, 'up', 2.4]]) {
     const result = run(['scale', direction], [{ ...internal, scale: current }, external]);
     assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.actions, `hl.monitor({ output = "eDP-1", scale = ${expected} }); `);
+  }
+  for (const [size, current, expected] of [[[2880, 1920], 2, 2.133333], [[3440, 1440], 2, 2.5]]) {
+    const result = run(['scale', 'up'], [{ ...internal, width: size[0], height: size[1], scale: current }]);
     assert.equal(result.actions, `hl.monitor({ output = "eDP-1", scale = ${expected} }); `);
   }
   const rounded = run(['scale', 'up'], [{ ...internal, width: 1366, height: 768 }]);
@@ -284,6 +290,102 @@ test('absent focus or invalid scale data has no effect', () => {
     const result = run(['scale', 'up'], monitors);
     assert.equal(result.status, 4);
     assert.equal(result.actions, '');
+  }
+});
+
+// Runs several commands against one session directory; returns the actions of each and the final monitors.
+function session(monitors, steps) {
+  const dir = fixture(monitors);
+  const read = () => JSON.parse(fs.readFileSync(path.join(dir, 'monitors.json'), 'utf8'));
+  try {
+    const actions = steps.map((step) => {
+      if (typeof step === 'function') { fs.writeFileSync(path.join(dir, 'monitors.json'), JSON.stringify(step(read(), dir))); return ''; }
+      fs.rmSync(path.join(dir, 'actions'), { force: true });
+      const result = spawnSync('bash', [path.join(provider, 'display'), ...step], { encoding: 'utf8', env: env(dir) });
+      assert.equal(result.status, 0, `${step.join(' ')}: ${result.stderr}`);
+      return fs.existsSync(path.join(dir, 'actions')) ? fs.readFileSync(path.join(dir, 'actions'), 'utf8') : '';
+    });
+    const file = path.join(dir, 'mirroros-display-layout.json');
+    return { actions, monitors: read(), mode: fs.existsSync(file) ? fs.statSync(file).mode & 0o777 : null };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+const panel = { ...internal, focused: false, refreshRate: 60.033, x: 2752, y: 342, scale: 1.3333334, transform: 0 };
+const msi = { ...external, focused: true, width: 3440, height: 1440, refreshRate: 59.973, x: 0, y: 0, scale: 1.25, transform: 0 };
+const rule = (name, mode, position, scale, prefix = '') =>
+  `hl.monitor({ output = "${name}", ${prefix}mode = "${mode}", position = "${position}", scale = ${scale} }); `;
+const panelRule = (position, prefix, scale = 1.333333) => rule('eDP-1', '1920x1080@60.033', position, scale, prefix);
+const msiRule = (scale, prefix) => rule('HDMI-A-1', '3440x1440@59.973', '0x0', scale, prefix);
+const enable = 'disabled = false, ';
+const restorePanel = 'disabled = false, mirror = "", ';
+
+test('enabling an output keeps its mode, scale and position from description or personal rules', () => {
+  const personal = [{ ...panel, x: -1440, y: 200, scale: 1.5 }, msi];
+  const cases = [
+    [[panel, msi], ['clamshell', 'close'], ['clamshell', 'open'], panelRule('2752x342', restorePanel)],
+    [[panel, msi], ['laptop'], ['laptop'], panelRule('2752x342', restorePanel)],
+    [[panel, msi], ['output', 'eDP-1', 'off'], ['output', 'eDP-1', 'on'], panelRule('2752x342', enable)],
+    [[panel, msi], ['output', 'HDMI-A-1', 'off'], ['output', 'HDMI-A-1', 'on'], msiRule(1.25, enable)],
+    [personal, ['clamshell', 'close'], ['clamshell', 'open'], panelRule('-1440x200', restorePanel, 1.5)],
+    [[{ ...panel, transform: 1 }, msi], ['output', 'eDP-1', 'off'], ['output', 'eDP-1', 'on'],
+      panelRule('2752x342', enable).replace(' })', ', transform = 1 })')],
+  ];
+  for (const [monitors, off, on, expected] of cases) {
+    const result = session(monitors, [off, on]);
+    assert.equal(result.actions[1], expected);
+    assert.equal(result.mode, null);
+  }
+});
+
+test('mirroring keeps the layout of its internal source', () => {
+  const result = run(['mirror'], [panel, msi]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.actions.startsWith(panelRule('2752x342', restorePanel)), result.actions);
+});
+
+test('scaling keeps an attached output beside the right edge with its bottom edge aligned', () => {
+  const laptop = run(['scale', '1.6'], [{ ...panel, focused: true }, { ...msi, focused: false }]);
+  assert.equal(laptop.actions, panelRule('2752x477', '', 1.6));
+  const alone = run(['scale', '1.6'], [{ ...panel, focused: true }]);
+  assert.equal(alone.actions, panelRule('2752x342', '', 1.6));
+  const framework = run(['scale', '1'], [{ ...panel, width: 2880, height: 1920, scale: 2.1333334, y: 252 }, msi]);
+  assert.equal(framework.actions, msiRule(1) + rule('eDP-1', '2880x1920@60.033', '3440x540', 2.133333));
+  // A personal offset between the bottom edges keeps its size relative to the external monitor.
+  assert.equal(run(['scale', '1'], [{ ...panel, y: 222 }, msi]).actions, msiRule(1) + panelRule('3440x480'));
+  for (const [scale, position] of [[1, '3440x630'], [1.6, '2150x90']]) {
+    const result = run(['scale', String(scale)], [panel, msi]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.actions, msiRule(scale) + panelRule(position));
+  }
+  // With the laptop on the left, the external monitor is the attached output and keeps its own bottom edge.
+  assert.equal(run(['scale', '1'], [{ ...panel, x: -1440 }, msi]).actions, msiRule(1).replace('0x0', '0x-288'));
+  // Not beside the right edge, only touching a corner, or mirroring: left alone.
+  for (const other of [{ ...panel, x: 3000 }, { ...panel, y: 1152 }, { ...panel, y: -810 }, { ...panel, mirrorOf: '1' }]) {
+    assert.equal(run(['scale', '1'], [other, msi]).actions, msiRule(1));
+  }
+});
+
+test('an attached output disabled during a scale change returns beside the new edge', () => {
+  for (const [off, on, prefix] of [[['clamshell', 'close'], ['clamshell', 'open'], restorePanel],
+    [['output', 'eDP-1', 'off'], ['output', 'eDP-1', 'on'], enable]]) {
+    const result = session([panel, msi], [off, ['scale', '1.6'], ['scale', '1'], on]);
+    assert.equal(result.actions[2], msiRule(1));
+    assert.equal(result.actions[3], panelRule('3440x630', prefix));
+    assert.equal(result.mode, 0o600);
+  }
+});
+
+test('a stale, malformed or linked layout record is ignored', () => {
+  const closed = [['clamshell', 'close'], ['scale', '1']];
+  const reload = (monitors) => monitors.map((monitor) => (monitor.name === 'HDMI-A-1' ? { ...monitor, scale: 1.25 } : monitor));
+  const write = (content) => (monitors, dir) => { fs.writeFileSync(path.join(dir, 'mirroros-display-layout.json'), content); return monitors; };
+  const link = (monitors, dir) => {
+    const file = path.join(dir, 'mirroros-display-layout.json');
+    fs.renameSync(file, `${file}.target`); fs.symlinkSync(`${file}.target`, file); return monitors;
+  };
+  const evil = JSON.stringify({ 'eDP-1': { x: '0"); os.execute("bad") --', y: 0, from_x: 2752, from_y: 342, anchor: 'HDMI-A-1', anchor_scale: 1 } });
+  for (const change of [reload, link, write('{bad'), write('[]'), write('{"eDP-1": 4}'), write(evil)]) {
+    const result = session([panel, msi], [...closed, change, ['clamshell', 'open']]);
+    assert.equal(result.actions[3], panelRule('2752x342', restorePanel));
   }
 });
 
@@ -364,11 +466,12 @@ test('mutations hold until Hyprland reports the change and fail when it never do
 });
 
 test('absolute scale applies only clean scales to the focused display', () => {
-  for (const [value, expected] of [['2', '2'], ['1.25', '1.25'], ['1.6', '1.6']]) {
+  for (const [value, expected] of [['2', '2'], ['1.25', '1.25'], ['1.33', '1.333333'], ['1.6', '1.6']]) {
     const result = run(['scale', value], [internal, external]);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.actions, `hl.monitor({ output = "eDP-1", scale = ${expected} }); `);
   }
+  assert.equal(run(['scale', '1.33'], [{ ...internal, scale: 1.3333334 }, external]).actions, '');
   const unchanged = run(['scale', '1']);
   assert.equal(unchanged.status, 0, unchanged.stderr);
   assert.equal(unchanged.actions, '');

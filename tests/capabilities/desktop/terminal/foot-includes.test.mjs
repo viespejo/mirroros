@@ -87,7 +87,7 @@ test('the shipped standalone Foot configuration validates with temporary device 
   assert.doesNotMatch(shipped, /^\s*include\s*=/m);
   writeFileSync(recovery, shipped);
   const result = spawnSync(foot, ['--check-config', '--config', recovery,
-    '--override', 'main.font=JetBrainsMono Nerd Font Mono:size=9',
+    '--override', 'main.font=JetBrainsMono Nerd Font Mono:size=11',
     '--override', 'main.pad=14x14 center'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(recovery, 'utf8'), shipped);

@@ -21,9 +21,10 @@ host import revision is unknown; the fixed reference above documents a
 reconstructible source comparison, not that historical import identity.
 
 The guest-approved native choices are `term=foot`, `JetBrainsMono Nerd Font Mono`
-size 9, centered 14x14 padding, disabled bell and cursor blink, 10000 scrollback
+size 11, centered 14x14 padding, disabled bell and cursor blink, 10000 scrollback
 lines and CSI-u Shift+Return / Alt+Shift+Return sequences. The padding supersedes
-the interview's original 4-pixel proposal. These terminal-local choices do not
+the interview's original 4-pixel proposal. Size 11 replaced the original size 9 on 2026-12-24, chosen by the
+maintainer with the screen scales of [ADR 0055](../../../docs/adr/0055-per-target-configure-settings.md). These terminal-local choices do not
 select a global theme, Kitty overlays or a different Wayland session model.
 
 ## Fixed jade palette

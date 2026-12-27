@@ -234,7 +234,7 @@ greeter uses Wayland. No `qt6-wayland` dependency or VM-specific workaround is a
 
 Managed destinations are:
 
-- `~/.config/foot/foot.ini`: Osaka Jade palette, `JetBrainsMono Nerd Font Mono:size=9`, centered 14x14 padding,
+- `~/.config/foot/foot.ini`: Osaka Jade palette, `JetBrainsMono Nerd Font Mono:size=11`, centered 14x14 padding,
   `term=foot`, and CSI-u Shift+Return / Alt+Shift+Return sequences. Foot reads this before its system default.
   The package-owned `/etc/xdg/foot/foot.ini` is deliberately left intact. See
   [terminal provenance and notices](../../capabilities/desktop/terminal/sources.md).
@@ -290,7 +290,7 @@ Managed destinations are:
   one marked block appended to `~/.bashrc`. No `starship.toml` is supplied.
 - `/etc/xdg/mimeapps.list`, `/etc/dconf/profile/user`, `/etc/dconf/db/local.d/00-mirroros-appearance` and
   `/usr/share/mirroros/portal/portal-check`: the single system association file (`inode/directory` to Strata), the
-  system dconf default answering dark, and the read-only session verifier. `dconf update` compiles
+  system dconf defaults (dark, and `Adwaita Sans 9` as interface font), and the read-only session verifier. `dconf update` compiles
   `/etc/dconf/db/local` through `cfg_run` only when the profile or key file changed or the database is missing.
   Configure ensures that the compiled database is readable by the session (`0644`). Configure never starts,
   restarts or reloads portal or user services: portal
@@ -439,6 +439,22 @@ greeter loads it directly with `dofile`, at each configuration load. A general r
 automatic position and scale 1. A specific `Virtual-1` rule requests `1920x1080@60`, automatic position and
 scale 1.6. Any output named `Virtual-1` matches, not only the local QEMU lab. Personal monitor rules load after
 product defaults in the user session; the greeter does not load them. The session also sets `GDK_SCALE=1`.
+
+Three more rules follow the screen, on any machine or connector
+([ADR 0055](../adr/0055-per-target-configure-settings.md)). They match the start of the screen's description and use
+its preferred mode:
+
+| Screen | Scale | Position |
+| --- | --- | --- |
+| Framework Laptop 13 Pro panel | 2.133 | `2752x252` |
+| T14s panel | 1.333 | `2752x342` |
+| MSI MAG342CQR | 1.25 | `0x0` |
+
+The laptop sits to the right of the MSI, with the bottom edges of both screens aligned.
+
+A personal rule replaces one of these only if its `output` names the connector (`eDP-1`) or the description
+(`desc:...`, as reported by `hyprctl monitors all`). Hyprland uses a personal rule with an empty `output` only for
+screens that no other rule matches. Full descriptions can contain a serial number; keep it out of tracked files.
 
 This rule does not configure the live console, kernel framebuffer, firmware or boot menu. Kernel `video=` changes
 are a separate boot-policy decision, not an implicit part of desktop scaling. Configure publishes the files but

@@ -30,7 +30,7 @@ test('layered defaults and theme match the standalone recovery configuration', (
 });
 
 test('Foot uses the reviewed font and padding defaults', () => {
-  assert.match(footText, /^font=JetBrainsMono Nerd Font Mono:size=9$/m);
+  assert.match(footText, /^font=JetBrainsMono Nerd Font Mono:size=11$/m);
   assert.match(footText, /^pad=14x14 center$/m);
 });
 

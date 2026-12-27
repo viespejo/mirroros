@@ -848,7 +848,7 @@ terminal_desktop_entry() {
   cmp "$CFG_SOURCE_ROOT/capabilities/desktop/terminal/foot.ini" "$CFG_TEST_HOME/.config/foot/foot.ini"
   cmp "$CFG_SOURCE_ROOT/capabilities/desktop/terminal/xdg-terminals.list" "$CFG_TEST_HOME/.config/xdg-terminals.list"
   [ "$(grep -v '^#' "$CFG_TEST_HOME/.config/xdg-terminals.list")" = foot.desktop ]
-  grep -q '^font=JetBrainsMono Nerd Font Mono:size=9$' "$CFG_TEST_HOME/.config/foot/foot.ini"
+  grep -q '^font=JetBrainsMono Nerd Font Mono:size=11$' "$CFG_TEST_HOME/.config/foot/foot.ini"
   grep -q '^pad=14x14 center$' "$CFG_TEST_HOME/.config/foot/foot.ini"
   grep -qF '\x1b[13;2u=Shift+Return' "$CFG_TEST_HOME/.config/foot/foot.ini"
   [ -e "$CFG_TEST_INSTALLED/noto-fonts-emoji" ]

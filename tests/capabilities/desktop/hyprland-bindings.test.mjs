@@ -849,6 +849,11 @@ test('session and greeter reload shared monitor rules and session sets GDK scale
         local count = 0
         for _ in pairs(spec) do count = count + 1 end
         assert(count == 4)
+        if spec.output:match('^desc:') then
+          assert(spec.mode == 'preferred')
+          print('desc')
+          return
+        end
         assert(spec.position == 'auto')
         if spec.output == '' then
           assert(spec.mode == 'preferred' and spec.scale == 1)
@@ -864,8 +869,8 @@ test('session and greeter reload shared monitor rules and session sets GDK scale
     end
   `, '-', provider], { input: '', encoding: 'utf8' });
   assert.deepEqual(result.trim().split('\n'), [
-    'GDK_SCALE', 'default', 'Virtual-1', 'GDK_SCALE', 'default', 'Virtual-1',
-    'default', 'Virtual-1', 'default', 'Virtual-1',
+    'GDK_SCALE', 'default', 'desc', 'desc', 'desc', 'Virtual-1', 'GDK_SCALE', 'default', 'desc', 'desc', 'desc', 'Virtual-1',
+    'default', 'desc', 'desc', 'desc', 'Virtual-1', 'default', 'desc', 'desc', 'desc', 'Virtual-1',
   ]);
 });
 

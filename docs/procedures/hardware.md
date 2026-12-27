@@ -192,8 +192,8 @@ run started from a fresh boot, without suspends:
 The `pm_test` failure shows that neither a previous suspend nor the power-off is needed for the GPU fault. With
 `pm_async=0` the kernel handles devices one at a time instead of in parallel; the results suggest that this avoids both
 restore errors, but it does not fix the driver, and three real cycles do not establish reliability. Those three took
-100 to 164 s from entry to exit, against 39 to 48 s before; this includes the time powered off, so the cause is not
-known. The product does not deliver the setting, and it is lost on reboot. The `shutdown` override used on the T14s ([ADR 0023](../adr/0023-recognized-unqualified-targets-and-target-hibernate-mode.md)) is not adopted here because it also
+100 to 164 s from entry to exit, against 39 to 48 s before; this includes the time powered off, and the maintainer
+powered the laptop on later in those cycles. The product does not deliver the setting, and it is lost on reboot. The `shutdown` override used on the T14s ([ADR 0023](../adr/0023-recognized-unqualified-targets-and-target-hibernate-mode.md)) is not adopted here because it also
 failed.
 
 The GPU errors match an upstream report for GFX 11.5 APUs and its proposed patch,
@@ -242,7 +242,8 @@ including runtime changes, from a session-only record. While mirroring, the curs
 avoid a stale cursor image on the mirror output (Hyprland 0.57.0); ending the mirror restores the previous cursor
 setting. The display panel offers the same toggle
 ([ADR 0027](../adr/0027-display-panel-mirror-toggle.md)). For laptop-only, disconnect the external display or use the existing personal native monitor layer;
-these helpers do not introduce a persistent layout editor. Lid close with an external monitor disables only the
+these helpers do not introduce a persistent layout editor. Turning a display on or changing its scale keeps its mode
+and its place. When a scale changes, displays that sit side by side stay attached with their bottom edges aligned. Lid close with an external monitor disables only the
 internal panel; lid open restores it explicitly. Without an external monitor, logind's suspend behavior remains.
 Runtime layout/scale changes disappear on configuration reload or a new session and never rewrite `monitors.lua`
 or `personal-monitors.lua`. A reload, including the one from a theme change, re-enables the internal panel; with the

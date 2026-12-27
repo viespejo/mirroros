@@ -37,8 +37,12 @@ test('GTK retains the Strata-derived family stack', () => {
 test('foot retains the explicit Nerd Font Mono family and size', () => {
   for (const file of ['foot.ini', 'defaults.ini']) {
     const ini = read(`capabilities/desktop/terminal/${file}`);
-    assert.match(ini, /^font=JetBrainsMono Nerd Font Mono:size=9$/m, file);
+    assert.match(ini, /^font=JetBrainsMono Nerd Font Mono:size=11$/m, file);
   }
+});
+
+test('the default interface font matches the shell text base', () => {
+  assert.match(read('capabilities/desktop/portal/00-mirroros-appearance'), /^font-name='Adwaita Sans 9'$/m);
 });
 
 test('SDDM retains the explicit JetBrainsMono Nerd Font family', () => {

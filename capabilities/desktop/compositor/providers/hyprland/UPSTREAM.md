@@ -174,7 +174,8 @@ Command interface (active graphical session required):
   `hyprctl eval`, before the mirror; detaching with a valid record restores the recorded value. If the setting
   cannot be read the cursor is left untouched; if Hyprland accepts the mirror but does not confirm it in time,
   no record is written and software cursors stay until the session reloads its configuration.
-- `display scale up|down` steps the focused output through clean equivalents of 1, 1.25, 1.6, 2, 3 and 4.
+- `display scale up|down` steps the focused output through clean equivalents of 1, 1.25, 1.333, 1.6, 2, 2.133,
+  3 and 4.
 - `display scale <value>` applies an absolute scale (1..4) to the focused output only if it is already clean for
   that mode (whole logical pixels in 1/120 steps, within 0.005 of the request); other values are refused (2).
 - `display output <name> on|off` enables or disables one connector. `off` first detaches outputs mirroring `<name>`
@@ -210,6 +211,18 @@ references only; no upstream code, text-size, DDC, Apple or audit-log path is in
 All actions are runtime-only and disappear on reload or reboot; only the lid-closed state is applied again, by
 `clamshell sync`. No monitor configuration is written, no
 session process is restarted or reloaded, and no persistent layout manager or hotplug watcher is introduced.
+Hyprland merges monitor rules only when their `output` is identical, so a runtime rule for a connector does not
+inherit from a `desc:` rule. `display` therefore passes the mode, position, scale and any rotation that Hyprland
+reports when it enables an output or changes its scale. Other fields set only by a `desc:` rule, such as `vrr` or
+`bitdepth`, are not reported in that form and return with the next reload. Hyprland 0.57.2 (source commit above, read
+on 2026-12-27) keeps the last mode, scale and position of a disabled output, and `hyprctl monitors all` reports them.
+
+When the scale of an output changes, outputs attached to its right edge move to the new edge and keep the distance
+between bottom edges relative to its height, which is zero by default. An output attached to the right edge of another
+keeps its own bottom edge in place when it is scaled (DEC-017, ADR 0055). A disabled output cannot be moved, so its new
+position is kept in `$XDG_RUNTIME_DIR/mirroros-display-layout.json` (mode 0600, session runtime state) and used when it
+is enabled, only while its reported position and the scale of the output beside it still match the record.
+
 Native monitor-rule defaults apply to omitted fields; runtime layout changes are not a backup of personal rules.
 Unsafe connector names and invalid arguments are rejected before mutation; absent hardware is unavailable.
 The explicit restore and mirror-source ordering follow the approved T14s exploration evidence
@@ -331,6 +344,9 @@ Hyprland 0.56.2 Lua API (`/usr/share/hypr/stubs/hl.meta.lua`). No upstream confi
 greeter load the same file with `dofile` on every configuration load. A general rule requests preferred mode,
 automatic position and scale 1; a specific rule requests `Virtual-1` at 1920x1080@60, automatic position and
 scale 1.6. The local QEMU lab advertises that mode, but any other connector with the same name also matches.
+Three `desc:` rules set the scale and position of the Framework Laptop 13 Pro panel, the T14s panel and the MSI
+MAG342CQR (DEC-009 and DEC-017, ADR 0055). Hyprland 0.57.2 matches the start of the description and applies the last
+matching rule, so these follow the general rule. The MSI rule omits the serial number that follows in its description.
 The user session sets `GDK_SCALE=1`; the greeter does not load that setting. No kernel, firmware or live-console
 mode is changed by these rules.
 
