@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpath
 import { isAbsolute, join, posix, resolve } from 'node:path';
 
 export const commitPattern = /^[0-9a-f]{40}$/;
-export const deliveryPaths = ['operations', 'capabilities', 'image/builder'];
+export const deliveryPaths = ['operations', 'capabilities', 'image/builder', 'targets'];
 export const digest = data => createHash('sha256').update(data).digest('hex');
 
 export class MaintenanceError extends Error {

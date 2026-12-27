@@ -42,6 +42,7 @@ make_revision() {
   [ ! -e "$BASE/identity.json" ]
   [ ! -e "$BASE/capabilities" ]
   [ -f "$BASE/current/capabilities/configure-steps" ]
+  [ ! -e "$BASE/current/targets" ]
   [ ! -e "$BASE/current/operations/boot-first" ]
   [ ! -e "$BASE/current/operations/lib/uefi-boot-entry.sh" ]
   [ "$(< "$BASE/operations/boot-first")" = 'boot command' ]
@@ -60,6 +61,8 @@ make_revision() {
   cp "$BATS_TEST_DIRNAME/../../../operations/lib/maintenance-root.sh" "$source/operations/lib/"
   cp "$BATS_TEST_DIRNAME/../../../operations/lib/maintenance/"{main.mjs,approved-input.sh,execution.sh} "$source/operations/lib/maintenance/"
   touch "$source/capabilities/system/maintenance/external-packages.json"
+  mkdir -p "$source/targets/example"
+  printf '{}\n' > "$source/targets/example/target.json"
   revision="$(maintenance_stage_configure "$BASE" "$source" installer "$A")"
   maintenance_activate_revision "$BASE" "$revision"
   [ -x "$BASE/current/operations/maintenance" ]
@@ -68,8 +71,22 @@ make_revision() {
   [ -f "$BASE/current/operations/lib/maintenance/approved-input.sh" ]
   [ -f "$BASE/current/operations/lib/maintenance/execution.sh" ]
   [ -f "$BASE/current/capabilities/system/maintenance/external-packages.json" ]
+  cmp "$source/targets/example/target.json" "$BASE/current/targets/example/target.json"
+  [ "$(stat -c %a "$BASE/current/targets" "$BASE/current/targets/example/target.json")" = $'755\n644' ]
   [ ! -e "$BASE/current/operations/boot-first" ]
   [ -f "$BASE/operations/boot-first" ]
+}
+
+@test "installer delivery rejects targets that is a link or a regular file" {
+  mkdir "$BATS_TEST_TMPDIR/elsewhere"
+  ln -s "$BATS_TEST_TMPDIR/elsewhere" "$BASE/targets"
+  run maintenance_stage_configure "$BASE" "$BASE" installer "$A"
+  [ "$status" -ne 0 ]
+  rm "$BASE/targets"
+  touch "$BASE/targets"
+  run maintenance_stage_configure "$BASE" "$BASE" installer "$A"
+  [ "$status" -ne 0 ]
+  [ ! -e "$BASE/revisions/$A" ]
 }
 
 @test "dirty legacy identity is preserved without mislabeling A as its commit" {

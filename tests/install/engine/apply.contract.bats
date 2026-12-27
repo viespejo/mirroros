@@ -11,6 +11,7 @@ teardown() {
 }
 
 @test "configure success copies the recovery code with normalized modes before execution" {
+  cp -a "$ENGINE_SOURCE_ROOT/targets" "$CODE_ROOT/"
   engine_run
   [ "$ENGINE_STATUS" -eq 0 ]
   [ "$(engine_json format_version)" = 4 ]
@@ -25,6 +26,7 @@ teardown() {
   cmp "$CODE_ROOT/operations/lib/timing.sh" "$code/operations/lib/timing.sh"
   cmp "$RUN_ROOT/target/var/log/mirroros/configure/new-run/configure-run.tsv" "$OUTPUT/configure/configure-run.tsv"
   cmp "$CODE_ROOT/capabilities/lib/common.sh" "$code/capabilities/lib/common.sh"
+  diff -r "$CODE_ROOT/targets" "$code/targets"
   [ "$(readlink "$target/usr/local/bin/mirroros-configure")" = /usr/local/lib/mirroros/current/operations/configure ]
   [ "$(stat -c %a "$code/operations/configure")" = 755 ]
   [ "$(stat -c %a "$code/capabilities/lib/common.sh")" = 644 ]

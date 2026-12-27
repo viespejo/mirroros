@@ -19,7 +19,8 @@ setup() {
   export CALLS="$BATS_TEST_TMPDIR/calls" CONFIGURE_FAIL="$BATS_TEST_TMPDIR/configure-fail"
   export SUDO_USER=test-maintainer SUDO_UID=1000
   mkdir -p "$BASE/revisions/$A/operations" "$ROOT/usr/local/bin" "$INPUTS" \
-    "$CHECKOUT/operations/lib/maintenance" "$CHECKOUT/capabilities/system/maintenance" "$CHECKOUT/image/builder"
+    "$CHECKOUT/operations/lib/maintenance" "$CHECKOUT/capabilities/system/maintenance" "$CHECKOUT/image/builder" \
+    "$CHECKOUT/targets/example"
   ln -s "revisions/$A" "$BASE/current"
   ln -s "$BASE/current/operations/configure" "$ROOT/usr/local/bin/mirroros-configure"
   printf '%s\n' '#!/usr/bin/bash' 'printf "configure\n" >> "$CALLS"' \
@@ -33,6 +34,7 @@ setup() {
   printf '\xff\x00' > "$CHECKOUT/capabilities/data"
   ln -s ../capabilities/data "$CHECKOUT/operations/data"
   printf 'builder\n' > "$CHECKOUT/image/builder/script"
+  printf '{}\n' > "$CHECKOUT/targets/example/target.json"
   if [[ "$BATS_TEST_NAME" == *hyprlock* ]]; then
     maintenance_hyprlock_attended() { :; }
     maintenance_hyprlock_prepare() { test_hyprlock_prepare "$@"; }
@@ -187,6 +189,7 @@ arch_additions_fixture() {
   jq -e --arg b "$CANDIDATE" --arg a "$A" '.status == 0 and .active_revision == $b and .previous_success == $a' "$STATE"
   [ "$(stat -c %a "$STATE" "$SUMMARY" "${SUMMARY%/*}/private/plan.json")" = $'644\n644\n600' ]
   [ "$(stat -c %a "$BASE/current/operations" "$BASE/current/operations/configure" "$BASE/current/capabilities/data")" = $'755\n755\n644' ]
+  cmp "$CHECKOUT/targets/example/target.json" "$BASE/current/targets/example/target.json"
   ! grep -F "$INPUTS" "$SUMMARY"
 }
 
@@ -242,6 +245,48 @@ arch_additions_fixture() {
   [ "$status" -eq 2 ]
   [ ! -e "$CALLS" ]
   jq -e '.step == "inputs" and .status == 2' "$SUMMARY"
+}
+
+# Apply a rewritten manifest whose digest the plan approves, so only the later checks can reject it.
+assert_manifest_rejected() {
+  jq "$@" "$INPUTS/manifest.json" > "$INPUTS/new"
+  mv "$INPUTS/new" "$INPUTS/manifest.json"
+  jq --arg hash "$(maintenance_digest "$INPUTS/manifest.json")" '.staged.sha256 = $hash' "$PLAN" > "$PLAN.new"
+  mv "$PLAN.new" "$PLAN"
+  run apply
+  [ "$status" -eq 2 ]
+  [ ! -e "$CALLS" ]
+  jq -e '.step == "inputs" and .status == 2' "$SUMMARY"
+}
+
+@test "tampered targets cannot substitute for the Git commit tree" {
+  local file="$INPUTS/candidate/targets/example/target.json"
+  printf 'forged\n' > "$file"
+  assert_manifest_rejected --arg hash "$(maintenance_digest "$file")" \
+    '(.entries[] | select(.path == "targets/example/target.json")).sha256 = $hash'
+}
+
+@test "missing targets are rejected even when the manifest omits them" {
+  rm -r "$INPUTS/candidate/targets"
+  assert_manifest_rejected '.entries |= map(select(.path | startswith("targets") | not))'
+}
+
+@test "an extra targets entry is rejected even when the manifest lists it" {
+  local file="$INPUTS/candidate/targets/example/extra"
+  printf 'extra\n' > "$file"
+  assert_manifest_rejected --arg hash "$(maintenance_digest "$file")" \
+    '.entries += [{path:"targets/example/extra",type:"file",executable:false,sha256:$hash}]'
+}
+
+@test "the manifest accepts only the closed list of delivered directories" {
+  local candidate="$CANDIDATE" filter
+  maintenance_manifest_list "$INPUTS/manifest.json" > /dev/null
+  for filter in '.paths -= ["targets"]' '.paths += ["docs"]' '.entries += [{path:"docs",type:"directory"}]' \
+    '.entries += [{path:"targets-extra",type:"directory"}]'; do
+    jq "$filter" "$INPUTS/manifest.json" > "$INPUTS/new"
+    run maintenance_manifest_list "$INPUTS/new"
+    [ "$status" -ne 0 ]
+  done
 }
 
 @test "an explicitly user-managed foreign package is never an approved Arch upgrade target" {

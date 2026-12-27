@@ -553,10 +553,10 @@ maintenance_manifest_list() {
     def path: type == "string" and test("\\A[A-Za-z0-9_.@+/-]+\\z") and
       (split("/") | all(.[]; length > 0 and . != "." and . != ".."));
     select(length == 1) | .[0] | select(keys == ["commit","entries","paths","schema_version"] and
-      .schema_version == 1 and .commit == $commit and .paths == ["operations","capabilities","image/builder"] and
+      .schema_version == 1 and .commit == $commit and .paths == ["operations","capabilities","image/builder","targets"] and
       (.entries | type == "array" and length > 0 and length <= 20000 and
         length == (map(.path) | unique | length) and all(.[];
-          (.path | path and (. == "image" or test("\\A(operations|capabilities|image/builder)(/|\\z)"))) and
+          (.path | path and (. == "image" or test("\\A(operations|capabilities|image/builder|targets)(/|\\z)"))) and
           (if .type == "directory" then keys == ["path","type"]
            elif .type == "file" then keys == ["executable","path","sha256","type"] and
              (.executable | type == "boolean") and (.sha256 | type == "string" and test("\\A[0-9a-f]{64}\\z"))
@@ -643,7 +643,7 @@ maintenance_verify_candidate() (
     printf '%s %s\t%s\0' "$mode" "$oid" "$path" >> "$proof/index-input" || return 1
   done < "$private/manifest.tsv"
   maintenance_git update-index -z --index-info < "$proof/index-input" && partial=$(maintenance_git write-tree) || return 1
-  for path in operations capabilities; do
+  for path in operations capabilities targets; do
     oid=$(maintenance_git rev-parse "$root_tree:$path") && [[ "$(maintenance_git rev-parse "$partial:$path")" == "$oid" ]] || return 1
   done
   oid=$(maintenance_git rev-parse "$image_tree:builder") && [[ "$(maintenance_git rev-parse "$partial:image/builder")" == "$oid" ]] || return 1

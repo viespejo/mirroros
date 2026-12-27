@@ -40,6 +40,7 @@ function fixture(t) {
   put(registryPath, JSON.stringify(registry));
   put('operations/configure', 'original');
   put('image/builder/fixture', 'builder');
+  put('targets/fixture', 'target');
   const a = commit('A');
   put('operations/first', 'intermediate');
   const intermediate = commit('Intermediate');

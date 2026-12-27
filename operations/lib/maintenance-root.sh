@@ -43,6 +43,10 @@ maintenance_copy_configure_payload() {
     install -m 0755 -- "$source/operations/configure" "$destination/operations/configure" &&
     install -m 0644 -- "$source/operations/lib/lifecycle-discovery.sh" "$source/operations/lib/timing.sh" "$destination/operations/lib/" &&
     cp -R -- "$source/capabilities" "$destination/" || return 1
+  # Legacy payloads predate targets/ and must still migrate.
+  if [[ -e "$source/targets" || -L "$source/targets" ]]; then
+    [[ -d "$source/targets" && ! -L "$source/targets" ]] && cp -R -- "$source/targets" "$destination/" || return 1
+  fi
   if [[ -e "$source/operations/maintenance" || -L "$source/operations/maintenance" ]]; then
     [[ -f "$source/operations/maintenance" && ! -L "$source/operations/maintenance" &&
       -d "$source/operations/lib/maintenance" && ! -L "$source/operations/lib/maintenance" ]] || return 1
