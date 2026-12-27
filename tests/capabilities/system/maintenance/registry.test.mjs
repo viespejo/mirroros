@@ -17,11 +17,13 @@ test('the registry has unique packages and valid owning source and identity path
 
 test('every governed external package has an entry for its update mechanism', () => {
   const packages = action => registry.packages.filter(entry => entry.action === action).map(entry => entry.name).sort();
-  assert.deepEqual(packages('configure'), ['heidisql-qt6-bin', 'hyprlock-mirroros', 'mirroros-kanata', 'neovim-remote', 'omasnap', 'sesh-bin', 'strata-bin']);
+  assert.deepEqual(packages('configure'), ['cliamp', 'heidisql-qt6-bin', 'hyprlock-mirroros', 'mirroros-kanata', 'neovim-remote', 'omasnap',
+    'reel', 'reel-hyprland-plugin', 'sesh-bin', 'strata-bin']);
   assert.deepEqual(packages('chrome'), ['google-chrome']);
+  // Recording installs its packages in one transaction from a names=(...) list instead of the shared helpers.
   for (const entry of registry.packages.filter(entry => entry.action === 'configure')) {
     assert.match(readFileSync(new URL(`${entry.owner}/apply`, root), 'utf8'),
-      new RegExp(`^cfg_local_package_(?:ensure|replace) [^\\n]*\\b${entry.name}\\b`, 'm'));
+      new RegExp(`^(?:cfg_local_package_(?:ensure|replace) |names=\\()(?:[^\\n]*[ (])?${entry.name}(?=[ )]|$)`, 'm'));
   }
 });
 
