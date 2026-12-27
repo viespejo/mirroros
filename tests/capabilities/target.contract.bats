@@ -370,7 +370,7 @@ target_containers_fixture() {
   target_containers_fixture
   target_recording_fixture
   target_monitoring_fixture
-  cfg_test_boot_fixture btrfs-limine
+  cfg_test_boot_fixture btrfs-systemd-boot
   run target_run
   [ "$status" -eq 0 ]
   local index=0 step
@@ -401,8 +401,8 @@ target_containers_fixture() {
   [ -f "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/themes/default/LICENSE.omarchy" ]
   cmp "$CFG_SOURCE_ROOT/capabilities/visual/theme/default/backgrounds/1-phase-space-jade.png" \
     "$CFG_TEST_TARGET_ROOT/usr/share/mirroros/themes/default/backgrounds/1-phase-space-jade.png"
-  grep -qxF "arch-chroot $CFG_TEST_TARGET_ROOT limine-update" "$CFG_TEST_CALLS"
-  grep -qxF "KERNEL_CMDLINE[default]=\"$CFG_TEST_CMDLINE quiet splash\"" "$CFG_TEST_TARGET_ROOT/etc/default/limine"
+  grep -qxF "arch-chroot $CFG_TEST_TARGET_ROOT mkinitcpio -p linux" "$CFG_TEST_CALLS"
+  grep -qxF "options $CFG_TEST_CMDLINE quiet splash" "$CFG_TEST_TARGET_ROOT/boot/loader/entries/mirroros.conf"
   bash "$CFG_SOURCE_ROOT/capabilities/desktop/login/install-theme" check "$CFG_SOURCE_ROOT/capabilities/desktop/login/sddm/mirroros" \
     "$CFG_TEST_TARGET_ROOT/usr/share/sddm/themes/mirroros" "English (US)"
   cmp "$CFG_SOURCE_ROOT/capabilities/visual/branding/mirroros-wordmark.svg" \
@@ -469,7 +469,7 @@ target_containers_fixture() {
   cfg_test_no_install
   run grep -qE 'rsvg-convert --width' "$CFG_TEST_CALLS"
   [ "$status" -eq 1 ]
-  run grep -qxF "arch-chroot $CFG_TEST_TARGET_ROOT limine-update" "$CFG_TEST_CALLS"
+  run grep -qxF "arch-chroot $CFG_TEST_TARGET_ROOT mkinitcpio -p linux" "$CFG_TEST_CALLS"
   [ "$status" -eq 1 ]
   ! grep -qE 'systemctl (start|restart)' "$CFG_TEST_CALLS"
 }

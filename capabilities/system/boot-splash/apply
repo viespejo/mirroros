@@ -1,6 +1,6 @@
 #!/usr/bin/bash
-# Prerequisites: validated packages; the visual/branding step completed; a recognized MirrorOS boot configuration
-# (systemd-boot for ext4-systemd-boot and btrfs-rescue, Limine for btrfs-limine) with the ESP mounted at /boot.
+# Prerequisites: validated packages; the visual/branding step completed; a recognized MirrorOS systemd-boot
+# configuration with the ESP mounted at /boot.
 # Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, STEP_DIR and shared helpers.
 # Postconditions: plymouth installed; the MirrorOS Plymouth theme, its selection and the plymouth hook drop-in match
 # their last delivery; the normal boot entry carries quiet and splash exactly once with every other parameter kept;

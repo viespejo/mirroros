@@ -36,11 +36,8 @@ only; its progress, password dialogue and assets are not adopted. The hook order
 
 `plymouth` from `extra` provides the daemon, the script plugin and the `plymouth` mkinitcpio hook. The development
 inspection used `plymouth` 26.134.222-3 (hook `/usr/lib/initcpio/install/plymouth` copies the selected theme
-directory and its `ImageDir`, `/etc/plymouth/plymouthd.conf` and the base plugins into the image) and the pinned
-Limine packages `limine-mkinitcpio-hook` 1.40.0-1 and `limine-snapper-sync` 1.32.1-1 (`limine-update` runs
-`limine-install --no-efi-register` and `limine-mkinitcpio`; `/etc/default/limine` has the highest configuration
-priority; its exit status does not reliably report a failed rebuild). These are observations, not pins; the
-installed versions are recorded in `packages.tsv` of each run.
+directory and its `ImageDir`, `/etc/plymouth/plymouthd.conf` and the base plugins into the image). This is an
+observation, not a pin; the installed versions are recorded in `packages.tsv` of each run.
 
 ## Delivery
 
@@ -49,14 +46,13 @@ installed versions are recorded in `packages.tsv` of each run.
 | Theme | `/usr/share/plymouth/themes/mirroros/mirroros.{plymouth,script}` | MirrorOS, tracked files |
 | Theme selection | `/etc/plymouth/plymouthd.conf` | MirrorOS, tracked file; the comment-only file shipped by `plymouth` 26.134.222-3 is migrated |
 | Hook drop-in | `/etc/mkinitcpio.conf.d/90-mirroros-plymouth.conf` | MirrorOS, tracked file derived from the recognized hook sequence |
-| Kernel parameters | `options` of `/boot/loader/entries/mirroros.conf`, or `KERNEL_CMDLINE[default]` of `/etc/default/limine` | Base installation plus the `quiet splash` overlay |
+| Kernel parameters | `options` of `/boot/loader/entries/mirroros.conf` | Base installation plus the `quiet splash` overlay |
 | Regeneration state | `/var/lib/mirroros/configure/boot-splash.state` | MirrorOS |
 | Delivery records | `/var/lib/mirroros/configure/delivered/` | MirrorOS |
 
-The drop-in repeats the recognized base sequence (the distribution `HOOKS` of `/etc/mkinitcpio.conf` for
-systemd-boot, the installer's `10-mirroros-limine.conf` for Limine) with `plymouth` after `systemd` (or `udev`) and
-before `filesystems`. When the base sequence changes, the intact previous drop-in is updated and the images are
-regenerated once.
+The drop-in repeats the recognized base sequence (the distribution `HOOKS` of `/etc/mkinitcpio.conf`) with
+`plymouth` after `systemd` (or `udev`) and before `filesystems`. When the base sequence changes, the intact previous
+drop-in is updated and the images are regenerated once.
 
 The regeneration identity is the SHA256 of the scheme, the delivered theme, selection, drop-in and symbol PNG,
 and the resulting command line. It is recorded as `mirroros-boot-splash` in `sources.tsv` and in the state file as

@@ -393,7 +393,7 @@ Managed destinations are:
   [login sources](../../capabilities/desktop/login/sources.md).
 - `/usr/share/plymouth/themes/mirroros/`, `/etc/plymouth/plymouthd.conf` and
   `/etc/mkinitcpio.conf.d/90-mirroros-plymouth.conf`: the static Plymouth theme, its selection and the hook
-  drop-in; the boot entry or `/etc/default/limine` gains `quiet splash`. See
+  drop-in; the boot entry gains `quiet splash`. See
   [Boot splash overlay](#boot-splash-overlay).
 - `/usr/share/mirroros/shell`: the shell runtime, published as one manifest-checked tree; `/etc/systemd/user/
   mirroros-shell.service`: its user unit; `~/.config/systemd/user/graphical-session.target.wants/mirroros-shell.service`:
@@ -516,15 +516,16 @@ checkpoint, not just the mechanism tests.
 ### Boot splash overlay
 
 `system/boot-splash` changes only a recognized MirrorOS boot configuration: the shipped systemd-boot entries and
-preset (`ext4-systemd-boot`, `btrfs-rescue`) or the shipped `/etc/default/limine` and hook drop-in
-(`btrfs-limine`). Inspected files are parsed as data before anything is written; an ambiguous boot loader, an
-unknown hook override, a link, an edited entry or a local Plymouth theme selection is preserved and fails the step
-with outcome `4`. The ESP must be mounted at `/boot`.
+preset (`ext4-systemd-boot`, `btrfs-systemd-boot`). Inspected files are parsed as data before anything is written; a
+missing boot entry, an unknown hook override, a link, an edited entry or a local Plymouth theme selection is
+preserved and fails the step with outcome `4`. Any other file in `/etc/mkinitcpio.conf.d/` that sets `HOOKS` is an
+unknown override, even when a retired boot layout left it there, because `mkinitcpio` still reads it. Files of another
+boot loader are ignored. The ESP must be mounted at `/boot`.
 
 Only `quiet` and `splash` are appended; root, subvolume, zswap and resume parameters keep their values. The
 systemd-boot fallback entry keeps the base command line and is the menu path without the splash. Boot images are
-regenerated with `mkinitcpio -p linux` (systemd-boot) or `limine-update` (Limine) only when a managed input changed
-or an earlier regeneration is still pending in `/var/lib/mirroros/configure/boot-splash.state`. Completion is
+regenerated with `mkinitcpio -p linux` only when a managed input changed or an earlier regeneration is still pending
+in `/var/lib/mirroros/configure/boot-splash.state`. Completion is
 recorded only after the effective parameters, the referenced boot files and the theme inside each normal boot image
 are checked; a failed or interrupted regeneration stays pending and is retried by the next run. Configure never
 reboots. See the [greeter and Plymouth procedure](greeter-plymouth.md) for diagnostics and recovery, and its

@@ -7,6 +7,8 @@ if [[ "${CFG_TEST_MKINITCPIO_FAIL:-0}" == 1 ]]; then
   printf '==> ERROR: simulated mkinitcpio failure\n' >&2
   exit 1
 fi
+# A rebuild that reports success without producing its images.
+[[ "${CFG_TEST_MKINITCPIO_SILENT_FAIL:-0}" != 1 ]] || { printf '==> ERROR: simulated silent failure\n' >&2; exit 0; }
 initramfs-fixture "$root" /boot/initramfs-linux.img
 if grep -qF 'fallback_image="/boot/initramfs-linux-fallback.img"' "$root/etc/mkinitcpio.d/linux.preset"; then
   initramfs-fixture "$root" /boot/initramfs-linux-fallback.img

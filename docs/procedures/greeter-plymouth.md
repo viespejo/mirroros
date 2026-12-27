@@ -35,7 +35,7 @@ by [ADR 0019](../adr/0019-shared-symbol-and-live-splash.md); the greeter layout 
 ## Live splash preparation and recovery
 
 The live profile declares official-repository `plymouth`. Construction installs `librsvg` only in the build
-container, copies read-only `/profile` to `/live-profile` after the Limine payload is ready, renders and validates
+container, copies read-only `/profile` to `/live-profile` after the pinned Archiso check, renders and validates
 the shared branding delivery with `install-assets`, and copies the exact shared Plymouth theme and selection
 configuration from the captured capabilities snapshot. `mkarchiso` uses only the writable copy. No configure
 command runs on live, and preparation failure blocks construction with stage diagnostics retained. Details:
@@ -93,13 +93,11 @@ Configure then adds the splash overlay; the plan, its `kernel_cmdline` and the b
 | Storage option | Boot loader | Overlay written by configure | Regeneration |
 |---|---|---|---|
 | `ext4-systemd-boot` | systemd-boot | `quiet splash` appended to `options` of `/boot/loader/entries/mirroros.conf`; the fallback entry keeps the base line | `mkinitcpio -p linux` (default and fallback images) |
-| `btrfs-rescue` | systemd-boot | As above; `rootflags=subvol=@` is kept | `mkinitcpio -p linux` |
-| `btrfs-limine` | Limine | `quiet splash` appended to `KERNEL_CMDLINE[default]` in `/etc/default/limine`; `limine.conf` is rewritten only by the tool | `limine-update` |
+| `btrfs-systemd-boot` | systemd-boot | As above; `rootflags=subvol=@` is kept | `mkinitcpio -p linux` |
 
-All three also receive `/etc/mkinitcpio.conf.d/90-mirroros-plymouth.conf` and the theme files. Root UUID,
+Both also receive `/etc/mkinitcpio.conf.d/90-mirroros-plymouth.conf` and the theme files. Root UUID,
 subvolume, `zswap.enabled=0`, `resume=` and `resume_offset=` keep their values; no `loglevel` or other logging
-parameter is added. Limine snapshot entries created before the overlay keep their command line and are never
-edited; snapshots taken later copy the current entry. The editor, timeout, boot loader and Secure Boot policy are
+parameter is added. The editor, timeout, boot loader and Secure Boot policy are
 unchanged. See [Boot splash overlay](configure.md#boot-splash-overlay) for recognition and conflicts.
 
 ## Applying to an existing installation
@@ -150,16 +148,11 @@ the outcome and `configure.log`.
 - **systemd-boot without splash:** select `MirrorOS (fallback initramfs)` in the boot menu (press a key during the
   timeout). It keeps the base command line without `splash`; it boots the fallback initramfs without
   `autodetect`. The `editor no` policy stays in force; do not enable the editor to remove the splash.
-- **Limine without splash:** the pinned Limine tools keep the menu editor enabled
-  ([engine, Limine options](../../contracts/installation-engine.md#mapping-of-bootloader_options)). Select the
-  normal entry, edit it, remove `splash` (and `quiet` if desired) from `cmdline:` for this boot only, and boot it.
-  Do not use a snapshot entry for this: it boots an older root.
 - **Independent rescue path:** boot the MirrorOS live medium, mount the installed root at `/mnt` (Btrfs:
-  `-o subvol=@`) and the ESP at `/mnt/boot`. For systemd-boot remove ` quiet splash` from the `options` line of
-  `/mnt/boot/loader/entries/mirroros.conf`; for Limine remove them from `KERNEL_CMDLINE[default]` in
-  `/mnt/etc/default/limine` and run `arch-chroot /mnt limine-update`. To also drop the hook, move
-  `/mnt/etc/mkinitcpio.conf.d/90-mirroros-plymouth.conf` aside and regenerate (`arch-chroot /mnt mkinitcpio -p linux`
-  or `limine-update`). This is a diagnostic state, not a supported opt-out: the next configure run restores the
+  `-o subvol=@`) and the ESP at `/mnt/boot`. Remove ` quiet splash` from the `options` line of
+  `/mnt/boot/loader/entries/mirroros.conf`. To also drop the hook, move
+  `/mnt/etc/mkinitcpio.conf.d/90-mirroros-plymouth.conf` aside and regenerate (`arch-chroot /mnt mkinitcpio -p linux`).
+  This is a diagnostic state, not a supported opt-out: the next configure run restores the
   overlay. `boot-splash.state` may still read `complete` meanwhile; configure checks the effective entry, not the
   state, so the restore rewrites only what was removed.
 
@@ -173,10 +166,10 @@ or `5`. In every case the state stays `pending` and the next run rebuilds once m
 automatically.
 
 1. Read the step's lines in `configure.log` of the failed run; resolve the cause (ESP not mounted or full, a
-   mkinitcpio hook error, a missing Limine tool).
+   mkinitcpio hook error).
 2. Do not reboot while the state is `pending` unless necessary: the normal image may be incomplete.
 3. Rerun configure. If the system no longer boots normally, use the systemd-boot fallback entry, or the live medium:
-   mount as above, regenerate with `arch-chroot /mnt mkinitcpio -p linux` or `arch-chroot /mnt limine-update`, boot,
+   mount as above, regenerate with `arch-chroot /mnt mkinitcpio -p linux`, boot,
    then rerun configure so that it verifies the images and records completion.
 
 A boot image changed behind configure (for example rebuilt without the hook) fails the step's postcondition with

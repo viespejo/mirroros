@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# system/boot-splash through the configure entry point, in both contexts and all three storage options, with doubles.
+# system/boot-splash through the configure entry point, in both contexts and both storage options, with doubles.
 load ../../support
 
 setup() {
@@ -27,9 +27,8 @@ splash_run() {
 
 # Tool lookups (command -v) during validation are not invocations.
 invocations() { grep -v 'command -v' "$CFG_TEST_CALLS" || true; }
-regenerations() { invocations | grep -cE '(^| )(mkinitcpio -p linux|limine-update)$' || true; }
+regenerations() { invocations | grep -cE '(^| )mkinitcpio -p linux$' || true; }
 entry() { sed -n 's/^options //p' "$ROOT/boot/loader/entries/$1"; }
-limine_default() { sed -n 's/^KERNEL_CMDLINE\[default\]="\(.*\)"$/\1/p' "$ROOT/etc/default/limine"; }
 image_has_theme() { grep -qxF ./usr/share/plymouth/themes/mirroros/mirroros.script "$ROOT$1" && grep -qxF usr/share/mirroros/branding/mirroros-symbol.png "$ROOT$1"; }
 state() { cat "$ROOT/var/lib/mirroros/configure/boot-splash.state"; }
 
@@ -89,37 +88,33 @@ splash_assert_unchanged_rerun() {
   splash_assert_unchanged_rerun
 }
 
-@test "btrfs-limine in target context updates the authoritative defaults and keeps snapshot entries" {
-  local snapshots
+@test "btrfs-systemd-boot in target context with hibernation keeps the subvolume and resume parameters" {
   splash_target
-  cfg_test_boot_fixture btrfs-limine
-  snapshots="$(sed -n '/^\/\/Snapshots$/,$p' "$ROOT/boot/limine.conf")"
+  cfg_test_boot_fixture btrfs-systemd-boot
   run splash_run
   [ "$status" -eq 0 ]
-  [ "$(limine_default)" = "$CFG_TEST_CMDLINE quiet splash" ]
-  grep -qxF 'ESP_PATH="/boot"' "$ROOT/etc/default/limine"
-  grep -qxF 'SKIP_UEFI=yes' "$ROOT/etc/default/limine"
-  grep -qxF "    cmdline: $CFG_TEST_CMDLINE quiet splash" "$ROOT/boot/limine.conf"
-  [ "$snapshots" = "$(sed -n '/^\/\/Snapshots$/,$p' "$ROOT/boot/limine.conf")" ]
-  grep -qxF 'HOOKS=(base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems sd-btrfs-overlayfs fsck)' \
-    "$ROOT/etc/mkinitcpio.conf.d/90-mirroros-plymouth.conf"
-  grep -qxF 'HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems sd-btrfs-overlayfs fsck)' \
-    "$ROOT/etc/mkinitcpio.conf.d/10-mirroros-limine.conf"
-  grep -qxF "arch-chroot $CFG_TEST_TARGET_ROOT limine-update" "$CFG_TEST_CALLS"
-  run grep -qF 'mkinitcpio -p' "$CFG_TEST_CALLS"
-  [ "$status" -eq 1 ]
-  image_has_theme /boot/4d1f6c2a9e8b4c7d8e9f0a1b2c3d4e5f/linux/initramfs-linux
+  [ "$(entry mirroros.conf)" = "$CFG_TEST_CMDLINE quiet splash" ]
+  [[ "$(entry mirroros.conf)" == *' resume=UUID='*' resume_offset='*' rootflags=subvol=@ '* ]]
+  [ "$(entry mirroros-fallback.conf)" = "$CFG_TEST_CMDLINE" ]
+  grep -qxF "arch-chroot $CFG_TEST_TARGET_ROOT mkinitcpio -p linux" "$CFG_TEST_CALLS"
+  image_has_theme /boot/initramfs-linux.img
   [[ "$(state)" =~ ^complete\  ]]
   splash_assert_unchanged_rerun
 }
 
-@test "btrfs-limine in running context without hibernation converges and reruns unchanged" {
-  cfg_test_boot_fixture btrfs-limine false
+@test "leftover Limine files beside a valid systemd-boot layout are ignored and kept" {
+  local leftovers
+  cfg_test_boot_fixture btrfs-systemd-boot false
+  mkdir -p "$ROOT/etc/default"
+  printf 'KERNEL_CMDLINE[default]="$(id)"\n' > "$ROOT/etc/default/limine"
+  printf 'timeout: 3\n' > "$ROOT/boot/limine.conf"
+  leftovers="$(sha256sum "$ROOT/etc/default/limine" "$ROOT/boot/limine.conf")"
   run splash_run
   [ "$status" -eq 0 ]
-  [ "$(limine_default)" = "$CFG_TEST_CMDLINE quiet splash" ]
-  [[ "$(limine_default)" != *resume* ]]
-  grep -qxF 'limine-update' "$CFG_TEST_CALLS"
+  [ "$(entry mirroros.conf)" = "$CFG_TEST_CMDLINE quiet splash" ]
+  [[ "$(entry mirroros.conf)" != *resume* ]]
+  grep -qxF 'mkinitcpio -p linux' "$CFG_TEST_CALLS"
+  [ "$leftovers" = "$(sha256sum "$ROOT/etc/default/limine" "$ROOT/boot/limine.conf")" ]
   splash_assert_unchanged_rerun
 }
 
@@ -188,8 +183,7 @@ splash_conflict() {
 }
 
 # shellcheck disable=SC2016 # Each change is evaluated by splash_conflict against its fresh fixture ROOT.
-@test "ambiguous, unsupported or locally changed boot configurations are preserved and reported" {
-  splash_conflict ext4-systemd-boot 'mkdir -p "$ROOT/etc/default"; printf x > "$ROOT/etc/default/limine"' 'the boot loader is ambiguous'
+@test "unsupported or locally changed boot configurations are preserved and reported" {
   splash_conflict ext4-systemd-boot 'rm -r "$ROOT/boot/loader"' 'no MirrorOS boot configuration'
   splash_conflict ext4-systemd-boot 'printf "sort-key a\n" >> "$ROOT/boot/loader/entries/mirroros.conf"' 'differs from the shipped MirrorOS entry structure'
   splash_conflict ext4-systemd-boot 'mv "$ROOT/boot/loader/entries/mirroros.conf" "$ROOT/boot/entry"; ln -s ../../entry "$ROOT/boot/loader/entries/mirroros.conf"' 'differs from the shipped MirrorOS entry structure'
@@ -200,13 +194,11 @@ splash_conflict() {
   splash_conflict ext4-systemd-boot 'printf "HOOKS=(base\n  systemd)\n" >> "$ROOT/etc/mkinitcpio.conf"' 'no single-line HOOKS'
   splash_conflict ext4-systemd-boot 'sed -i "s/^HOOKS=(base systemd/HOOKS=(base systemd plymouth/" "$ROOT/etc/mkinitcpio.conf"' 'already lists plymouth'
   splash_conflict ext4-systemd-boot 'sed -i "s/^HOOKS=.*/HOOKS=(base autodetect block filesystems fsck)/" "$ROOT/etc/mkinitcpio.conf"' 'neither systemd nor udev'
-  splash_conflict btrfs-limine 'rm "$ROOT/etc/mkinitcpio.conf.d/10-mirroros-limine.conf"' '10-mirroros-limine.conf is missing'
-  splash_conflict btrfs-limine 'sed -i "s/ fsck)/)/" "$ROOT/etc/mkinitcpio.conf.d/10-mirroros-limine.conf"' 'differs from the hook drop-in'
-  splash_conflict btrfs-limine 'printf "KERNEL_CMDLINE[linux-lts]+=\"x\"\n" >> "$ROOT/etc/default/limine"' 'differs from the shipped MirrorOS structure'
-  splash_conflict btrfs-limine 'sed -i "s/ESP_PATH=.*/ESP_PATH=\"\/efi\"/" "$ROOT/etc/default/limine"' 'differs from the shipped MirrorOS structure'
-  splash_conflict btrfs-limine 'printf "KERNEL_CMDLINE[default]+=\"\$(id)\"\n" >> "$ROOT/etc/default/limine"' 'differs from the shipped MirrorOS structure'
-  splash_conflict btrfs-limine 'export CFG_TEST_ESP_MOUNTED=0' 'The ESP is not mounted'
-  splash_conflict btrfs-limine 'export CFG_TEST_MISSING_TOOLS=limine-update; splash_target; cfg_test_boot_fixture btrfs-limine' 'limine-update is not installed'
+  splash_conflict btrfs-systemd-boot 'rm -r "$ROOT/boot/loader"; mkdir -p "$ROOT/etc/default"; printf "ESP_PATH=\"/boot\"\n" > "$ROOT/etc/default/limine"; printf "timeout: 3\n" > "$ROOT/boot/limine.conf"' 'no MirrorOS boot configuration'
+  splash_conflict btrfs-systemd-boot 'mkdir -p "$ROOT/etc/mkinitcpio.conf.d"; printf "HOOKS=(base systemd block filesystems sd-btrfs-overlayfs fsck)\n" > "$ROOT/etc/mkinitcpio.conf.d/10-mirroros-limine.conf"' '10-mirroros-limine.conf overrides HOOKS'
+  splash_conflict btrfs-systemd-boot 'sed -i "s/^options .*/& \$(id)/" "$ROOT/boot/loader/entries/mirroros.conf"' 'differs from the shipped MirrorOS entry structure'
+  splash_conflict btrfs-systemd-boot 'export CFG_TEST_ESP_MOUNTED=0' 'The ESP is not mounted'
+  splash_conflict btrfs-systemd-boot 'export CFG_TEST_MISSING_TOOLS=mkinitcpio; splash_target; cfg_test_boot_fixture btrfs-systemd-boot' 'mkinitcpio is not installed'
 }
 
 @test "a failed regeneration stays pending, keeps its diagnostics and is retried by the next run" {
@@ -225,10 +217,10 @@ splash_conflict() {
 }
 
 @test "a regeneration that reports success without the theme is not success and stays retryable" {
-  cfg_test_boot_fixture btrfs-limine
-  CFG_TEST_LIMINE_SILENT_FAIL=1 run splash_run --output "$CFG_TEST_DIR/silent"
+  cfg_test_boot_fixture btrfs-systemd-boot
+  CFG_TEST_MKINITCPIO_SILENT_FAIL=1 run splash_run --output "$CFG_TEST_DIR/silent"
   [ "$status" -eq 4 ]
-  grep -qF 'limine-mkinitcpio not found' "$CFG_TEST_DIR/silent/configure.log"
+  grep -qF 'simulated silent failure' "$CFG_TEST_DIR/silent/configure.log"
   grep -qF 'the regeneration stays pending' "$CFG_TEST_DIR/silent/configure.log"
   [[ "$(state)" =~ ^pending\  ]]
   run splash_run
