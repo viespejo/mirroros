@@ -101,8 +101,9 @@ shortcut keys from the take's input data.
    commit. Update both recipes, the patch series, `sources.md` and the tests together.
 2. Run the [recording tests](../../tests/capabilities/desktop/recording/). Set `REEL_SOURCE_ARCHIVE` to the pinned
    archive so the patch series is applied to the real source.
-3. Before configuring a native host: confirm a snapshot entry in Limine, write down the expected changes and the
-   rollback, and run `sudo` only in a tmux window. Then run configure twice; the second run must change nothing.
+3. Before configuring a native host: confirm a Snapper snapshot and bootable rescue media, write down the expected
+   changes and the rollback, and run `sudo` only in a tmux window. Then run configure twice; the second run must
+   change nothing.
 4. Repeat the attended checks: a monitor, window and area take, audio, webcam, zoom, export, and a take with clicks and
    shortcuts while typing a dummy phrase. Check that `input.jsonl` has only keys pressed with Ctrl, Alt or Super.
 
@@ -114,7 +115,9 @@ sudo pacman -U ~/.cache/mirroros/reel/reel-<version>-x86_64.pkg.tar.zst
 
 To remove Reel, unload the plugin with `hyprctl plugin unload /usr/lib/reel/reel-capture-exclude.so`, then run
 `sudo pacman -R reel reel-hyprland-plugin`. This keeps your takes and settings, and does not revert the shell and
-Hyprland files. For a full rollback, boot the earlier snapshot from Limine. Running configure installs Reel again.
+Hyprland files. For a full rollback, boot rescue media and restore `@` from the earlier Snapper snapshot. The
+kernel and initramfs on the ESP are not part of the snapshot, so the initramfs may need to be regenerated. Running
+configure installs Reel again.
 
 ## Validation status
 

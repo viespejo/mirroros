@@ -889,8 +889,8 @@ Chrome's update path is governed by [ADR 0032](adr/0032-chrome-supply-chain-and-
 
 **Given** ADRs 0003, 0008, and 0009 route obligations to the former Story 3.2
 **When** this story is complete
-**Then** the AUR and upstream revisions of the two Limine snapshot tools remain pinned and reviewed, and their post-installation update path is documented
-**And** that path preserves source review and unprivileged builds under ADR 0039, which supersedes only ADR 0008's installed-system Limine update path.
+**Then** the obligations for the two Limine snapshot tools are closed by [ADR 0052](adr/0052-btrfs-systemd-boot-default-and-limine-retirement.md), which retired them
+**And** no pinned recipe or update path for them remains in maintenance.
 
 **Given** Gradle dependencies are pinned by version only
 **When** this story is complete

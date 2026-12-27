@@ -38,3 +38,7 @@ MirrorOS must update an existing installation without reinstalling. Official Arc
 - A failure before activation leaves A selected but may leave a partially changed system. Verification and safe resume are explicit, not rollback guarantees.
 - `system/maintenance` provides installed maintenance dependencies through configure rather than expanding the base installation. `checkupdates` provides preflight without refreshing the system sync databases.
 - The [maintenance contract](../../contracts/maintenance.md) defines interfaces, formats and statuses. The [maintenance procedure](../procedures/maintenance.md) defines approvals, stop points and recovery. The [Story 4.7 decisions](../technical-interviews/story-4-7-system-maintenance_plan.md) provide rationale and qualification scenarios.
+
+## Superseded by
+
+Partially superseded by [ADR 0052](0052-btrfs-systemd-boot-default-and-limine-retirement.md), which ends the Limine action and its package sets. The rest of this decision is unchanged.

@@ -343,7 +343,7 @@ MirrorOS exposes no remote product API and introduces no application-specific au
 **Package and artifact trust:**
 
 - Signed official Arch repositories are the default package source.
-- AUR packages may be installed through `yay` only after explicit `PKGBUILD` review and unprivileged build. Installed-system Limine updates instead use the reviewed package-set path in [ADR 0039](adr/0039-installed-system-maintenance-boundary.md).
+- AUR packages may be installed through `yay` only after explicit `PKGBUILD` review and unprivileged build.
 - Package provenance records source class, repository or recipe identity, version, and relevant verification evidence.
 - Chaotic-AUR remains disabled.
 - CachyOS packages and repositories remain experimental pending an ADR and validation.
@@ -1280,7 +1280,7 @@ Shared lifecycle behavior enters `operations/lib/` only after multiple commands 
 
 `mirroros-configure` resolves through `/usr/local/lib/mirroros/current`. Immutable revisions are root-owned; activate B atomically only after configure succeeds. A one-time legacy migration preserves the installer payload as A and leaves boot-first in place. Retain active, previous successful, and unresolved failed-attempt revisions. Root owns atomic maintenance state and attempt evidence; the operator can read state and redacted summaries. Resume only safe recorded actions without automatic rollback, repeated completed upgrades, or reboot.
 
-Official packages follow a full Arch upgrade. A registry routes MirrorOS-managed external packages through their owning update paths; user-managed foreign packages are only reported. Existing Limine installations use reviewed immutable package sets until they are migrated ([ADR 0052](adr/0052-btrfs-systemd-boot-default-and-limine-retirement.md)). Daily deduplicated user notices recommend maintenance without applying changes; normal notices respect Do Not Disturb. See the [contract](../contracts/maintenance.md) for formats and statuses and the [procedure](procedures/maintenance.md) for approvals, restarts and recovery without an agent.
+Official packages follow a full Arch upgrade. A registry routes MirrorOS-managed external packages through their owning update paths; user-managed foreign packages are only reported. Maintenance supports only systemd-boot installations ([ADR 0052](adr/0052-btrfs-systemd-boot-default-and-limine-retirement.md)). Daily deduplicated user notices recommend maintenance without applying changes; normal notices respect Do Not Disturb. See the [contract](../contracts/maintenance.md) for formats and statuses and the [procedure](procedures/maintenance.md) for approvals, restarts and recovery without an agent.
 
 [ADR 0040](adr/0040-hyprlock-abi-transition.md) narrowly permits one coordinated archive-only transaction for the full official upgrade and the reviewed local locker when a `hyprlock-mirroros` ABI blocker is proven. [ADR 0041](adr/0041-hyprlock-transition-dependency-additions.md) extends that boundary only for verified official dependencies selected by the full resolver and assigned their dependency reasons in the same transaction. The additions path uses a protected local-only source, a preseeded cache and a read-only reviewed sync view, with the live local database and package-manager lock preserved. Removals remain forbidden. Only an installed A that supports the exact closed action may authorize it; candidate B cannot extend A's authority. Planning emits the additions action only if the active runner advertises its schema and all reviewed inputs are available. Trusted delivery to already-blocked installations and qualification of the installed runner remain separate. The ordinary package paths and the activation boundary remain unchanged.
 
@@ -1426,7 +1426,7 @@ Components communicate through arguments, explicit structured files, stdout, std
 - Native Arch installation commands as the selected installation engine ([ADR 0002](adr/0002-installation-engine-selection.md)), behind `install/engine/apply` once it is populated.
 - Archinstall JSON/CLI only as evidence inside its non-production prototype.
 - QEMU/KVM and OVMF through `vm/reference/`.
-- AUR through reviewed `PKGBUILD` workflows and `yay`, except where a governing ADR selects a dedicated path, including the installed-system Limine package set under ADR 0039.
+- AUR through reviewed `PKGBUILD` workflows and `yay`, except where a governing ADR selects a dedicated path.
 - Git hosting for explicitly declared external configuration repositories.
 - CachyOS only through a future accepted ADR and isolated experiment.
 

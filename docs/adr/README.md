@@ -33,7 +33,7 @@ is Accepted. It allows exploratory, non-qualifying installation on the Framework
 
 [ADR 0052: Btrfs with systemd-boot by Default and Limine Retirement](0052-btrfs-systemd-boot-default-and-limine-retirement.md)
 is Accepted. It partially supersedes ADRs 0003, 0009 and 0022: Btrfs with systemd-boot becomes the default and Limine is
-retired in steps. ADR 0039's Limine path stays in force until existing installations are migrated.
+retired in steps. It also ends the Limine action of ADR 0039.
 
 ## Recognized unqualified targets extension
 

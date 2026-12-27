@@ -40,6 +40,9 @@ ADR 0009 allows this decision to be revisited when maintaining three options cos
 - An upstream server error stopped one ISO build on the same day.
 - [ADR 0003](0003-storage-and-recovery-baseline.md) records recovery of both prototype damages, and one resumed hibernation cycle, with Btrfs and systemd-boot in the reference VM.
 - Limits: an installation of this option from the current ISO was still running in the reference VM when this record was written. Nothing here establishes behavior on physical hardware.
+- Migration of the existing T14s installation, 2026-12-25 to 2026-12-27: the preserved Limine entry, the systemd-boot entry, its fallback entry, and the other system's entry all booted. One hibernation cycle resumed with the same boot ID before Limine was removed.
+- Maintenance then completed on the migrated system on 2026-12-27 (candidate `3412719`, 104 Arch updates, status `0`, no Limine action). The updated system booted with kernel `7.3.11-arch1-2` and resumed from one more hibernation cycle. This meets the conditions for the third retirement step.
+- The remaining Limine files and firmware entry were deleted afterwards. The other system's entry did not change. The system booted normally after that deletion, on 2026-12-27 at 21:36. Limit: restoring a snapshot from rescue media was not tested on this machine.
 
 ## Decision
 

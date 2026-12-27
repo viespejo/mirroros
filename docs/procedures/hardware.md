@@ -699,8 +699,8 @@ Useful local diagnostics (inspect privately; do not export raw device/profile/jo
   authentication, DNS and route acceptance must not enter configure logs.
 
 If rollback is needed, stop applying changes and preserve sanitized failure evidence. From independent rescue
-media or a known-good boot/snapshot entry, inspect the pre-change Snapper snapshot and follow the installation's
-native Btrfs/Limine recovery procedure; select the verified pre-change root only after explicit confirmation.
+media, inspect the pre-change Snapper snapshot and restore `@` from it only after explicit confirmation. The kernel
+and initramfs on the ESP are not part of the snapshot, so the initramfs may need to be regenerated.
 For non-Snapper storage, use the external backup/rescue path instead of assuming snapshot rollback is available.
 Restore the separately backed-up user files as that user after reviewing exactly what will be overwritten.
 Review package/file/unit state and reboot or re-login under supervision; never restart logind to recover a session.
