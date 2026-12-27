@@ -16,7 +16,7 @@ import { writeFileSync } from 'node:fs';
 writeFileSync(process.env.UEFI_TEST_STATE, JSON.stringify({
   order: ['0003', '0002', '0001'],
   entries: [
-    { id: '0001', label: 'Limine MirrorOS', guid: process.env.UEFI_TEST_ESP_GUID, path: '\\EFI\\BOOT\\BOOTX64.EFI' },
+    { id: '0001', label: 'MirrorOS', guid: process.env.UEFI_TEST_ESP_GUID, path: '\\EFI\\systemd\\systemd-bootx64.efi' },
     { id: '0002', label: 'Limine Other', guid: process.env.UEFI_TEST_OTHER_GUID, path: '\\EFI\\limine\\limine_x64.efi' },
     { id: '0003', label: 'Firmware' },
     { id: '0004', label: 'Unordered removable' },
@@ -34,7 +34,8 @@ writeFileSync(`${process.env.UEFI_TEST_DIR}/code/operations/boot-first`, source.
 ));
 JS
   printf 'UUID=%s / btrfs defaults 0 0\nUUID=ABCD-1234 /boot vfat defaults 0 2\n' "$UEFI_TEST_ROOT_UUID" > "$UEFI_TEST_DIR/fstab"
-  printf 'cmdline: root=UUID=%s rootflags=subvol=@\n' "$UEFI_TEST_ROOT_UUID" > "$UEFI_TEST_DIR/boot/limine.conf"
+  printf 'title MirrorOS\noptions root=UUID=%s rootflags=subvol=@ rw\n' "$UEFI_TEST_ROOT_UUID" \
+    > "$UEFI_TEST_DIR/boot/loader/entries/mirroros.conf"
   printf 'efi\n' > "$UEFI_TEST_DIR/boot/EFI/BOOT/BOOTX64.EFI"
   printf 'efi\n' > "$UEFI_TEST_DIR/boot/EFI/systemd/systemd-bootx64.efi"
   efibootmgr() { node "$UEFI_TEST_REPO/tests/operations/doubles/efibootmgr.mjs" "$@"; }
@@ -91,25 +92,18 @@ switch (process.argv[2]) {
   case 'duplicate': state.entries.push({ ...state.entries[0], id: '0005' }); break;
   case 'mixed-format-duplicate': state.entries.push({ ...state.entries[0], id: '0005', path_format: 'file' }); break;
   case 'file-format': state.path_format = 'file'; break;
-  case 'systemd': state.entries[0].path = '\\EFI\\systemd\\systemd-bootx64.efi'; state.entries[0].label = 'MirrorOS'; break;
   case 'first': state.order = ['0001', '0003', '0002']; break;
   case 'empty': state.order = []; break;
-  case 'mixed-case': state.entries[0].guid = state.entries[0].guid.toUpperCase(); state.entries[0].path = '/efi/boot/bootx64.efi'; break;
+  case 'mixed-case': state.entries[0].guid = state.entries[0].guid.toUpperCase(); state.entries[0].path = '/efi/SYSTEMD/SYSTEMD-BOOTX64.EFI'; break;
   case 'substring': state.entries[0].path += '.other'; break;
   case 'malformed': state.raw = 'BootOrder: 0001,invalid'; break;
   case 'repeated-order': state.order = ['0003', '0003']; break;
-  case 'label-path': state.entries[2].label = `HD(1,GPT,${process.env.UEFI_TEST_ESP_GUID},0x800,0x100000)/File(\\EFI\\BOOT\\BOOTX64.EFI)`; break;
+  case 'label-path': state.entries[2].label = `HD(1,GPT,${process.env.UEFI_TEST_ESP_GUID},0x800,0x100000)/File(\\EFI\\systemd\\systemd-bootx64.efi)`; break;
   case 'stale-second-loader': state.entries.push({ ...state.entries[0], id: '0005', path: '\\EFI\\old\\old.efi' }); state.order.push('0005'); break;
   default: throw new Error('unknown state change');
 }
 writeFileSync(file, JSON.stringify(state));
 JS
-}
-
-uefi_test_systemd() {
-  rm "$UEFI_TEST_DIR/boot/limine.conf"
-  printf 'title MirrorOS\noptions root=UUID=%s rw\n' "$UEFI_TEST_ROOT_UUID" > "$UEFI_TEST_DIR/boot/loader/entries/mirroros.conf"
-  uefi_test_state_change systemd
 }
 
 uefi_test_no_mutation() {

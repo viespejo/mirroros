@@ -9,7 +9,6 @@ uefi_guid_valid() {
 
 uefi_select_loader() {
   case "$1" in
-    limine) UEFI_LABEL='Limine MirrorOS'; UEFI_LOADER='\EFI\BOOT\BOOTX64.EFI' ;;
     systemd-boot) UEFI_LABEL=MirrorOS; UEFI_LOADER='\EFI\systemd\systemd-bootx64.efi' ;;
     *) uefi_error 'unsupported bootloader'; return 2 ;;
   esac
@@ -80,7 +79,7 @@ uefi_require_preserved() {
   done
 }
 
-# Arguments: disk node, ESP partition number, ESP PARTUUID, limine|systemd-boot.
+# Arguments: disk node, ESP partition number, ESP PARTUUID, systemd-boot.
 # The caller must validate the target and privileges before invoking this function.
 uefi_ensure_first() {
   local disk=$1 part=$2 guid=$3 loader=$4 before desired id selected
@@ -152,7 +151,7 @@ uefi_remove_partuuids() {
 uefi_config_root_matches() {
   local file=$1 kind=$2 uuid=$3
   awk -v kind="$kind" -v wanted="root=UUID=$uuid" '
-    (kind == "limine" && $1 == "cmdline:") || (kind == "systemd-boot" && $1 == "options") {
+    kind == "systemd-boot" && $1 == "options" {
       for (i = 2; i <= NF; i++) {
         if ($i ~ /^#/) break
         if ($i ~ /^root=/) { found++; if ($i != wanted) bad = 1 }
@@ -197,17 +196,9 @@ uefi_identify_running() {
     $1 !~ /^#/ && $2 == "/boot" { e++; if ($1 != esp) bad = 1 }
     END { exit !(r == 1 && e == 1 && !bad) }
   ' "$fstab" || return 2
-  UEFI_RUNNING_LOADER=''
-  if [[ -e "$boot/limine.conf" ]]; then
-    [[ "$root_fs" == btrfs ]] && uefi_config_root_matches "$boot/limine.conf" limine "$root_uuid" || return 2
-    UEFI_RUNNING_LOADER=limine
-  fi
-  if [[ -e "$boot/loader/entries/mirroros.conf" ]]; then
-    [[ -z "$UEFI_RUNNING_LOADER" ]] || return 2
-    uefi_config_root_matches "$boot/loader/entries/mirroros.conf" systemd-boot "$root_uuid" || return 2
-    UEFI_RUNNING_LOADER=systemd-boot
-  fi
-  [[ -n "$UEFI_RUNNING_LOADER" ]] || return 2
+  [[ -e "$boot/loader/entries/mirroros.conf" ]] || return 2
+  uefi_config_root_matches "$boot/loader/entries/mirroros.conf" systemd-boot "$root_uuid" || return 2
+  UEFI_RUNNING_LOADER=systemd-boot
   uefi_select_loader "$UEFI_RUNNING_LOADER" || return $?
   local loader_file=${UEFI_LOADER//\\//}
   [[ -s "$boot$loader_file" ]] || return 2

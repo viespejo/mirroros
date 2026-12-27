@@ -5,7 +5,7 @@ setup() {
   entry="$UEFI_TEST_DIR/code/operations/boot-first"
 }
 
-@test "boot-first verifies Btrfs Limine and restores order without deleting" {
+@test "boot-first verifies the running installation and restores order without deleting" {
   run bash "$entry"
   [ "$status" -eq 0 ]
   uefi_test_order 0001,0003,0002
@@ -13,7 +13,6 @@ setup() {
 }
 
 @test "boot-first supports ext4 and Btrfs systemd-boot installations" {
-  uefi_test_systemd
   for fs in ext4 btrfs; do
     export UEFI_TEST_FS="$fs"
     run bash "$entry"
@@ -24,16 +23,11 @@ setup() {
 }
 
 @test "boot-first recreates the running bootloader entry when missing" {
-  for loader in limine systemd-boot; do
-    if [[ "$loader" == systemd-boot ]]; then uefi_test_systemd; fi
-    uefi_test_state_change missing
-    run bash "$entry"
-    [ "$status" -eq 0 ]
-    uefi_test_order 0000,0003,0002
-    ! grep -q -- '--delete' "$UEFI_TEST_CALLS"
-    # Reset state for the other bootloader without touching real NVRAM.
-    uefi_test_setup
-  done
+  uefi_test_state_change missing
+  run bash "$entry"
+  [ "$status" -eq 0 ]
+  uefi_test_order 0000,0003,0002
+  ! grep -q -- '--delete' "$UEFI_TEST_CALLS"
 }
 
 @test "boot-first unprivileged refusal precedes NVRAM access" {
@@ -82,20 +76,41 @@ setup() {
 }
 
 @test "boot-first refuses wrong root configuration and comments masquerading as binding" {
-  printf '# cmdline: root=UUID=%s\ncmdline: root=UUID=other\n' "$UEFI_TEST_ROOT_UUID" > "$UEFI_TEST_DIR/boot/limine.conf"
+  local config="$UEFI_TEST_DIR/boot/loader/entries/mirroros.conf"
+  printf '# options root=UUID=%s\noptions root=UUID=other\n' "$UEFI_TEST_ROOT_UUID" > "$config"
+  run bash "$entry"
+  [ "$status" -eq 2 ]
+  printf 'title root=UUID=%s\n# options root=UUID=%s\n' "$UEFI_TEST_ROOT_UUID" "$UEFI_TEST_ROOT_UUID" > "$config"
   run bash "$entry"
   [ "$status" -eq 2 ]
   [ ! -s "$UEFI_TEST_CALLS" ]
 }
 
-@test "boot-first refuses conflicting bootloaders missing configuration and missing binary" {
-  printf 'options root=UUID=%s\n' "$UEFI_TEST_ROOT_UUID" > "$UEFI_TEST_DIR/boot/loader/entries/mirroros.conf"
+@test "boot-first ignores leftover Limine files beside systemd-boot" {
+  printf 'cmdline: root=UUID=other\n' > "$UEFI_TEST_DIR/boot/limine.conf"
+  run bash "$entry"
+  [ "$status" -eq 0 ]
+  uefi_test_order 0001,0003,0002
+  ! grep -Eq -- '--delete|--create' "$UEFI_TEST_CALLS"
+  [ "$(cat "$UEFI_TEST_DIR/boot/limine.conf")" = 'cmdline: root=UUID=other' ]
+}
+
+@test "boot-first refuses a Limine-only system before NVRAM access" {
+  rm "$UEFI_TEST_DIR/boot/loader/entries/mirroros.conf"
+  printf 'cmdline: root=UUID=%s rootflags=subvol=@\n' "$UEFI_TEST_ROOT_UUID" > "$UEFI_TEST_DIR/boot/limine.conf"
   run bash "$entry"
   [ "$status" -eq 2 ]
-  rm "$UEFI_TEST_DIR/boot/loader/entries/mirroros.conf" "$UEFI_TEST_DIR/boot/EFI/BOOT/BOOTX64.EFI"
+  [[ "$output" == *'no NVRAM changes'* ]]
+  [ ! -s "$UEFI_TEST_CALLS" ]
+}
+
+@test "boot-first refuses missing configuration and missing binary" {
+  local config="$UEFI_TEST_DIR/boot/loader/entries/mirroros.conf"
+  mv "$config" "$UEFI_TEST_DIR/saved.conf"
   run bash "$entry"
   [ "$status" -eq 2 ]
-  rm "$UEFI_TEST_DIR/boot/limine.conf"
+  mv "$UEFI_TEST_DIR/saved.conf" "$config"
+  rm "$UEFI_TEST_DIR/boot/EFI/systemd/systemd-bootx64.efi"
   run bash "$entry"
   [ "$status" -eq 2 ]
   [ ! -s "$UEFI_TEST_CALLS" ]

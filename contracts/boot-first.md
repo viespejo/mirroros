@@ -20,10 +20,10 @@ Before even reading NVRAM, the command requires root and checks:
   is an ESP-type GPT partition on the same disk. Mapper, encrypted and non-partition roots are rejected.
 - Root and ESP volume UUIDs are unique on that disk. The running root's `/etc/fstab` has exactly one
   UUID-bound `/` entry and exactly one UUID-bound `/boot` entry matching the mounted partitions.
-- Exactly one supported boot configuration is present: `/boot/limine.conf` on Btrfs, or
-  `/boot/loader/entries/mirroros.conf` on ext4 or Btrfs. Its native `cmdline:` or `options` records
-  reference the running root's `root=UUID=`; conflicting root parameters are rejected. Comments and
-  title strings do not establish a binding. Missing or conflicting configurations are rejected.
+- The supported boot configuration, `/boot/loader/entries/mirroros.conf`, is present on ext4 or Btrfs.
+  Its native `options` records reference the running root's `root=UUID=`; conflicting root parameters
+  are rejected. Comments and title strings do not establish a binding. A missing configuration is
+  rejected. Leftover files from other bootloaders are ignored and do not replace it.
 - The selected EFI loader binary exists and is nonempty; the ESP PARTUUID and partition number are valid.
 
 No filesystem is mounted or written by this inspection. Invalid identity, missing configuration,
@@ -31,10 +31,9 @@ ambiguous volumes, or non-root execution returns nonzero without NVRAM changes.
 
 | Bootloader | Created label | Accepted loader path |
 | --- | --- | --- |
-| Limine | `Limine MirrorOS` | `\EFI\BOOT\BOOTX64.EFI` |
 | systemd-boot | `MirrorOS` | `\EFI\systemd\systemd-bootx64.efi` |
 
-Neither label matches `^Omarchy([[:space:]]|$)`. The fallback file remains the installer's responsibility.
+The label does not match `^Omarchy([[:space:]]|$)`. The fallback file remains the installer's responsibility.
 
 ## Shared Bash library
 
@@ -49,7 +48,7 @@ against the approved plan before calling. Functions return status explicitly and
   description text or a path substring; equivalent formats still count as duplicate matching entries.
   Reject malformed/duplicate boot numbers or ambiguous, malformed, duplicate or dangling BootOrder.
   Missing or empty BootOrder means an empty order.
-- `uefi_select_loader <limine|systemd-boot>`: set `UEFI_LABEL` and `UEFI_LOADER`.
+- `uefi_select_loader <systemd-boot>`: set `UEFI_LABEL` and `UEFI_LOADER`; reject any other value.
 - `uefi_find_entry <esp-partuuid> <loader-path>`: search the current snapshot, set `UEFI_MATCH`
   to the boot number or empty if missing. Compare full GPT PARTUUID and complete File device path,
   case-insensitively with slash normalization, not label or substring. Multiple matches return `2`.
