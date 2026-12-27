@@ -43,6 +43,10 @@ non-editable hibernate-mode override with conditional installed-tree delivery. T
 qualified laptop target; recognition adds no qualification or support commitment. ADRs 0005, 0006 and 0007
 remain related and unchanged; none is superseded.
 
+[ADR 0055: Per-Target Configure Settings](0055-per-target-configure-settings.md) is Accepted. It partially
+supersedes ADR 0023 by moving target-specific settings from the installer to `operations/configure`, and adds common
+screen and text defaults. Screen rules follow the screen, not the target.
+
 ## Installed DNS integration extension
 
 [ADR 0024: NetworkManager and systemd-resolved DNS Integration](0024-networkmanager-resolved-dns-integration.md)

@@ -166,4 +166,4 @@ Follow-ups from the interview:
 
 ## Superseded by
 
-`None`
+Partially superseded by [ADR 0055](0055-per-target-configure-settings.md), which moves the hibernate mode from the installer to `operations/configure`, advances installation plans to format 7 and permits a closed set of typed per-target settings. The recognized unqualified profile, exact identity matching, the `hostname` override and the qualification boundary are unchanged.
