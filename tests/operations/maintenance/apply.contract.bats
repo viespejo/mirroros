@@ -23,6 +23,7 @@ setup() {
   ln -s "revisions/$A" "$BASE/current"
   ln -s "$BASE/current/operations/configure" "$ROOT/usr/local/bin/mirroros-configure"
   printf '%s\n' '#!/usr/bin/bash' 'printf "configure\n" >> "$CALLS"' \
+    'printf "== 1/1 desktop/example ==\n"' \
     'if [[ ${MIRROROS_MAINTENANCE_REVIEWED_CATALOG:-} == 1 ]]; then printf "configure-reviewed-catalog\n" >> "$CALLS"; fi' \
     '[[ ! -e "$CONFIGURE_FAIL" ]]' > "$CHECKOUT/operations/configure"
   printf '#!/usr/bin/bash\nexit 0\n' > "$CHECKOUT/operations/maintenance"
@@ -176,11 +177,36 @@ arch_additions_fixture() {
   run apply
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
   [ "$(readlink "$BASE/current")" = "revisions/$CANDIDATE" ]
+  [[ "$output" == *'checking the approved plan'*'Copy candidate into protected storage: finished in '*\
+'Verify candidate against approved commit: finished in '*'[1/4] arch-upgrade: started.'*\
+'[2/4] configure: started.'*'== 1/1 desktop/example =='*'[2/4] configure: finished in '* ]]
+  grep -Fq '== 1/1 desktop/example ==' "${SUMMARY%/*}/private/commands.log"
   [ "$(< "$CALLS")" = $'pacman -Sy\npacman -Sup --print-format %n %v\nconfigure' ]
   jq -e --arg b "$CANDIDATE" --arg a "$A" '.status == 0 and .active_revision == $b and .previous_success == $a' "$STATE"
   [ "$(stat -c %a "$STATE" "$SUMMARY" "${SUMMARY%/*}/private/plan.json")" = $'644\n644\n600' ]
   [ "$(stat -c %a "$BASE/current/operations" "$BASE/current/operations/configure" "$BASE/current/capabilities/data")" = $'755\n755\n644' ]
   ! grep -F "$INPUTS" "$SUMMARY"
+}
+
+@test "configure output is mirrored before the child exits and its status is preserved" {
+  local private="$BATS_TEST_TMPDIR/stream" line
+  mkdir "$private"
+  maintenance_configure() {
+    local i
+    printf 'configure is running\n' >&2
+    for (( i=0; i<100; i++ )); do
+      [[ ! -e "$private/seen" ]] || return 5
+      sleep 0.02
+    done
+    return 2
+  }
+  local -a statuses
+  maintenance_configure_attended | while IFS= read -r line; do
+    if [[ "$line" == 'configure is running' ]]; then touch "$private/seen"; fi
+  done
+  statuses=("${PIPESTATUS[@]}")
+  [ "${statuses[0]}" -eq 5 ]
+  grep -Fxq 'configure is running' "$private/commands.log"
 }
 
 @test "changed plan or unknown action parameters never reach pacman" {

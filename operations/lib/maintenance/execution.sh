@@ -502,6 +502,29 @@ maintenance_verify_packages() {
   fi
 }
 
+maintenance_configure() {
+  if jq -e 'any(.actions[]; .kind == "arch-upgrade-hyprlock-additions")' -- "$plan" >/dev/null; then
+    (umask 022; export MIRROROS_MAINTENANCE_RECIPES="$recipes";
+      maintenance_configure_catalog "$configure_tree/operations/configure" --user "$operator" --output "$output")
+  else
+    (umask 022; MIRROROS_MAINTENANCE_RECIPES="$recipes" "$configure_tree/operations/configure" --user "$operator" --output "$output")
+  fi
+}
+
+maintenance_configure_attended() (
+  local -a configure_status
+  # Only mirror configure's console output, not its private capability log.
+  maintenance_configure 2>&1 | tee --output-error=warn-nopipe -a -- "$private/commands.log"
+  configure_status=("${PIPESTATUS[@]}")
+  (( configure_status[1] == 0 )) || return 6
+  return "${configure_status[0]}"
+)
+
+maintenance_progress() {
+  printf '%s\n' "$1" >&2 || :
+  if [[ -n "${private:-}" ]]; then printf '%s\n' "$1" >> "$private/commands.log"; fi
+}
+
 maintenance_apply_step() {
   local result recipes
   case "$step" in
@@ -530,12 +553,7 @@ maintenance_apply_step() {
       output=$(mktemp -d -- "$private/configure.XXXXXXXXXX") || return 6
       printf 'Configure evidence: %s\n' "${output##*/}" >> "$private/commands.log" || return 6
       result=0
-      if jq -e 'any(.actions[]; .kind == "arch-upgrade-hyprlock-additions")' -- "$plan" >/dev/null; then
-        (umask 022; export MIRROROS_MAINTENANCE_RECIPES="$recipes";
-          maintenance_configure_catalog "$configure_tree/operations/configure" --user "$operator" --output "$output") >> "$private/commands.log" 2>&1 || result=$?
-      else
-        (umask 022; MIRROROS_MAINTENANCE_RECIPES="$recipes" "$configure_tree/operations/configure" --user "$operator" --output "$output") >> "$private/commands.log" 2>&1 || result=$?
-      fi
+      maintenance_configure_attended || result=$?
       if (( result != 0 )); then
         # A normal configure failure permits a full rerun; an interrupted process does not.
         if (( result == 6 )); then return 6; fi
@@ -570,16 +588,16 @@ maintenance_retain() {
 }
 
 maintenance_execute() {
-  local count status retry
+  local count status retry started
   count=$(jq -er '.actions | length' -- "$plan") || return 6
   while (( index < count )); do
     step=$(jq -er --argjson index "$index" '.actions[$index].kind' -- "$plan") || return 6
     maintenance_publish_summary running null false 'Step started.' || return 6
     trap 'maintenance_close failed 5 false "Interrupted; reconcile the open step before further changes."; exit 5' INT TERM HUP
-    printf 'Step %s started.\n' "$step" >> "$private/commands.log" || return 6
-    status=0 retry=false
+    maintenance_progress "[$((index + 1))/$count] $step: started." || return 6
+    started=$SECONDS status=0 retry=false
     maintenance_apply_step || status=$?
-    printf 'Step %s returned %s.\n' "$step" "$status" >> "$private/commands.log" || return 6
+    maintenance_progress "[$((index + 1))/$count] $step: finished in $((SECONDS - started))s (status $status)." || return 6
     if (( status != 0 )); then
       if (( status == 4 )); then
         maintenance_close pending 4 false 'Changes applied; verification remains pending or failed.' || return 6
@@ -620,6 +638,23 @@ maintenance_candidate_entrypoints() {
   [[ -x "$tree/operations/configure" && -x "$tree/operations/maintenance" ]]
 }
 
+maintenance_input_phase() {
+  local label="$1" started=$SECONDS status=0
+  shift
+  maintenance_progress "$label: started." 2>&3 || return 1
+  "$@" || status=$?
+  maintenance_progress "$label: finished in $((SECONDS - started))s (status $status)." 2>&3 || return 1
+  return "$status"
+}
+
+maintenance_stage_revision() (
+  # Rename within the revision filesystem even when /var and /usr are separate filesystems.
+  local target="$1" installed="$2" temporary
+  temporary=$(mktemp -d -- "$base/revisions/.stage.XXXXXXXXXX") || return 1
+  trap 'rm -rf -- "$temporary"' EXIT
+  cp -R --preserve=mode -- "$target" "$temporary/payload" && mv -T -- "$temporary/payload" "$installed"
+)
+
 maintenance_inputs() {
   local staged manifest manifest_digest name source target="$private/candidate" installed="$base/revisions/$candidate"
   [[ "$(jq -r .mode -- "$plan")" == maintenance ]] || return 0
@@ -635,24 +670,22 @@ maintenance_inputs() {
   [[ "$(maintenance_digest "$private/manifest.json")" == "$manifest_digest" ]] &&
     maintenance_manifest_list "$private/manifest.json" > "$private/manifest.tsv" || return 1
   if [[ "$resume" == false ]]; then
-    maintenance_copy_candidate "$staged" "$target" && maintenance_verify_candidate "$target" &&
+    maintenance_input_phase 'Copy candidate into protected storage' maintenance_copy_candidate "$staged" "$target" &&
+      maintenance_input_phase 'Verify candidate against approved commit' maintenance_verify_candidate "$target" &&
       maintenance_candidate_entrypoints "$target" || return 1
   fi
   configure_tree="$installed"
   if [[ "$revision" == "$candidate" || ( "$legacy" == true && "$exact" == true && "$commit" == "$candidate" ) ]]; then
     # An installer revision may contain only the delivered subset of this exact commit.
     configure_tree="$target"
-    if [[ "$resume" == true ]]; then maintenance_verify_candidate "$target" || return 1; fi
+    if [[ "$resume" == true ]]; then
+      maintenance_input_phase 'Recheck saved candidate' maintenance_verify_candidate "$target" || return 1
+    fi
   elif [[ -e "$installed" || -L "$installed" ]]; then
-    [[ -d "$installed" && ! -L "$installed" ]] && maintenance_verify_candidate "$installed" || return 1
+    [[ -d "$installed" && ! -L "$installed" ]] &&
+      maintenance_input_phase 'Verify stored revision' maintenance_verify_candidate "$installed" || return 1
   elif [[ "$resume" == false ]]; then
-    # Rename within the revision filesystem even when /var and /usr are separate filesystems.
-    (
-      local temporary
-      temporary=$(mktemp -d -- "$base/revisions/.stage.XXXXXXXXXX") || return 1
-      trap 'rm -rf -- "$temporary"' EXIT
-      cp -R --preserve=mode -- "$target" "$temporary/payload" && mv -T -- "$temporary/payload" "$installed"
-    ) || return 1
+    maintenance_input_phase 'Stage verified revision' maintenance_stage_revision "$target" "$installed" || return 1
   else
     return 1
   fi
@@ -712,7 +745,8 @@ maintenance_recovery_authorized() {
 maintenance_apply() (
   local root="$1" resume="$2" input="$3" approved="$4" runner="$5" operator run='' candidate='' index=0 step=inputs
   local base="$root/usr/local/lib/mirroros" logs="$root/var/log/mirroros/maintenance" store="$root/var/lib/mirroros/maintenance"
-  local state="$store/state.json" private plan summary revision commit exact legacy iso activation_from='' temporary status configure_tree registry output
+  local state="$store/state.json" private='' plan summary revision commit exact legacy iso activation_from='' temporary status configure_tree registry output
+  local started=$SECONDS
   export LC_ALL=C
   umask 077
   operator="${SUDO_USER:-}"
@@ -720,6 +754,7 @@ maintenance_apply() (
     "$(id -u -- "$operator")" == "$SUDO_UID" ]] || return 2
   if [[ "$resume" == true ]]; then maintenance_run_id "$input" || return 2
   else [[ "$input" == /* && "$approved" =~ ^[0-9a-f]{64}$ ]] || return 2; fi
+  maintenance_progress 'Maintenance: checking the approved plan and installed state.'
   maintenance_prepare_dir "$store" && maintenance_prepare_dir "$logs" || return 6
   if [[ ! -e "$store/lock" && ! -L "$store/lock" ]]; then (umask 022; touch -- "$store/lock") || return 6; fi
   [[ -f "$store/lock" ]] && maintenance_trusted_path "$store/lock" && exec 9<"$store/lock" || return 6
@@ -758,7 +793,8 @@ maintenance_apply() (
     maintenance_prepare_dir "$base/revisions" || return 6
     trap 'maintenance_close cancelled 3 false "Cancelled before execution."; exit 3' INT
     status=0
-    maintenance_inputs >> "$private/commands.log" 2>&1 || status=2
+    maintenance_progress "Plan and installed state checked in $((SECONDS - started))s." || return 6
+    maintenance_input_phase 'Prepare approved inputs' maintenance_inputs 3>&2 >> "$private/commands.log" 2>&1 || status=2
     if (( status != 0 )); then maintenance_close failed 2 false 'Candidate verification failed.' || return 6; return 2; fi
   else
     run="$input" private="$logs/$input/private" summary="$logs/$input/summary.json"
@@ -780,7 +816,8 @@ maintenance_apply() (
       fi
       unset MIRROROS_RECOVERY_MANIFEST
     fi
-    maintenance_inputs >> "$private/commands.log" 2>&1 || return 6
+    maintenance_progress "Resume preconditions checked in $((SECONDS - started))s." || return 6
+    maintenance_input_phase 'Recheck saved inputs' maintenance_inputs 3>&2 >> "$private/commands.log" 2>&1 || return 6
   fi
   printf 'Maintenance run %s. Monitor with wait --run %s.\n' "$run" "$run"
   maintenance_execute
