@@ -15,7 +15,7 @@ export function noticeCandidates(report, newer, now = Date.now()) {
   const { state, arch, news } = report;
   if (state?.phase === 'failed') {
     const mutating = ['prepare-pacman-contrib', 'migrate-legacy-configure', 'arch-upgrade', 'chrome-update',
-      'limine-update', 'configure', 'activate'];
+      'configure', 'activate'];
     const critical = state.status === 6 || (state.completed ?? []).some(step => mutating.includes(step)) ||
       (state.status === 5 && mutating.includes(state.step));
     add('failure', [state.run_id, state.status, state.step, state.completed], 'MirrorOS maintenance stopped', critical);

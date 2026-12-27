@@ -10,7 +10,7 @@ const exists = path => existsSync(new URL(path, root));
 
 test('the registry has unique packages and valid owning source and identity paths', () => {
   const entries = validateRegistry(registry, exists);
-  assert.deepEqual([...new Set(entries.map(entry => entry.action))].sort(), ['chrome', 'configure', 'limine']);
+  assert.deepEqual([...new Set(entries.map(entry => entry.action))].sort(), ['chrome', 'configure']);
   assert.ok(entries.some(entry => entry.name === 'omasnap'));
   assert.ok(entries.every(entry => entry.check.length > 1));
 });
@@ -19,7 +19,6 @@ test('every governed external package has an entry for its update mechanism', ()
   const packages = action => registry.packages.filter(entry => entry.action === action).map(entry => entry.name).sort();
   assert.deepEqual(packages('configure'), ['heidisql-qt6-bin', 'hyprlock-mirroros', 'mirroros-kanata', 'neovim-remote', 'omasnap', 'sesh-bin', 'strata-bin']);
   assert.deepEqual(packages('chrome'), ['google-chrome']);
-  assert.deepEqual(packages('limine'), ['limine-mkinitcpio-hook', 'limine-snapper-sync']);
   for (const entry of registry.packages.filter(entry => entry.action === 'configure')) {
     assert.match(readFileSync(new URL(`${entry.owner}/apply`, root), 'utf8'),
       new RegExp(`^cfg_local_package_(?:ensure|replace) [^\\n]*\\b${entry.name}\\b`, 'm'));
@@ -36,7 +35,7 @@ test('the lock package is managed even if the installed revision did not registe
 });
 
 test('invalid registry entries fail closed', () => {
-  for (const change of [{ action: 'arbitrary' }, { source: '../escape' }, { check: ['sh', '-c', 'arg;action'] }]) {
+  for (const change of [{ action: 'arbitrary' }, { action: 'limine', scope: 'boot-limine', drift: 'package-set' }, { source: '../escape' }, { check: ['sh', '-c', 'arg;action'] }]) {
     const entry = { ...registry.packages[0], ...change };
     assert.throws(() => validateRegistry({ schema_version: 1, packages: [entry] }, exists), /registry/i);
   }

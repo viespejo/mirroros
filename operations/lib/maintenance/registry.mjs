@@ -1,8 +1,8 @@
 import { digest, MaintenanceError } from './revision.mjs';
 
 export const registryPath = 'capabilities/system/maintenance/external-packages.json';
-const driftKinds = { configure: 'recipe-version', chrome: 'signed-channel', limine: 'package-set' };
-const scopes = { configure: ['configured', 'installed'], chrome: ['installed'], limine: ['boot-limine'] };
+const driftKinds = { configure: 'recipe-version', chrome: 'signed-channel' };
+const scopes = { configure: ['configured', 'installed'], chrome: ['installed'] };
 export const packageScope = entry => Object.hasOwn(entry, 'scope') ? entry.scope : scopes[entry.action]?.[0];
 const packageName = /^[a-z0-9@._+-]+$/;
 const pathPattern = /^(?:[a-zA-Z0-9_.+-]+\/)*[a-zA-Z0-9_.+-]+$/;
@@ -30,8 +30,7 @@ export function validateRegistry(registry, hasPath) {
       if (!safePath(path) || !hasPath(path)) throw new MaintenanceError(`Invalid registry path for ${entry.name}: ${path}`);
     }
     if (!entry.source.startsWith(`${entry.owner}/`) ||
-        !(entry.provenance.startsWith(`${entry.owner}/`) ||
-          (entry.action === 'limine' && entry.provenance.startsWith('docs/adr/')))) {
+        !entry.provenance.startsWith(`${entry.owner}/`)) {
       throw new MaintenanceError(`Source or provenance is outside the owner for ${entry.name}.`);
     }
     seen.add(entry.name);

@@ -55,7 +55,7 @@ export function reviewRetirements(repo, a, b, root = '/') {
     complete: !old.uncertain && !next.uncertain };
 }
 
-export function classifyPackages(inventory, previous, next, { bootLayout } = {}) {
+export function classifyPackages(inventory, previous, next) {
   const managed = new Set([...previous, ...next].map(entry => entry.name));
   const before = new Map(previous.map(entry => [entry.name, entry]));
   const installed = new Map(inventory.installed.map(entry => [entry.name, entry.version]));
@@ -65,9 +65,7 @@ export function classifyPackages(inventory, previous, next, { bootLayout } = {})
     retired: previous.filter(entry => !next.some(candidate => candidate.name === entry.name)).map(entry => entry.name),
     mirroros_managed: next.map(entry => {
       const scope = packageScope(entry);
-      const applicable = scope === 'configured' ? true : scope === 'installed' ? installed.has(entry.name)
-        : scope === 'boot-limine' && bootLayout === 'limine' ? true
-          : scope === 'boot-limine' && bootLayout === 'systemd-boot' ? false : null;
+      const applicable = scope === 'configured' ? true : scope === 'installed' ? installed.has(entry.name) : null;
       return { ...entry, scope, applicable, installed: installed.get(entry.name) ?? null,
         changed: before.get(entry.name)?.identity !== entry.identity,
         drifted: applicable === true && (!installed.has(entry.name) || Boolean(entry.version && entry.version !== installed.get(entry.name))),
@@ -105,24 +103,20 @@ export function makeDecisions(input) {
   }
   if (chrome?.state === 'unavailable') risk('chrome-channel-unavailable', 'Chrome was not checked; no Chrome update is authorized.');
   if (chrome?.state === 'invalid') blockers.push({ id: 'chrome-channel-integrity', detail: 'The signed Chrome release could not be verified.' });
-  const limineManaged = packages.mirroros_managed.filter(entry => entry.action === 'limine' && entry.applicable === true);
-  if (packages.mirroros_managed.some(entry => entry.scope === 'boot-limine') && !['limine', 'systemd-boot'].includes(bootLayout)) {
-    blockers.push({ id: 'boot-layout-unconfirmed', detail: 'Determine the installed boot layout before planning maintenance; Limine applicability could not be established.' });
+  if (bootLayout !== 'systemd-boot') {
+    blockers.push({ id: 'boot-layout-unconfirmed', detail: 'Maintenance supports only systemd-boot installations, and that layout could not be confirmed.' });
   }
-  const limine = limineManaged.filter(entry => entry.changed || entry.drifted);
   const actions = [...migrations.map(({ kind }) => ({ kind })), arch.additions?.length
     ? { kind: 'arch-upgrade-additions', updates: arch.updates, additions: arch.additions }
     : { kind: 'arch-upgrade', updates: arch.updates }];
   if (chrome?.state === 'update') {
     actions.push({ kind: 'chrome-update', installed: chrome.installed, version: chrome.version, sha256: chrome.sha256 });
   }
-  if (limine.length) actions.push({ kind: 'limine-update',
-    packages: limineManaged.map(entry => entry.name) });
   actions.push({ kind: 'configure', revision: candidate, packages: local.map(entry => entry.name) },
     { kind: 'activate', revision: candidate }, { kind: 'verify' });
   let restart = 'none';
   const archTargets = [...arch.updates, ...(arch.additions ?? [])];
-  if (limine.length || archTargets.some(({ name }) => /^(?:linux(?:-lts|-zen|-hardened)?(?:-headers)?|mkinitcpio|limine|.*-dkms)$/.test(name))) {
+  if (archTargets.some(({ name }) => /^(?:linux(?:-lts|-zen|-hardened)?(?:-headers)?|mkinitcpio|.*-dkms)$/.test(name))) {
     restart = 'reboot-required';
   } else if (archTargets.some(({ name }) => /^(?:glibc|systemd|linux-firmware)/.test(name))) {
     restart = 'reboot-recommended';

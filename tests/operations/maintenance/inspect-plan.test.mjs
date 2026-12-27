@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { bindLiminePackageSet, buildLiminePackageManifest, limineRecipePaths } from '../../../image/builder/lib/build-documents-core.mjs';
+import { fileURLToPath } from 'node:url';
 import { reviewRetirements } from '../../../operations/lib/maintenance/changes.mjs';
-import { inspectLimineSet, reuseLimineSet } from '../../../operations/lib/maintenance/limine.mjs';
 import { analyze } from '../../../operations/lib/maintenance/main.mjs';
 import { archNews, archPreflight } from '../../../operations/lib/maintenance/preflight.mjs';
 import { digest, execute, repository } from '../../../operations/lib/maintenance/revision.mjs';
 import { registryPath } from '../../../operations/lib/maintenance/registry.mjs';
 
 const registry = { schema_version: 1, packages: [] };
+const operations = fileURLToPath(new URL('../../../operations', import.meta.url));
+// The privileged runner's own validator, so written plans are checked by their real reader.
+const validPlan = path => execute('bash', ['-c', 'source "$1" && maintenance_plan_valid "$2"', 'bash',
+  join(operations, 'lib/maintenance/approved-input.sh'), path]).status === 0;
 const binary = Buffer.from([0, 0xff, 0x7f, 0xfe, 0x00]);
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'mirroros-maintenance-test-'));
@@ -48,7 +51,7 @@ function fixture(t) {
     inventory: { installed: [{ name: 'official', version: '1' }, { name: 'foreign', version: '2' }],
       foreign: [{ name: 'foreign', version: '2' }] },
     arch: { available: true, updates: [], blockers: [] }, readNews: async () => ({ available: true, items: [] }),
-    fallback: registry, cache: join(root, 'cache'),
+    fallback: registry, cache: join(root, 'cache'), readBootLayout: () => 'systemd-boot',
   };
   return { input, deps, intermediate, b, put, commit, root };
 }
@@ -121,123 +124,68 @@ test('a compatible runner missing pactrans offers only exact pacutils preparatio
   assert.equal(plan.output.mode, 'preparation');
   assert.equal(plan.output.staged, null);
   assert.deepEqual(plan.output.actions, [{ kind: 'prepare-pacutils', version: '0.15.0-2' }]);
+  assert.equal(Object.hasOwn(plan.output, 'boot_layout'), false);
+  assert.ok(validPlan(plan.output.plan_path));
   const blocked = await analyze(input, { ...deps, supports, reviewHyprlock, readPacutils: () => null });
   assert.equal(blocked.status, 2);
   assert.equal(blocked.output.plan_path, undefined);
   assert.ok(blocked.output.blockers.some(row => row.id === 'hyprlock-runner-tools-missing'));
 });
 
-test('a Gradle metadata change requires a complete B-bound Limine set before approval', async t => {
-  const { input, deps, put, commit, root } = fixture(t);
-  const fromProject = path => readFileSync(new URL(`../../../${path}`, import.meta.url));
-  const source = 'image/builder/aur/limine-tools.json';
-  const actual = JSON.parse(fromProject(registryPath));
-  const entries = actual.packages.filter(entry => entry.action === 'limine');
-  put(registryPath, JSON.stringify({ schema_version: 1, packages: entries }));
-  put(entries[0].provenance, 'Approved Limine provenance');
-  for (const path of limineRecipePaths) put(`image/builder/${path}`, fromProject(`image/builder/${path}`));
-  const a = commit('Add the initial Limine recipe');
-  deps.installation.active = { revision: a, commit: a, exact: true, legacy: false };
-  deps.inventory.installed = entries.map(({ name }) => ({ name, version: '1.0-1' }));
-  deps.readBootLayout = () => 'limine';
-  const metadata = 'image/builder/aur/limine-mkinitcpio-hook.verification-metadata.xml';
-  put(metadata, `${fromProject(metadata)}<!-- updated verification input -->\n`);
-  const candidate = commit('Change only the Limine Gradle metadata');
-  const pending = await analyze({ ...input, candidate }, deps);
-  assert.equal(pending.status, 2);
-  assert.equal(pending.output.blockers[0].id, 'limine-set-required');
-  assert.equal(existsSync(deps.cache), false);
-  for (const layout of ['ambiguous', 'unknown']) {
-    const blocked = await analyze({ ...input, candidate }, { ...deps, readBootLayout: () => layout });
-    assert.equal(blocked.status, 2);
-    assert.equal(blocked.output.plan_path, undefined);
-    assert.deepEqual(blocked.output.blockers.map(entry => entry.id), ['boot-layout-unconfirmed']);
-  }
-  const systemd = await analyze({ ...input, candidate }, { ...deps,
-    inventory: { installed: [], foreign: [] }, readBootLayout: () => 'systemd-boot' });
-  assert.equal(systemd.status, 0);
-  assert.equal(systemd.output.boot_layout, 'systemd-boot');
-  assert.equal(systemd.output.actions.some(entry => entry.kind === 'limine-update'), false);
-  assert.ok(systemd.output.packages.mirroros_managed.every(entry => entry.applicable === false && !entry.drifted));
-  const directory = join(root, 'trusted local set');
-  mkdirSync(directory);
-  const recipe = JSON.parse(fromProject(source));
-  const rows = recipe.packages.map(({ name, aur_commit, upstream_commit }) =>
-    [name, '1.0-1', `${name}-1.0-1-x86_64.pkg.tar.zst`, aur_commit, upstream_commit]);
-  const hashes = {};
-  for (const [name, , file] of rows) {
-    writeFileSync(join(directory, file), name);
-    hashes[file] = digest(name);
-  }
-  const manifest = bindLiminePackageSet(buildLiminePackageManifest(recipe, rows, hashes),
-    join(input.checkout, 'image/builder'), candidate, `sha256:${'a'.repeat(64)}`);
-  writeFileSync(join(directory, 'packages.json'), JSON.stringify(manifest));
-  const plan = await analyze({ ...input, candidate, 'limine-set': directory }, deps);
+test('a maintenance plan records systemd-boot, and the runner also accepts a plan without the field', async t => {
+  const { input, deps, root } = fixture(t);
+  const plan = await analyze(input, deps);
   assert.equal(plan.status, 0);
-  assert.equal(plan.output.restart, 'reboot-required');
-  const action = plan.output.actions.find(entry => entry.kind === 'limine-update');
-  assert.deepEqual(action.packages.map(entry => entry.name), entries.map(entry => entry.name));
-  assert.equal(action.manifest_sha256, digest(JSON.stringify(manifest)));
-  writeFileSync(join(directory, rows[1][2]), 'tampered');
-  const invalid = await analyze({ ...input, candidate, 'limine-set': directory }, deps);
-  assert.equal(invalid.status, 2);
-  assert.match(invalid.output.actions.find(entry => entry.kind === 'limine-update').package_set.reason, /SHA-256 mismatch/);
+  assert.equal(plan.output.boot_layout, 'systemd-boot');
+  assert.ok(validPlan(plan.output.plan_path));
+  const written = JSON.parse(readFileSync(plan.output.plan_path));
+  const variant = change => {
+    const copy = structuredClone(written);
+    change(copy);
+    const path = join(root, 'variant.json');
+    writeFileSync(path, JSON.stringify(copy));
+    return validPlan(path);
+  };
+  assert.equal(variant(copy => { delete copy.boot_layout; }), true);
+  assert.equal(variant(copy => { copy.boot_layout = 'limine'; }), false);
+  const action = { kind: 'limine-update', directory: '/set', manifest_sha256: 'a'.repeat(64), recipe_sha256: 'b'.repeat(64),
+    packages: ['limine-mkinitcpio-hook', 'limine-snapper-sync'].map(name => ({ name, version: '1.0-1' })) };
+  assert.equal(variant(copy => {
+    delete copy.boot_layout;
+    copy.restart = 'reboot-required';
+    copy.actions.splice(1, 0, action);
+  }), false);
 });
 
-test('Limine reuse republishes only identical recipe inputs and leaves the original set unchanged', async t => {
-  const { input, put, commit, root } = fixture(t);
-  for (const path of limineRecipePaths) {
-    put(`image/builder/${path}`, readFileSync(new URL(`../../../image/builder/${path}`, import.meta.url)));
-  }
-  const sourceRevision = commit('Add the Limine recipe');
-  put('operations/other', 'unrelated change');
-  const candidate = commit('Change unrelated code');
-  const source = join(root, 'source');
-  const dist = join(root, 'dist');
-  const builder = join(input.checkout, 'image/builder');
-  mkdirSync(source);
-  const recipe = JSON.parse(readFileSync(join(builder, 'aur/limine-tools.json')));
-  const rows = recipe.packages.map(({ name, aur_commit, upstream_commit }) =>
-    [name, '1.0-1', `${name}-1.0-1-x86_64.pkg.tar.zst`, aur_commit, upstream_commit]);
-  const hashes = {};
-  for (const [name, , file] of rows) {
-    writeFileSync(join(source, file), name);
-    hashes[file] = digest(name);
-  }
-  const manifest = bindLiminePackageSet(buildLiminePackageManifest(recipe, rows, hashes),
-    builder, sourceRevision, `sha256:${'a'.repeat(64)}`);
-  const original = JSON.stringify(manifest);
-  writeFileSync(join(source, 'packages.json'), original);
-  const repo = repository(input.checkout);
-  assert.equal((await inspectLimineSet(repo, candidate, source)).state, 'build-required');
-  const target = await reuseLimineSet(repo, candidate, source, dist);
-  try {
-    assert.equal((await inspectLimineSet(repo, candidate, target)).state, 'verified');
-    assert.equal(await reuseLimineSet(repo, candidate, source, dist), target);
-    assert.equal(statSync(target).mode & 0o777, 0o555);
-    assert.equal(readFileSync(join(source, 'packages.json'), 'utf8'), original);
-    const published = JSON.parse(readFileSync(join(target, 'packages.json')));
-    assert.deepEqual(published, { ...manifest, package_set: { ...manifest.package_set, revision: candidate } });
-    for (const [, , file] of rows) assert.deepEqual(readFileSync(join(target, file)), readFileSync(join(source, file)));
+test('an unconfirmed boot layout blocks planning before staging', async t => {
+  const { input, deps } = fixture(t);
+  const blocked = await analyze(input, { ...deps, readBootLayout: () => 'unknown' });
+  assert.equal(blocked.status, 2);
+  assert.deepEqual(blocked.output.blockers.map(entry => entry.id), ['boot-layout-unconfirmed']);
+  assert.equal(blocked.output.plan_path, undefined);
+  assert.equal(existsSync(deps.cache), false);
+});
 
-    const otherDist = join(root, 'conflicting');
-    const other = join(otherDist, 'limine', `${candidate}-${manifest.package_set.recipe_sha256}`);
-    mkdirSync(other, { recursive: true });
-    writeFileSync(join(other, 'keep'), 'existing');
-    await assert.rejects(reuseLimineSet(repo, candidate, source, otherDist), /Refusing to replace/);
-    assert.equal(readFileSync(join(other, 'keep'), 'utf8'), 'existing');
+test('a candidate whose registry contains the retired Limine action is rejected before staging', async t => {
+  const { input, deps, put, commit } = fixture(t);
+  const source = 'image/builder/aur/limine-tools.json';
+  put(source, '{}');
+  put(registryPath, JSON.stringify({ schema_version: 1, packages: [{ name: 'limine-snapper-sync', owner: 'image/builder',
+    source, provenance: source, identity: [source], action: 'limine', scope: 'boot-limine', drift: 'package-set',
+    check: ['pacman', '-Qk', 'limine-snapper-sync'] }] }));
+  const candidate = commit('Register the retired action');
+  await assert.rejects(analyze({ ...input, candidate }, deps), /Invalid or duplicate external package registry entry/);
+  assert.equal(existsSync(deps.cache), false);
+});
 
-    put(`image/builder/${limineRecipePaths[0]}`, 'changed recipe');
-    const changed = commit('Change a Limine recipe input');
-    await assert.rejects(reuseLimineSet(repo, changed, source, dist), /candidate recipe/);
-    writeFileSync(join(source, rows[0][2]), 'tampered');
-    await assert.rejects(reuseLimineSet(repo, candidate, source, dist), /SHA-256 mismatch/);
-    writeFileSync(join(source, rows[0][2]), rows[0][0]);
-    rmSync(join(source, rows[1][2]));
-    await assert.rejects(reuseLimineSet(repo, candidate, source, dist), /ENOENT/);
-  } finally {
-    chmodSync(target, 0o755);
-  }
+test('the retired Limine command and option are unknown', () => {
+  const target = ['--checkout', '/nonexistent', '--candidate', 'a'.repeat(40)];
+  const command = execute('bash', [join(operations, 'maintenance'), 'build-limine', ...target]);
+  assert.equal(command.status, 2);
+  assert.match(command.stderr, /Unsupported maintenance command/);
+  const option = execute(process.execPath, [join(operations, 'lib/maintenance/main.mjs'), 'plan', ...target, '--limine-set', '/set']);
+  assert.notEqual(option.status, 0);
+  assert.match(option.stderr, /Unknown option '--limine-set'/);
 });
 
 test('plan rejects untracked changes and symbolic candidates', async t => {

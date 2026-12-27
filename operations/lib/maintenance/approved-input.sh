@@ -30,7 +30,7 @@ maintenance_plan_valid() {
       (.risks | type == "array" and all(.[]; .accepted == true)) and
       (.run_id | type == "string" and test("\\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\z")) and
       (.candidate | oid) and (.active.exact | type == "boolean") and (.active.legacy | type == "boolean") and
-      (if has("boot_layout") then .mode == "maintenance" and (.boot_layout | IN("systemd-boot","limine")) else true end) and
+      (if has("boot_layout") then .mode == "maintenance" and .boot_layout == "systemd-boot" else true end) and
       (has("runner_bridge") | not) and
       (if .mode == "preparation" then
         .staged == null and .restart == "none" and
@@ -59,7 +59,6 @@ maintenance_plan_valid() {
              elif any(.[]; .kind == "arch-upgrade-hyprlock") then ["arch-upgrade-hyprlock"]
              elif $p.arch | has("additions") then ["arch-upgrade-additions"] else ["arch-upgrade"] end) +
             (if any(.[]; .kind == "chrome-update") then ["chrome-update"] else [] end) +
-            (if any(.[]; .kind == "limine-update") then ["limine-update"] else [] end) +
             ["configure","activate","verify"])) and
           all(.[]; if .kind == "arch-upgrade" then . == {kind:"arch-upgrade",updates:$p.arch.updates}
             elif .kind == "arch-upgrade-additions" then ($p.active.legacy == false) and
@@ -85,12 +84,6 @@ maintenance_plan_valid() {
               (.sha256 | type == "string" and test("\\A[0-9a-f]{64}\\z")) and
               ([$p.packages.user_managed[].name] | index("google-chrome") == null) and
               . == ($p.chrome | {kind:"chrome-update",installed,version,sha256}) and $p.chrome.state == "update"
-            elif .kind == "limine-update" then keys == ["directory","kind","manifest_sha256","packages","recipe_sha256"] and
-              (($p.boot_layout // "limine") == "limine") and (.directory | absolute) and $p.restart == "reboot-required" and
-              all(.manifest_sha256,.recipe_sha256; type == "string" and test("\\A[0-9a-f]{64}\\z")) and
-              (.packages | type == "array" and all(.[]; keys == ["name","version"] and (.version | token))) and
-              ([.packages[].name] == ["limine-mkinitcpio-hook","limine-snapper-sync"]) and
-              ([.packages[].name] - [$p.packages.user_managed[].name] == [.packages[].name])
             elif .kind == "configure" then keys == ["kind","packages","revision"] and
               .revision == $p.candidate and (.packages | named) and
               ((.packages - [$p.packages.user_managed[].name]) == .packages)

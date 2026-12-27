@@ -5,10 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { archNews, archPreflight, readPackages } from './preflight.mjs';
 import { classifyPackages, makeDecisions, reviewRetirements } from './changes.mjs';
-import { buildLimineSet, inspectLimineSet } from './limine.mjs';
 import { inspectHyprlockSet, reuseHyprlockLocker } from './hyprlock.mjs';
 import { inspectAndNotify } from './notify.mjs';
-import { packageScope, registryPath, resolveRegistry } from './registry.mjs';
+import { registryPath, resolveRegistry } from './registry.mjs';
 import { commitPattern, createRun, digest, execute, MaintenanceError, repository, revisionRange, stageCandidate, validateCandidate } from './revision.mjs';
 
 const base = '/usr/local/lib/mirroros';
@@ -61,7 +60,7 @@ export function installedRunnerSupports(active, action, root = '/', run = execut
 function installedBootLayout(run = execute) {
   const result = run('/usr/bin/bash', ['-pc', 'source "$1" && maintenance_boot_layout "" plan', 'bash', bootLayoutHelper]);
   const layout = result.stdout.trim();
-  return result.status === 0 && ['systemd-boot', 'limine', 'ambiguous'].includes(layout) ? layout : 'unknown';
+  return result.status === 0 && layout === 'systemd-boot' ? layout : 'unknown';
 }
 
 function previewPacutils(run = execute) {
@@ -74,25 +73,25 @@ const hyprlockDiagnostic = text => /libhyprgraphics\.so=\d+-64/.test(text) && /\
 
 function options(args) {
   const [mode, ...rest] = args;
-  if (!['inspect', 'plan', 'build-limine', 'prepare-hyprlock'].includes(mode)) {
-    throw new MaintenanceError('Expected inspect, plan, build-limine, or prepare-hyprlock.');
+  if (!['inspect', 'plan', 'prepare-hyprlock'].includes(mode)) {
+    throw new MaintenanceError('Expected inspect, plan, or prepare-hyprlock.');
   }
   let values;
   try {
     ({ values } = parseArgs({ args: rest, options: {
       checkout: { type: 'string' }, candidate: { type: 'string' }, 'accept-risk': { type: 'string', multiple: true },
-      'limine-set': { type: 'string' }, 'hyprlock-set': { type: 'string' }, 'reuse-set': { type: 'string' },
+      'hyprlock-set': { type: 'string' }, 'reuse-set': { type: 'string' },
       'reuse-from': { type: 'string' }, notify: { type: 'boolean' },
     } }));
   } catch (error) { throw new MaintenanceError(error.message); }
   if ((mode !== 'inspect' && (!values.checkout || !values.candidate)) || (values.candidate && !values.checkout)) {
     throw new MaintenanceError('Specify --checkout PATH and an explicit --candidate COMMIT.');
   }
-  if (mode !== 'plan' && (values['accept-risk'] || values['limine-set'] !== undefined || values['hyprlock-set'] !== undefined)) {
+  if (mode !== 'plan' && (values['accept-risk'] || values['hyprlock-set'] !== undefined)) {
     throw new MaintenanceError('Risk approvals and explicit package sets are only valid for plan.');
   }
-  if (values['reuse-set'] !== undefined && !['build-limine', 'prepare-hyprlock'].includes(mode)) {
-    throw new MaintenanceError('Use --reuse-set only with build-limine or prepare-hyprlock.');
+  if (values['reuse-set'] !== undefined && mode !== 'prepare-hyprlock') {
+    throw new MaintenanceError('Use --reuse-set only with prepare-hyprlock.');
   }
   if (values['reuse-from'] !== undefined && (mode !== 'prepare-hyprlock' || !commitPattern.test(values['reuse-from']))) {
     throw new MaintenanceError('Use --reuse-from with prepare-hyprlock and an explicit full source commit ID.');
@@ -140,8 +139,8 @@ export async function analyze(input, {
   const previous = repo && commitPattern.test(active.commit ?? '') && repo.has(active.commit)
     ? resolveRegistry(repo, active.commit, fallback) : existing;
   const next = candidate ? resolveRegistry(repo, candidate, fallback, { required: planning }) : previous;
-  const bootLayout = next.some(entry => packageScope(entry) === 'boot-limine') ? readBootLayout() : undefined;
-  const packages = classifyPackages(inventory, previous, next, { bootLayout });
+  const bootLayout = readBootLayout();
+  const packages = classifyPackages(inventory, previous, next);
   const hyprlockSet = input['hyprlock-set'];
   const unresolved = state?.phase === 'running' || (state?.phase === 'failed' && state.safe_retry !== true && state.status !== 2);
   const additionsKind = 'arch-upgrade-hyprlock-additions';
@@ -210,19 +209,6 @@ export async function analyze(input, {
     decisions.actions = [];
     decisions.ready = false;
   }
-  const limineAction = decisions.actions.find(action => action.kind === 'limine-update');
-  if (limineAction) {
-    const set = await inspectLimineSet(repo, candidate, input['limine-set']);
-    if (set.state === 'verified') {
-      const { state: _state, ...approved } = set;
-      Object.assign(limineAction, approved);
-    } else {
-      limineAction.package_set = set;
-      decisions.blockers.push({ id: 'limine-set-required',
-        detail: 'Produce the candidate set with maintenance build-limine (optionally --reuse-set PATH) and replan with --limine-set PATH.' });
-      decisions.ready = false;
-    }
-  }
   if (hyprlockSet !== undefined) {
     const review = arch.hyprlock_review;
     decisions.blockers.push(review?.state === 'resolved' ? { id: 'hyprlock-runner-unsupported',
@@ -233,7 +219,7 @@ export async function analyze(input, {
     decisions.ready = false;
   }
   const report = { schema_version: 1, ...installation, candidate, refs, range, arch, news, packages, chrome, retirements,
-    ...decisions, ...(arch.available && bootLayout ? { boot_layout: bootLayout } : {}) };
+    ...decisions, ...(decisions.mode === 'maintenance' ? { boot_layout: bootLayout } : {}) };
   if (!candidate && arch.available) {
     report.actions = [];
     report.ready = false;
@@ -256,9 +242,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     if (process.getuid() === 0) throw new MaintenanceError('Run maintenance analysis as the maintainer, not root.');
     const input = options(process.argv.slice(2));
-    if (input.mode === 'build-limine') {
-      await buildLimineSet(input, defaultCache());
-    } else if (input.mode === 'prepare-hyprlock') {
+    if (input.mode === 'prepare-hyprlock') {
       const repo = repository(input.checkout);
       validateCandidate(repo, input.candidate, true);
       const from = input['reuse-from'] ?? input.candidate;

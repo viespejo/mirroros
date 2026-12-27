@@ -74,7 +74,7 @@ maintenance_baseline() {
 
 maintenance_boot_layout_bound() {
   local expected observed
-  expected=$(jq -r '.boot_layout // (if any(.actions[]; .kind == "limine-update") then "limine" else empty end)' -- "$plan") || return 1
+  expected=$(jq -r '.boot_layout // empty' -- "$plan") || return 1
   [[ -n "$expected" ]] || return 0
   observed=$(maintenance_boot_layout "$root" apply) || return 1
   if [[ "$observed" != "$expected" ]]; then
@@ -463,7 +463,7 @@ maintenance_chrome() (
 )
 
 maintenance_verify_packages() {
-  local package source record version sum command_line chrome_version info artifact additions
+  local package source record version sum command_line chrome_version info additions
   local -a check
   maintenance_verify_arch_additions || return 4
   while IFS= read -r package; do
@@ -493,12 +493,6 @@ maintenance_verify_packages() {
     [[ "$(pacman -Q -- google-chrome)" == "google-chrome $chrome_version" ]] || return 4
     info=$(pacman -Qi -- google-chrome) && grep -Eq '^Packager[[:space:]]*:[[:space:]]*MirrorOS Browser$' <<< "$info" || return 4
     runuser -u "$operator" -- timeout 30 google-chrome-stable --version >> "$private/commands.log" 2>&1 || return 4
-  fi
-  if [[ -f "$private/limine.tsv" ]]; then
-    while IFS=$'\t' read -r artifact package version sum; do
-      [[ -n "$artifact" && -n "$sum" && "$(pacman -Q -- "$package")" == "$package $version" ]] &&
-        runuser -u "$operator" -- timeout 30 pacman -Qk -- "$package" >> "$private/commands.log" 2>&1 || return 4
-    done < "$private/limine.tsv"
   fi
 }
 
@@ -546,7 +540,6 @@ maintenance_apply_step() {
     arch-upgrade-hyprlock) maintenance_hyprlock_arch ;;
     arch-upgrade-hyprlock-additions) maintenance_hyprlock_additions_arch ;;
     chrome-update) maintenance_chrome ;;
-    limine-update) maintenance_boot_layout_bound || return 2; maintenance_limine_install "$private" ;;
     configure)
       maintenance_installed_recipe_scope || return 2
       recipes=$(jq -er --argjson index "$index" '.actions[$index].packages | join(" ")' -- "$plan") || return 6
@@ -699,12 +692,8 @@ maintenance_inputs() {
           (.check | type == "array" and length > 0 and all(.[]; type == "string" and test("\\A[A-Za-z0-9@._+-]+\\z"))))] | length == 1)
       elif .kind == "chrome-update" then any($entries[]; .name == "google-chrome" and .action == "chrome" and
         (if has("scope") then .scope == "installed" else true end))
-      elif .kind == "limine-update" then all(.packages[]; .name as $name |
-        any($entries[]; .name == $name and .action == "limine" and .source == "image/builder/aur/limine-tools.json" and
-          (if has("scope") then .scope == "boot-limine" else true end)))
       else true end)
-  ' -- "$registry" >/dev/null && maintenance_installed_recipe_scope &&
-    maintenance_limine_import "$plan" "$private" "$configure_tree/image/builder" "$candidate" "$resume"
+  ' -- "$registry" >/dev/null && maintenance_installed_recipe_scope
 }
 
 maintenance_trusted_path() {
@@ -881,7 +870,7 @@ maintenance_verify_run() (
       fi
       maintenance_trusted_path "$output/local-rebuilds.tsv" || return 4
     fi
-    for path in limine-update:limine.tsv arch-upgrade-hyprlock:hyprlock-installed.json \
+    for path in arch-upgrade-hyprlock:hyprlock-installed.json \
       arch-upgrade-hyprlock-additions:hyprlock-installed.json; do
       if jq -e --arg kind "${path%:*}" 'any(.actions[]; .kind == $kind)' -- "$plan" >/dev/null; then
         [[ -s "$private/${path#*:}" ]] && maintenance_trusted_path "$private/${path#*:}" || return 4

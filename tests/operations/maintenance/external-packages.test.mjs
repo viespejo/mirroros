@@ -14,7 +14,7 @@ const digest = 'a'.repeat(64);
 const decision = {
   active: { exact: true }, candidate: 'B', range: { complete: true, changed: [] },
   arch: { available: true, blockers: [], updates: [] }, news: { available: true, items: [] },
-  retirements: { complete: true },
+  retirements: { complete: true }, bootLayout: 'systemd-boot',
 };
 
 function classify(previous, next, foreign) {

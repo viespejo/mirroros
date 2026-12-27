@@ -2,12 +2,9 @@
 
 # Read the shipped boot layout without parsing or changing its configuration.
 maintenance_boot_layout() {
-  local root="$1" mode="$2" systemd_boot=false limine=false marker loader_status
+  local root="$1" mode="$2" systemd_boot=false marker loader_status
   for marker in /boot/loader/loader.conf /boot/loader/entries/mirroros.conf; do
     if [[ -e "$root$marker" || -L "$root$marker" ]]; then systemd_boot=true; fi
-  done
-  for marker in /etc/default/limine /boot/limine.conf; do
-    if [[ -e "$root$marker" || -L "$root$marker" ]]; then limine=true; fi
   done
   if [[ "$mode" == plan && "$systemd_boot" == false && -z "$root" ]]; then
     loader_status=$(LC_ALL=C bootctl status --no-pager 2>/dev/null) || :
@@ -17,16 +14,10 @@ maintenance_boot_layout() {
       current && $1 == "Product:" && $2 == "systemd-boot" { found=1 }
       END { exit !found }' <<< "$loader_status"; then systemd_boot=true; fi
   fi
-  if [[ "$systemd_boot" == true && "$limine" == true ]]; then printf '%s\n' ambiguous; return; fi
   if [[ "$mode" == apply ]] && ! mountpoint -q -- "$root/boot"; then printf '%s\n' unknown; return; fi
   if [[ "$systemd_boot" == true ]]; then
     if [[ "$mode" == plan ]] || { [[ -f "$root/boot/loader/loader.conf" ]] &&
       maintenance_trusted_path "$root/boot/loader/loader.conf"; }; then printf '%s\n' systemd-boot; return; fi
-  elif [[ "$limine" == true && -f "$root/etc/default/limine" && ! -L "$root/etc/default/limine" ]]; then
-    if [[ "$mode" == plan ]] || { [[ -f "$root/boot/limine.conf" ]] &&
-      maintenance_trusted_path "$root/etc/default/limine" && maintenance_trusted_path "$root/boot/limine.conf"; }; then
-      printf '%s\n' limine; return
-    fi
   fi
   printf '%s\n' unknown
 }
@@ -162,67 +153,4 @@ maintenance_prune_revisions() {
     rm -rf -- "$directory" || return 1
     printf '%s\n' "$revision"
   done
-}
-
-maintenance_limine_recipe_hash() (
-  local builder="$1" path sum identity=$'mirroros-limine-package-set-v1\n'
-  for path in arch-image-signature.conf aur/limine-tools.json \
-    aur/limine-mkinitcpio-hook.verification-metadata.xml aur/limine-snapper-sync.verification-metadata.xml \
-    build-documents.mjs lib/aur-build.sh lib/build-documents-core.mjs lib/container.sh; do
-    [[ -s "$builder/$path" && ! -L "$builder/$path" ]] || return 1
-    sum=$(maintenance_digest "$builder/$path") || return 1
-    identity+="$sum  $path"$'\n'
-  done
-  sum=$(printf '%s' "$identity" | sha256sum) || return 1
-  printf '%s\n' "${sum%% *}"
-)
-
-maintenance_limine_import() {
-  local plan="$1" private="$2" builder="$3" candidate="$4" resume="$5" action directory digest recipe manifest file name version sha
-  local store="$private/limine"
-  action=$(jq -c '.actions[] | select(.kind == "limine-update")' -- "$plan") || return 1
-  [[ -n "$action" ]] || return 0
-  directory=$(jq -er .directory <<< "$action") && digest=$(jq -er .manifest_sha256 <<< "$action") &&
-    recipe=$(maintenance_limine_recipe_hash "$builder") || return 1
-  [[ "$recipe" == "$(jq -er .recipe_sha256 <<< "$action")" ]] || return 1
-  manifest="$store/packages.json"
-  if [[ "$resume" == false ]]; then
-    mkdir -m 0700 -- "$store" && maintenance_import "$directory/packages.json" "$manifest" 1048576 || return 1
-  fi
-  [[ -f "$manifest" && ! -L "$manifest" && "$(maintenance_digest "$manifest")" == "$digest" ]] || return 1
-  jq -ser --arg revision "$candidate" --arg recipe "$recipe" --argjson action "$action" \
-    --slurpfile pins "$builder/aur/limine-tools.json" '
-    def hash: type == "string" and test("\\A[0-9a-f]{64}\\z");
-    select(length == 1) | .[0] | select(keys == ["package_set","packages","schema_version"] and .schema_version == 1) |
-    select(.package_set | keys == ["provenance","recipe_sha256","revision","schema_version"] and .schema_version == 1 and
-      .revision == $revision and .recipe_sha256 == $recipe and
-      (.provenance | keys == ["builder","image_digest"] and .builder == "rootless-podman" and
-        (.image_digest | type == "string" and test("\\Asha256:[0-9a-f]{64}\\z")))) |
-    select(($pins | length == 1) and ($pins[0] | .schema_version == 1 and .package_set_version == 1) and
-      (.packages | map({name,version})) == $action.packages and
-      (.packages | map({name,aur_commit,upstream_commit})) == $pins[0].packages and
-      (.packages | map(.file) | unique | length) == 2 and
-      all(.packages[]; .name as $name | keys == ["aur_commit","file","name","sha256","upstream_commit","version"] and
-        (.file | type == "string" and startswith($name + "-") and test("\\A[A-Za-z0-9@._+-]+\\.pkg\\.tar\\.zst\\z")) and
-        (.sha256 | hash))) | .packages[] | [.file,.name,.version,.sha256] | @tsv
-  ' -- "$manifest" > "$private/limine.tsv" || return 1
-  while IFS=$'\t' read -r file name version sha; do
-    if [[ "$resume" == false ]]; then
-      maintenance_import "$directory/$file" "$store/$file" 134217728 || return 1
-    fi
-    [[ -f "$store/$file" && ! -L "$store/$file" && "$(maintenance_digest "$store/$file")" == "$sha" ]] &&
-      [[ "$(pacman -Qp -- "$store/$file")" == "$name $version" ]] || return 1
-  done < "$private/limine.tsv"
-}
-
-maintenance_limine_install() {
-  local private="$1" file name version sha
-  local -a archives=()
-  [[ -f "$private/limine.tsv" ]] || return 6
-  while IFS=$'\t' read -r file name version sha; do
-    [[ "$(maintenance_digest "$private/limine/$file")" == "$sha" ]] || return 6
-    archives+=("$private/limine/$file")
-  done < "$private/limine.tsv"
-  [[ "${#archives[@]}" -eq 2 ]] || return 6
-  pacman -U -- "${archives[@]}" || return 5
 }

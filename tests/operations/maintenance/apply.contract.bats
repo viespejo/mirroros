@@ -128,17 +128,19 @@ arch_additions_fixture() {
   }
 }
 
-@test "apply stops before Pacman when the bound boot layout is ambiguous" {
+@test "apply stops before Pacman on a Limine-only system and ignores leftovers beside systemd-boot" {
   mkdir -p "$ROOT/boot/loader" "$ROOT/etc/default"
-  touch "$ROOT/boot/loader/loader.conf" "$ROOT/boot/limine.conf" "$ROOT/etc/default/limine"
+  touch "$ROOT/boot/limine.conf" "$ROOT/etc/default/limine"
   mountpoint() { [[ "$*" == "-q -- $ROOT/boot" ]]; }
   jq '.boot_layout = "systemd-boot"' "$PLAN" > "$PLAN.new" && mv -- "$PLAN.new" "$PLAN"
+  [ "$(maintenance_boot_layout "$ROOT" plan)" = unknown ]
   run apply
   [ "$status" -eq 2 ]
-  [[ "$output" == *'expected systemd-boot, observed ambiguous'* ]]
+  [[ "$output" == *'expected systemd-boot, observed unknown'* ]]
   [ ! -e "$CALLS" ]
   [ ! -e "$SUMMARY" ]
-  rm -- "$ROOT/boot/limine.conf" "$ROOT/etc/default/limine"
+  touch "$ROOT/boot/loader/loader.conf"
+  [ "$(maintenance_boot_layout "$ROOT" plan)" = systemd-boot ]
   run apply
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
 }
