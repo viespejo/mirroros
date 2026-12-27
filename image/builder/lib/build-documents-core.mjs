@@ -1,7 +1,3 @@
-import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 const SECRET_SCAN_SCOPE = 'mirroros-created-content';
 const CONTROL_OUTCOMES = [
   'signature_verification',
@@ -72,7 +68,6 @@ function validateHash(value, path, errors) {
 }
 
 const PACKAGE_NAME_PATTERN = /^[a-z0-9@._+-]+$/;
-const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 
 function validatePrebuiltPackageEntries(entries, path, errors) {
   if (!Array.isArray(entries) || entries.length === 0) {
@@ -92,107 +87,9 @@ function validatePrebuiltPackageEntries(entries, path, errors) {
     stringField(entry, 'version', `${entryPath}.version`, errors);
     if (!safeFilename(entry.file) || !entry.file.endsWith('.pkg.tar.zst')) errors.push(`${entryPath}.file must be a safe package filename`);
     validateHash(entry.sha256, `${entryPath}.sha256`, errors);
-    // Local recipes (ADR 0053) are identified by their digest; the retired Limine packages by their AUR and upstream pins.
-    if (entry.recipe_sha256 !== undefined) {
-      validateHash(entry.recipe_sha256, `${entryPath}.recipe_sha256`, errors);
-      stringArrayField(entry, 'requires', `${entryPath}.requires`, errors);
-      return;
-    }
-    if (typeof entry.aur_commit !== 'string' || !COMMIT_PATTERN.test(entry.aur_commit)) errors.push(`${entryPath}.aur_commit must be a 40-character commit`);
-    if (typeof entry.upstream_commit !== 'string' || !COMMIT_PATTERN.test(entry.upstream_commit)) errors.push(`${entryPath}.upstream_commit must be a 40-character commit`);
+    validateHash(entry.recipe_sha256, `${entryPath}.recipe_sha256`, errors);
+    stringArrayField(entry, 'requires', `${entryPath}.requires`, errors);
   });
-}
-
-export function validateLimineRecipe(recipe) {
-  const errors = [];
-  if (!isRecord(recipe)) return ['recipe must be an object'];
-  if (recipe.schema_version !== 1) errors.push('schema_version must be 1');
-  if (recipe.package_set_version !== 1) errors.push('package_set_version must be 1');
-  if (!Array.isArray(recipe.makedepends) || recipe.makedepends.length === 0
-    || recipe.makedepends.some(name => typeof name !== 'string' || !PACKAGE_NAME_PATTERN.test(name))) {
-    errors.push('makedepends must be a non-empty array of package names');
-  }
-  if (!Array.isArray(recipe.packages) || recipe.packages.length === 0) {
-    errors.push('packages must be a non-empty array');
-  } else {
-    const names = new Set();
-    recipe.packages.forEach((entry, index) => {
-      const path = `packages[${index}]`;
-      if (!isRecord(entry)) {
-        errors.push(`${path} must be an object`);
-        return;
-      }
-      if (typeof entry.name !== 'string' || !PACKAGE_NAME_PATTERN.test(entry.name)) errors.push(`${path}.name must be a package name`);
-      else if (names.has(entry.name)) errors.push(`${path}.name is duplicated`);
-      else names.add(entry.name);
-      if (typeof entry.aur_commit !== 'string' || !COMMIT_PATTERN.test(entry.aur_commit)) errors.push(`${path}.aur_commit must be a 40-character commit`);
-      if (typeof entry.upstream_commit !== 'string' || !COMMIT_PATTERN.test(entry.upstream_commit)) errors.push(`${path}.upstream_commit must be a 40-character commit`);
-    });
-  }
-  return errors;
-}
-
-// Arguments for the in-container build script: makedepends CSV, then NAME:AUR:UPSTREAM per package.
-export function limineBuildArguments(recipe) {
-  const errors = validateLimineRecipe(recipe);
-  if (errors.length > 0) throw new ContractError(errors);
-  return [
-    recipe.makedepends.join(','),
-    ...recipe.packages.map(entry => `${entry.name}:${entry.aur_commit}:${entry.upstream_commit}`),
-  ];
-}
-
-export const limineRecipePaths = [
-  'arch-image-signature.conf',
-  'aur/limine-tools.json',
-  'aur/limine-mkinitcpio-hook.verification-metadata.xml',
-  'aur/limine-snapper-sync.verification-metadata.xml',
-  'build-documents.mjs',
-  'lib/aur-build.sh',
-  'lib/build-documents-core.mjs',
-  'lib/container.sh',
-];
-
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-
-export function limineRecipeHash(read) {
-  const inputs = limineRecipePaths.map(path => `${sha256(read(path))}  ${path}\n`);
-  return sha256(`mirroros-limine-package-set-v1\n${inputs.join('')}`);
-}
-
-export function bindLiminePackageSet(manifest, builder, revision, imageDigest) {
-  if (!COMMIT_PATTERN.test(revision) || !/^sha256:[a-f0-9]{64}$/.test(imageDigest)) {
-    throw new ContractError('invalid Limine package set provenance');
-  }
-  const read = path => {
-    const file = join(builder, path);
-    if (!lstatSync(file).isFile()) throw new ContractError(`missing regular Limine input: ${path}`);
-    return readFileSync(file);
-  };
-  return { ...manifest, package_set: { schema_version: 1, revision, recipe_sha256: limineRecipeHash(read),
-    provenance: { builder: 'rootless-podman', image_digest: imageDigest } } };
-}
-
-// rows come from the build script's packages.tsv; hashes (file name -> SHA-256) are computed by the host.
-export function buildLiminePackageManifest(recipe, rows, hashes) {
-  const errors = validateLimineRecipe(recipe);
-  if (errors.length > 0) throw new ContractError(errors);
-  if (!Array.isArray(rows) || rows.length !== recipe.packages.length) {
-    throw new ContractError('built packages do not match the recipe package count');
-  }
-  const packages = recipe.packages.map((expected, index) => {
-    const row = rows[index];
-    if (!Array.isArray(row) || row.length !== 5) throw new ContractError(`malformed build record for ${expected.name}`);
-    const [name, version, file, aurCommit, upstreamCommit] = row;
-    if (name !== expected.name || aurCommit !== expected.aur_commit || upstreamCommit !== expected.upstream_commit) {
-      throw new ContractError(`built package does not match the pinned recipe entry for ${expected.name}`);
-    }
-    return { name, version, file, sha256: hashes[file], aur_commit: aurCommit, upstream_commit: upstreamCommit };
-  });
-  const manifestErrors = [];
-  validatePrebuiltPackageEntries(packages, 'packages', manifestErrors);
-  if (manifestErrors.length > 0) throw new ContractError(manifestErrors);
-  return { schema_version: 1, packages };
 }
 
 export function validateArtifactMetadata(metadata) {

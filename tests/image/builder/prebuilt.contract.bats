@@ -68,3 +68,9 @@ rebuild() { rm -f -- "${BUILDER_TEST_ROOT}/prebuilt.args"; builder_invoke "$@"; 
   ! grep -Eq 'sudoers|NOPASSWD|SigLevel|--syncdeps |--nodeps|--skippgpcheck|--skipchecksums|--skipinteg' \
     <(grep -v '^#' "$root/image/builder/lib/prebuilt-build.sh")
 }
+
+@test "built packages are never tracked by Git" {
+  run git -C "$BUILDER_TEST_SOURCE_ROOT" ls-files -- 'image/archiso/airootfs/usr/local/lib/mirroros/packages' '*.pkg.tar.zst'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
