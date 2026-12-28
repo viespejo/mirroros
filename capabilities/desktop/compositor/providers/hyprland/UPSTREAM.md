@@ -350,6 +350,14 @@ matching rule, so these follow the general rule. The MSI rule omits the serial n
 The user session sets `GDK_SCALE=1`; the greeter does not load that setting. No kernel, firmware or live-console
 mode is changed by these rules.
 
+The single-output block in `greeter/hyprland.lua` is original MirrorOS configuration; Omarchy's greeter shows its
+login on every screen with a shared password field, which SDDM's separate windows do not allow. It uses
+`hl.get_monitors`, the `monitor.added` and `monitor.removed` events and the `Lid Switch` bindings of Hyprland
+0.57.2-5 (stubs read on the T14s, 2026-12-28), and runs `/usr/share/mirroros/hardware/lid-closed`. In that version
+`os.execute` returns `No child processes` inside Hyprland, so the block reads the command's output instead. A rule
+that re-enables an output by name replaces its `desc:` scale, so the block restores the scale it had. Behavior:
+[Screens at the greeter](../../../../../docs/procedures/greeter-plymouth.md#screens-at-the-greeter).
+
 The QEMU-only `quirks.skip_non_kms_dmabuf_formats = false` in `defaults.lua` is original MirrorOS configuration;
 no upstream configuration is copied. See
 [Virtual display defaults](../../../../../docs/procedures/configure.md#virtual-display-defaults).

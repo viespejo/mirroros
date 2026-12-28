@@ -963,3 +963,77 @@ test('the session and greeter layout list starts with the resolved layout withou
   assert.match(greeter, /hl\.bind\("SUPER \+ SHIFT \+ I", hl\.dsp\.exec_cmd\(indicator \.\. " prev"\)\)/);
   assert.match(greeter, /hl\.on\("hyprland\.start", function\(\)\n    hl\.exec_cmd\(indicator \.\. " current"\)\nend\)/);
 });
+
+test('the greeter keeps one output, the laptop panel unless its lid is closed', { skip: !lua && 'no Lua interpreter' }, () => {
+  const result = execFileSync(lua, ['-e', `
+    package.preload['/usr/share/mirroros/hypr/layouts.lua'] = function() return 'us,es' end
+    local greeter, load_file = arg[1], dofile
+    dofile = function(file) assert(file == '/usr/share/mirroros/hypr/monitors.lua') end
+    local lid, monitors, handlers, binds
+    io.popen = function(command)
+      assert(command == '/usr/share/mirroros/hardware/lid-closed 2>/dev/null && echo closed')
+      return { read = function() return lid == 'closed' and 'closed' or nil end, close = function() end }
+    end
+    local function on()
+      local names = {}
+      for _, m in ipairs(monitors) do if m.enabled then names[#names + 1] = m.name .. '@' .. m.scale end end
+      return table.concat(names, ' ')
+    end
+    local function fire(event) for _, handler in ipairs(handlers[event] or {}) do handler() end end
+    local function start(state, list)
+      lid, monitors, handlers, binds = state, list, {}, {}
+      hl = {
+        config = function() end, exec_cmd = function() end, dsp = { exec_cmd = function() end },
+        bind = function(key, action) binds[key] = action end,
+        on = function(event, handler) handlers[event] = handlers[event] or {}; table.insert(handlers[event], handler) end,
+        get_monitors = function(options)
+          assert(options.all == true)
+          local copy = {}
+          for i, m in ipairs(monitors) do copy[i] = { name = m.name, enabled = m.enabled, scale = m.enabled and m.scale or 0 } end
+          return copy
+        end,
+        monitor = function(spec)
+          for _, m in ipairs(monitors) do
+            if m.name == spec.output then
+              m.enabled = not spec.disabled
+              if m.enabled then
+                assert(spec.mode == 'preferred' and spec.position == 'auto')
+                m.scale = spec.scale
+                fire('monitor.added')
+              end
+            end
+          end
+          assert(on() ~= '', 'every output is off')
+        end,
+      }
+      load_file(greeter)
+      fire('hyprland.start')
+    end
+    local function output(name, scale) return { name = name, enabled = true, scale = scale } end
+    local function report(label) print(label .. ': ' .. on()) end
+
+    start('open', { output('DP-1', 1.25), output('eDP-1', 2) }); report('open')
+    lid = 'closed'; binds['switch:on:Lid Switch'](); report('lid closes')
+    lid = 'open'; binds['switch:off:Lid Switch'](); report('lid opens')
+    table.remove(monitors, 1); fire('monitor.removed'); report('external removed')
+    table.insert(monitors, output('HDMI-A-1', 1)); fire('monitor.added'); report('external added')
+    lid = 'closed'; binds['switch:on:Lid Switch']()
+    monitors = { monitors[1], output('FALLBACK', 1) }; fire('monitor.removed'); report('external removed, lid closed')
+    start('closed', { output('eDP-1', 2), output('DP-1', 1.25) }); report('starts closed')
+    start('closed', { output('eDP-1', 2) }); report('closed without external')
+    start('open', { output('Virtual-1', 1.6) }); report('no panel')
+    start('open', { output('DP-1', 1), output('DP-2', 1) }); report('two externals')
+  `, '-', path.join(provider, 'greeter/hyprland.lua')], { input: '', encoding: 'utf8' });
+  assert.deepEqual(result.trim().split('\n'), [
+    'open: eDP-1@2',
+    'lid closes: DP-1@1.25',
+    'lid opens: eDP-1@2',
+    'external removed: eDP-1@2',
+    'external added: eDP-1@2',
+    'external removed, lid closed: eDP-1@2 FALLBACK@1',
+    'starts closed: DP-1@1.25',
+    'closed without external: eDP-1@2',
+    'no panel: Virtual-1@1.6',
+    'two externals: DP-1@1',
+  ]);
+});

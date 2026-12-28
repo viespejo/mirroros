@@ -70,6 +70,24 @@ the session and its lock screen use the same order. Press `SUPER+I` (or `SUPER+S
 before typing a password; the indicator in the bottom-left corner shows the active layout and the `Super+I` hint. Without the
 greeter's state file, the indicator shows the configured layout and no hint. There is no per-account layout.
 
+## Screens at the greeter
+
+The greeter keeps one screen on. SDDM opens a separate login window on every screen and the last one takes the
+keyboard focus, so with two screens the password could go to a monitor that is switched off: a monitor turned off
+with its button may still be reported as connected.
+
+| Situation | Login screen |
+|---|---|
+| Laptop with the lid open | The laptop panel; external screens stay dark until login |
+| Lid closed with an external screen | The external screen |
+| No laptop panel | The first external screen |
+
+Connecting or removing a screen, or moving the lid, applies the same rule at once. When the login moves to another
+screen, the typed text is lost. The user session applies its own monitor configuration and is not affected.
+
+Limits: with the lid closed and the external monitor switched off, the login is on that monitor and cannot be seen;
+turn it on or open the lid. With several external screens and no open panel, the first one Hyprland reports is used.
+
 ## Restart and shutdown at the greeter
 
 The discreet power icon at the bottom right opens **Restart** and **Shut down**, limited to actions SDDM reports
