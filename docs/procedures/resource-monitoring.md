@@ -9,11 +9,11 @@ Story 4.9 plan 01-06 shows resource usage at three depths: an indicator in the b
 
 | Surface | How |
 | --- | --- |
-| Panel | `SUPER+CTRL+T`, a click on the indicator, its positional chord (`SUPER+CTRL+1` by default), or System → **Resources** |
-| btop | `SUPER+SHIFT+T`, `B` in the panel, or System → **btop** |
+| Panel | `SUPER+CTRL+T`, a click on the indicator, or its positional chord (`SUPER+CTRL+1` by default) |
+| btop | `SUPER+SHIFT+T`, `B` in the panel, or Apps → **Activity Monitor** |
 
 btop opens in one floating window of 1200x750, or smaller when the display does not fit that size. Opening it again focuses that window, also from another workspace. The packaged
-btop entry is hidden from the launcher because it would open an ordinary window. If btop cannot be opened, a
+btop entry is hidden from the launcher because it would open an ordinary window; Activity Monitor replaces it. If btop cannot be opened, a
 notification says so.
 
 ## Indicator

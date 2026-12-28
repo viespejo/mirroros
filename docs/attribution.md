@@ -47,7 +47,8 @@
 - **Projects:** [Omarchy](https://github.com/omacom/omarchy), [Reel/Omareel](https://github.com/omacom/omareel).
 - **License (SPDX):** `MIT`.
 - **Incorporated material:** The hero, column history and label/value pairs of Omarchy's Power panel, and Reel's key
-  hints and fixed footer, adapted into the shell's `bar/widgets/Resources.qml`. The readings, process helper, alerts and
+  hints and fixed footer, adapted into the shell's `bar/widgets/Resources.qml`. Omarchy's Activity Monitor desktop
+  entry, adapted as btop's launcher entry. The readings, process helper, alerts and
   btop themes are MirrorOS-owned. Arch's btop is installed unmodified and none of its code is stored.
 - **Notices and provenance:** Omarchy's MIT text remains in the shell's `LICENSE.omarchy`. See the
   [shell record](../capabilities/desktop/shell/UPSTREAM.md),

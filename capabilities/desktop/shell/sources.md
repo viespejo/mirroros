@@ -104,7 +104,8 @@ symlink. An occupied alias is left untouched; first-party callers use the intern
 ## Apps visibility policy
 
 `launcher.hides` owns a bounded launcher-only hide list: `uuctl`, `foot-server`, `footclient` and `btop`.
-The `btop` entry is a MirrorOS addition: it would open an ordinary window instead of the single one (ADR 0054). The rest is a MirrorOS-selected subset of Omarchy v4.5.0's `default/omarchy/launcher.hides`
+The `btop` entry is a MirrorOS addition: it would open an ordinary window instead of the single one (ADR 0054). The owned
+[Activity Monitor entry](../monitoring/sources.md#launcher-entry) replaces it. The rest is a MirrorOS-selected subset of Omarchy v4.5.0's `default/omarchy/launcher.hides`
 (commit `ac2690cd7be4f47e4a255f5e2e78d904d436b068`, MIT), not an import of its complete policy.
 `services/AppLibrary.qml` reuses that revision's unchanged `loadConfiguredHides` parser and adapts its FileView
 watcher: the path becomes `Quickshell.shellPath("launcher.hides")`, and `onFileChanged` calls `reload()`.

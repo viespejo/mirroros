@@ -34,6 +34,11 @@ teardown() { cfg_test_teardown; }
   [ -f "$CFG_TEST_INSTALLED/btop" ]
   [ "$(< "$btop/btop.conf")" = 'color_theme = "mirroros"' ]
   [ "$(readlink "$btop/themes/mirroros.theme")" = "$CFG_TEST_HOME/.local/state/mirroros/current/theme/btop.theme" ]
+  entry="$MIRROROS_CONFIGURE_ROOT/usr/share/applications/mirroros-activity-monitor.desktop"
+  cmp "$CFG_SOURCE_ROOT/capabilities/desktop/monitoring/mirroros-activity-monitor.desktop" "$entry"
+  grep -qxF 'Name=Activity Monitor' "$entry"
+  grep -qxF 'Icon=btop' "$entry"
+  grep -qxF 'Exec=/usr/share/mirroros/compositor/monitor-open' "$entry"
   grep -qxF 'getcap /usr/bin/btop' "$CFG_TEST_CALLS"
   run ! grep -q '^setcap' "$CFG_TEST_CALLS"
   run ! grep -q 'rocm-smi-lib' "$CFG_TEST_CALLS"

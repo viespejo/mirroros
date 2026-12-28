@@ -238,23 +238,25 @@ check "apps direct: back goes to parent root" "$(field 's.menu')" root
 ipc close >/dev/null
 
 ipc open system >/dev/null
-system_labels='Lock|Suspend|Hibernate|Logout|Reboot|Shutdown|Resources|btop|About'
-check "system direct: session rows followed by Resources, btop and About" "$(eventually 's.labels.join("|")' "$system_labels")" "$system_labels"
+system_labels='About|Lock|Suspend|Hibernate|Logout|Reboot|Shutdown'
+check "system direct: About followed by the session rows" "$(eventually 's.labels.join("|")' "$system_labels")" "$system_labels"
 # Wait until every probe answered (no "Checking" reason left).
 expected=0; wait_for field 's.rows.filter(r=>/Checking/.test(r.detail)).length' >/dev/null
 check "system: availability" "$(field 's.rows.map(r=>r.label+"="+(r.disabled?"off":"on")).join(",")')" \
-    "Lock=off,Suspend=on,Hibernate=off,Logout=on,Reboot=on,Shutdown=on,Resources=on,btop=on,About=on"
-check "system: lock reason pinned" "$(field 's.rows[0].pinned+"|"+s.rows[0].detail')" "true|Install hyprlock to lock the screen."
-check "system: hibernate reason (logind na)" "$(field 's.rows[2].detail')" "This system reports hibernate is not supported (na)."
+    "About=on,Lock=off,Suspend=on,Hibernate=off,Logout=on,Reboot=on,Shutdown=on"
+check "system: lock reason pinned" "$(field 's.rows[1].pinned+"|"+s.rows[1].detail')" "true|Install hyprlock to lock the screen."
+check "system: hibernate reason (logind na)" "$(field 's.rows[3].detail')" "This system reports hibernate is not supported (na)."
 # A logind challenge prompts through the shell-hosted polkit agent (ADR 0030):
 # the row is available with the hint and runs the same fixed argv.
 check "system: challenge row available with the authorization hint" \
     "$(js 's.actions.shutdown.state+"|"+s.actions.shutdown.reason' "$(ipc sessionState)")" \
     "available|Shutdown asks for authorization."
 check "system: no checkmark on unavailable rows" "$(field 's.labels.filter(l=>l.includes("✓")).length')" 0
-check "system: cursor skips unavailable first row" "$(field 's.selected')" 1
+check "system: cursor starts on About" "$(field 's.selected')" 0
 ipc move 1 >/dev/null
-check "system: Down skips unavailable Hibernate" "$(field 's.selected')" 3
+check "system: Down skips unavailable Lock" "$(field 's.selected')" 2
+ipc move 1 >/dev/null
+check "system: Down skips unavailable Hibernate" "$(field 's.selected')" 4
 ipc back >/dev/null
 check "system direct: back to root" "$(field 's.menu')" root
 
@@ -317,6 +319,7 @@ check "dispatch: About uses fixed Foot argv" "$(expected="$about_argv" wait_for 
 dispatched() { node -e 'const fs=require("fs");console.log(fs.readFileSync(process.argv[1],"utf8").trim().split("\n").filter(Boolean).map(l=>{const o=JSON.parse(l);return o.action+":"+o.argv.join(" ")}).join("|"))' "$dry"; }
 ipc open system >/dev/null
 expected=0; wait_for field 's.rows.filter(r=>/Checking/.test(r.detail)).length' >/dev/null
+ipc move 1 >/dev/null
 ipc activate >/dev/null
 check "dispatch: Enter on Suspend closes" "$(ipc isOpen)" false
 sleep 0.5
@@ -397,19 +400,15 @@ stop_shell nolocker
 start_shell locker "$locker_bin:$bin:$PATH"
 ipc open system >/dev/null
 expected=0; wait_for field 's.rows.filter(r=>/Checking/.test(r.detail)).length' >/dev/null
-check "locker: hyprlock without its service gives the start reason" "$(field 's.rows[0].disabled+"|"+s.rows[0].detail')" \
+check "locker: hyprlock without its service gives the start reason" "$(field 's.rows[1].disabled+"|"+s.rows[1].detail')" \
     "true|Start hypridle; it runs the screen locker."
 ipc close >/dev/null
 touch "$fake/locker-active"
 ipc open system >/dev/null
 expected=0; wait_for field 's.rows.filter(r=>/Checking/.test(r.detail)).length' >/dev/null
-check "locker: lock available when hyprlock and its service are present" "$(eventually 's.rows[0].disabled' false)" false
-# The cursor was placed while Lock was still unavailable and stays where it was
-# when Lock becomes available (see the stable-selection variant); reopen so Lock
-# is selected.
-ipc close >/dev/null
-ipc open system >/dev/null
-check "locker: reopened System selects Lock" "$(eventually 's.menu+"|"+s.selected' 'system|0')" "system|0"
+check "locker: lock available when hyprlock and its service are present" "$(eventually 's.rows[1].disabled' false)" false
+ipc move 1 >/dev/null
+check "locker: Down from About selects Lock" "$(eventually 's.menu+"|"+s.selected' 'system|1')" "system|1"
 ipc activate >/dev/null
 sleep 0.5
 check "locker: lock dispatches loginctl lock-session" "$(dispatched)" "lock:loginctl lock-session"
@@ -426,15 +425,16 @@ open_system_settled() {
     expected=0; wait_for field 's.rows.filter(r=>/Checking/.test(r.detail)).length' >/dev/null
 }
 open_system_settled
-check "stable: warm-up leaves Lock unavailable" "$(field 's.rows[0].disabled')" true
+check "stable: warm-up leaves Lock unavailable" "$(field 's.rows[1].disabled')" true
 ipc close >/dev/null
 
 # An earlier row (Lock) becomes available while Suspend is selected.
 touch "$fake/gate-systemctl" "$fake/locker-active"
 ipc open system >/dev/null
-check "stable: Suspend selected while Lock probe is held" "$(eventually 's.selectedId+"|"+s.rows[0].disabled' 'system.suspend|true')" "system.suspend|true"
+ipc move 1 >/dev/null
+check "stable: Suspend selected while Lock probe is held" "$(eventually 's.selectedId+"|"+s.rows[1].disabled' 'system.suspend|true')" "system.suspend|true"
 rm -f "$fake/gate-systemctl"
-check "stable: Lock became available while open" "$(eventually 's.rows[0].disabled' false)" false
+check "stable: Lock became available while open" "$(eventually 's.rows[1].disabled' false)" false
 check "stable: selection stays on Suspend" "$(selected_label)|$(field 's.selectedId')" "Suspend|system.suspend"
 ipc activate >/dev/null
 sleep 0.5
@@ -444,18 +444,21 @@ check "stable: Enter runs Suspend, not the newly available Lock" "$(dispatched)"
 touch "$fake/gate-busctl"
 ipc open system >/dev/null
 ipc move 1 >/dev/null
+ipc move 1 >/dev/null
 check "stable: Suspend selected explicitly" "$(selected_label)|$(field 's.selectedId')" "Suspend|system.suspend"
 printf na >"$fake/logind-CanSuspend"
 rm -f "$fake/gate-busctl"
-check "stable: Suspend became unavailable while open" "$(eventually 's.rows[1].disabled' true)" true
-check "stable: reason stays visible" "$(field 's.rows[1].pinned+"|"+s.rows[1].detail')" \
+check "stable: Suspend became unavailable while open" "$(eventually 's.rows[2].disabled' true)" true
+check "stable: reason stays visible" "$(field 's.rows[2].pinned+"|"+s.rows[2].detail')" \
     "true|This system reports suspend is not supported (na)."
 check "stable: no cursor falls to another row" "$(field 's.selected+"|"+JSON.stringify(s.selectedId)')" '-1|""'
 ipc activate >/dev/null
 sleep 0.5
 check "stable: Enter runs nothing" "$(ipc isOpen)|$(dispatched)" "true|suspend:systemctl suspend"
 ipc move 1 >/dev/null
-check "stable: explicit selection picks an available row" "$(selected_label)" Lock
+check "stable: explicit selection picks an available row" "$(selected_label)" About
+ipc move 1 >/dev/null
+check "stable: Down from About selects Lock" "$(selected_label)" Lock
 ipc activate >/dev/null
 sleep 0.5
 check "stable: Enter then runs the explicitly selected row" "$(dispatched)" "suspend:systemctl suspend|lock:loginctl lock-session"

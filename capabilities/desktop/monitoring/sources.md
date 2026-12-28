@@ -13,6 +13,15 @@
   altered files, and the same file capabilities. A running btop had exactly those two as permitted and effective.
 - `rocm-smi-lib` is an optional dependency of the package and is not delivered (ADR 0054).
 
+## Launcher entry
+
+`mirroros-activity-monitor.desktop` adapts `applications/Activity Monitor.desktop` from
+[Omarchy `2ddeb691a`](https://github.com/omacom/omarchy/blob/2ddeb691a80461c233759516d9ae3ecc971b6d36/applications/Activity%20Monitor.desktop)
+(MIT, David Heinemeier Hansson; text in the shell's [`LICENSE.omarchy`](../shell/LICENSE.omarchy)). It keeps the name,
+comment, icon and categories. `Exec` runs the owned `monitor-open`, so the launcher focuses the same single window as
+`SUPER+SHIFT+T`. The `btop` keyword keeps the application searchable by that name. Omarchy's titlebar icon key is omitted.
+The packaged `btop` entry stays hidden by `launcher.hides`.
+
 ## User configuration
 
 `prepare-btop` is MirrorOS-owned code that follows the interface and home resolution of
