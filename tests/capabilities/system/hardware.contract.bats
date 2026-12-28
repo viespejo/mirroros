@@ -104,6 +104,26 @@ hardware_assert_rerun() {
   hardware_assert_rerun
 }
 
+@test "the shipped targets give pm_async to the Framework only" {
+  local conf="$HW_TEST_ROOT/etc/tmpfiles.d/60-mirroros-pm-async.conf" dmi="$HW_TEST_ROOT/sys/class/dmi/id"
+  cp -R "$CFG_SOURCE_ROOT/targets" "$CFG_TEST_DIR/code/"
+  mkdir -p "$HW_TEST_ROOT/sys/power" "$dmi"
+  printf '1\n' > "$HW_TEST_ROOT/sys/power/pm_async"
+  printf 'LENOVO\n' > "$dmi/sys_vendor"
+  printf '20UJ001RMX\n' > "$dmi/product_name"
+  run hardware_run --output "$CFG_TEST_DIR/t14s"
+  [ "$status" -eq 0 ]
+  [ ! -e "$conf" ]
+  [ "$(< "$HW_TEST_ROOT/sys/power/pm_async")" = 1 ]
+  printf 'Framework\n' > "$dmi/sys_vendor"
+  printf 'Laptop 13 (AMD Ryzen AI 300 Series)\n' > "$dmi/product_name"
+  run hardware_run --output "$CFG_TEST_DIR/framework"
+  [ "$status" -eq 0 ]
+  grep -qxF 'w /sys/power/pm_async - - - - 0' "$conf"
+  [ "$(< "$HW_TEST_ROOT/sys/power/pm_async")" = 0 ]
+  hardware_assert_rerun
+}
+
 @test "failed effective power-key policy identifies power step and never reports ready" {
   export HW_POLICY_FAIL=1
   run hardware_run --output "$CFG_TEST_DIR/failed"

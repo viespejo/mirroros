@@ -43,6 +43,12 @@ reported unavailable. UPower monitor failure reaches systemd's restart policy. T
 and PPD profiles; target postconditions check delivered files and unit links. Neither shell nor desktop nor
 hypridle is started, restarted or reloaded. Lid suspend and lock behavior remain owned by existing logind/hypridle.
 
+`60-mirroros-pm-async.conf` is an independently written `tmpfiles.d` entry that sets `/sys/power/pm_async` to `0`. It is
+delivered only to a machine that matches a target declaring `pm_async` in `configure.json`, currently
+`framework-13-pro-amd` ([ADR 0055](../../../docs/adr/0055-per-target-configure-settings.md)). It works around unreliable
+hibernation there and does not fix the driver; the [hardware procedure](../../../docs/procedures/hardware.md) records the
+measurements. `systemd-tmpfiles` comes with the base systemd installation.
+
 ## Reference, approval and limits
 
 `battery-status` is adapted from Omarchy v4.5.0 (`ac2690cd7be4f47e4a255f5e2e78d904d436b068`) `bin/omarchy-battery-status`

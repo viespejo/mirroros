@@ -1,0 +1,9 @@
+#!/usr/bin/bash
+# Applies only "w" lines, below the disposable root that contains the configuration file.
+set -Eeuo pipefail
+printf 'systemd-tmpfiles %s\n' "$*" >> "$CFG_TEST_CALLS"
+[[ $# == 2 && "$1" == --create && "$2" == "$HW_TEST_ROOT"/etc/tmpfiles.d/* ]] || exit 97
+while read -r type path _ _ _ _ argument; do
+  [[ "$type" == w ]] || continue
+  printf '%s\n' "$argument" > "$HW_TEST_ROOT$path"
+done < "$2"

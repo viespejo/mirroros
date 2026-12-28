@@ -1147,6 +1147,7 @@ mirroros/
 │   │   └── overrides/
 │   └── framework-13-pro-amd/
 │       ├── README.md
+│       ├── configure.json
 │       └── overrides/
 │
 ├── verify/
@@ -1338,6 +1339,7 @@ Hyprland ([ADR 0011](adr/0011-hyprland-compositor-provider.md)) is placed below 
 - `hardware/rules/` maps capabilities to applicable selections.
 - `targets/reference-vm/` and `targets/framework-13-pro-amd/` contain explicit target overrides.
 - `targets/thinkpad-t14s-gen1-amd/` is a recognized unqualified profile with an exact DMI identity and a typed hibernate-mode override, not an additional qualified laptop or support commitment ([ADR 0023](adr/0023-recognized-unqualified-targets-and-target-hibernate-mode.md)).
+- `targets/<id>/configure.json` declares typed settings from a closed list. `operations/configure` applies them only to a machine that matches the exact DMI identity in `target.json`, and withdraws them when they are no longer declared ([ADR 0055](adr/0055-per-target-configure-settings.md)).
 - Hardware rules do not modify portable capability definitions.
 - Target overrides have higher precedence than detected selections and remain reviewable.
 

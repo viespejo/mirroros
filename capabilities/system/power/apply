@@ -16,6 +16,9 @@ cfg_user_unit_enable mirroros-power-watch.service "$unit" graphical-session.targ
 policy=/etc/systemd/logind.conf.d/60-mirroros-power-key.conf
 cfg_tracked_file "$STEP_DIR/60-mirroros-power-key.conf" "$policy" 0644
 cfg_unit_reload systemd-logind "$policy"
+pm_async=/etc/tmpfiles.d/60-mirroros-pm-async.conf
+cfg_target_file pm_async "$STEP_DIR/60-mirroros-pm-async.conf" "$pm_async"
+cfg_target_tmpfiles_apply pm_async "$pm_async" /sys/power/pm_async
 cfg_unit_enable power-profiles-daemon.service
 cfg_unit_start power-profiles-daemon.service
 cfg_require cfg_packages_present "$STEP_DIR/packages"

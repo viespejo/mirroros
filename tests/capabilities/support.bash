@@ -49,7 +49,7 @@ cfg_test_helpers() {
     CODE_ROOT="$CFG_TEST_DIR/code"
     CAPABILITIES_DIR="$CFG_TEST_DIR/code/capabilities"
     source "$CFG_TEST_DIR/code/operations/lib/timing.sh"
-    for lib in common validate packages files units evidence repositories network; do
+    for lib in common validate packages files units evidence repositories network targets; do
       source "$CAPABILITIES_DIR/lib/$lib.sh"
     done
     TARGET_USER=alice

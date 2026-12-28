@@ -97,6 +97,7 @@ Helpers in `lib/` own the effect boundary:
 | `evidence.sh` | Private run directory, sanitized TSV records, package versions, source identities, and allowed logs |
 | `repositories.sh` | User-level current-branch resolution and safe external source synchronization |
 | `network.sh` | Generic DNS preconditions, private migration/rollback, bounded resolver/NM activation and declared/effective postconditions |
+| `targets.sh` | Per-target settings: strict `configure.json` validation, exact DMI matching, delivery or withdrawal of their files, and bounded `tmpfiles.d` activation |
 
 Both `CONFIGURE_CONTEXT=running` and `target` are implemented inside the helpers; steps do not branch on context.
 The public `--target-root <mounted-dir>` requires root, an absolute existing mount point other than `/`, and an
@@ -117,6 +118,15 @@ for each step, so a rerun cannot reuse an earlier delivery's change. Both helper
 optional `.service` suffix) and are no-ops in target context, without unit queries. They add no user-unit start
 or restart support. Configure never starts, restarts or reloads the shell, hypridle or the desktop; their changes
 take effect at the next login.
+
+Per-target settings follow [ADR 0055](../docs/adr/0055-per-target-configure-settings.md). `targets/<id>/configure.json`
+is one flat JSON object with one key per line, from a closed list: `pm_async`, only `0`. A strict Bash reader checks
+every declaration during validation, because jq is not available when configure validates a new installation. Only a
+machine whose DMI values equal those in `target.json` receives the settings; target context reads them from the live
+medium's `/sys`. `cfg_target_file <key> <source> <path>` delivers a tracked file while the matching target declares
+the key, and otherwise withdraws it with `cfg_tracked_file_remove`, which removes the file and its record only when
+the content matches the record. `cfg_target_tmpfiles_apply` applies that file at once in running context when the
+kernel value differs, and does nothing in target context. A new setting needs its own key, validation and tests.
 
 `cfg_network_dns_apply <drop-in>` owns the DNS transaction, not arbitrary service actions. It preserves profiles
 and public providers, starts resolved only if inactive, reloads the supported resolver and NM configuration/DNS

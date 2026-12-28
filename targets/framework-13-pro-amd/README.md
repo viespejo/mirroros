@@ -12,6 +12,9 @@ processor and integrated AMD graphics only. See
   this profile. The maintainer accepted this limit on 2026-12-23.
 - The capture confirms integrated AMD graphics only (Radeon 890M, `1002:150e`), as ADR 0005 states. It is
   identity and topology evidence, not physical qualification.
+- `configure.json` declares `pm_async: 0`, a workaround for unreliable hibernation with the kernel default. Configure
+  delivers it to every machine that matches this identity
+  ([ADR 0055](../../docs/adr/0055-per-target-configure-settings.md)).
 - `overrides/` holds explicit, reviewable target overrides. It is empty in Story 2.2.
 
 Every target also has to satisfy the common boundary enforced by discovery: `x86_64`, 64-bit UEFI, and at
