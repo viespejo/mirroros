@@ -5,9 +5,8 @@ Explicit target-machine overrides for `thinkpad-t14s-gen1-amd` belong here. Disc
 An unknown key, or any attempt to override a detected fact, is invalid input. No discovery override is
 defined for this profile.
 
-`plan.json` accepts only `hostname` and `hibernate_mode` (`platform` or `shutdown`) and defines the
-single override `{"hibernate_mode": "shutdown"}`. No hostname override is defined. Plan overrides apply only after a verified profile match. The mode remains resolved from the
-profile when hibernation is disabled, but no sleep drop-in is delivered in that case.
+An optional `plan.json` accepts only `hostname`; none is defined. Plan overrides apply only after a verified profile
+match. The hibernate mode is a configure setting in [`configure.json`](../configure.json), not an override.
 
-See [ADR 0023](../../../docs/adr/0023-recognized-unqualified-targets-and-target-hibernate-mode.md) and
+See [ADR 0055](../../../docs/adr/0055-per-target-configure-settings.md) and
 [`contracts/installation-plan.md`](../../../contracts/installation-plan.md).

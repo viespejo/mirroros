@@ -9,6 +9,8 @@ setup() {
   CONF="$HW_TEST_ROOT/etc/tmpfiles.d/60-mirroros-pm-async.conf"
   RECORD="$HW_TEST_ROOT/var/lib/mirroros/configure/delivered/etc/tmpfiles.d/60-mirroros-pm-async.conf.sha256"
   KERNEL="$HW_TEST_ROOT/sys/power/pm_async"
+  SLEEP="$HW_TEST_ROOT/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf"
+  SLEEP_RECORD="$HW_TEST_ROOT/var/lib/mirroros/configure/delivered/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf.sha256"
   mkdir -p "$HW_TEST_ROOT/sys/power" "$HW_TEST_ROOT/sys/class/dmi/id"
   printf '1\n' > "$KERNEL"
   targets_define example Acme 'Laptop 1 (Test)'
@@ -52,6 +54,13 @@ targets_assert_rejected() {
 
 targets_assert_absent() {
   [ ! -e "$CONF" ] && [ ! -e "$RECORD" ]
+}
+
+# The exact drop-in that the installer delivered before configure owned it, without a delivery record.
+targets_installer_sleep() {
+  mkdir -p "${SLEEP%/*}"
+  printf '%s\n' '# See docs/adr/0023-recognized-unqualified-targets-and-target-hibernate-mode.md.' \
+    '# Administrators override this under /etc/systemd/sleep.conf.d/.' '[Sleep]' 'HibernateMode=shutdown' > "$SLEEP"
 }
 
 @test "an exact match delivers and applies the setting, and an unchanged rerun does nothing" {
@@ -106,6 +115,14 @@ targets_assert_absent() {
   for value in 1 '"0"' 00 false null; do
     targets_settings example '{' "  \"pm_async\": $value" '}'
     targets_assert_rejected "invalid-${value//\"/q}" 'has an invalid value for pm_async'
+  done
+}
+
+@test "hibernate_mode accepts only shutdown" {
+  local value
+  for value in '"platform"' shutdown '""' 0; do
+    targets_settings example '{' "  \"hibernate_mode\": $value" '}'
+    targets_assert_rejected "mode-${value//\"/q}" 'has an invalid value for hibernate_mode'
   done
 }
 
@@ -209,4 +226,73 @@ targets_assert_absent() {
   [ "$status" -eq 1 ]
   targets_run second
   [[ "$output" == *'system/power: unchanged'* ]]
+}
+
+@test "a declared hibernate mode is delivered and an unchanged rerun does nothing" {
+  targets_settings example '{' '  "hibernate_mode": "shutdown"' '}'
+  targets_run first
+  cmp "$CFG_SOURCE_ROOT/capabilities/system/power/60-mirroros-hibernate-mode.conf" "$SLEEP"
+  [ "$(stat -c %a "$SLEEP")" = 644 ]
+  [ -f "$SLEEP_RECORD" ]
+  targets_assert_absent
+  targets_run second
+  [[ "$output" == *'system/power: unchanged'* ]]
+}
+
+@test "the installer drop-in without a record is adopted on the matched machine" {
+  targets_settings example '{' '  "hibernate_mode": "shutdown"' '}'
+  targets_installer_sleep
+  targets_run adopted
+  [[ "$output" == *'system/power: changed'* ]]
+  cmp "$CFG_SOURCE_ROOT/capabilities/system/power/60-mirroros-hibernate-mode.conf" "$SLEEP"
+  [ "$(< "$SLEEP_RECORD")" = "$(sha256sum < "$SLEEP" | cut -d ' ' -f 1)" ]
+  targets_run rerun
+  [[ "$output" == *'system/power: unchanged'* ]]
+}
+
+@test "the installer drop-in without a record is withdrawn when no setting applies" {
+  targets_installer_sleep
+  targets_run withdrawn
+  [ ! -e "$SLEEP" ]
+  [ ! -e "$SLEEP_RECORD" ]
+  targets_run rerun
+  [[ "$output" == *'system/power: unchanged'* ]]
+}
+
+@test "with a record the installer content is a local edit for adoption and withdrawal" {
+  targets_settings example '{' '  "hibernate_mode": "shutdown"' '}'
+  targets_run first
+  targets_installer_sleep
+  cp "$SLEEP" "$CFG_TEST_DIR/installer"
+  run hardware_run --output "$CFG_TEST_DIR/declared"
+  [ "$status" -eq 4 ]
+  cmp "$CFG_TEST_DIR/installer" "$SLEEP"
+  rm "$TARGETS/example/configure.json"
+  run hardware_run --output "$CFG_TEST_DIR/undeclared"
+  [ "$status" -eq 4 ]
+  cmp "$CFG_TEST_DIR/installer" "$SLEEP"
+  [ -f "$SLEEP_RECORD" ]
+}
+
+@test "an edited installer drop-in is kept and stops the step" {
+  targets_installer_sleep
+  printf '# local\n' >> "$SLEEP"
+  run hardware_run --output "$CFG_TEST_DIR/undeclared"
+  [ "$status" -eq 4 ]
+  targets_settings example '{' '  "hibernate_mode": "shutdown"' '}'
+  run hardware_run --output "$CFG_TEST_DIR/declared"
+  [ "$status" -eq 4 ]
+  grep -qxF '# local' "$SLEEP"
+  [ ! -e "$SLEEP_RECORD" ]
+}
+
+@test "target context delivers the hibernate mode of the live machine" {
+  targets_settings example '{' '  "hibernate_mode": "shutdown"' '}'
+  export MIRROROS_DISCOVERY_ROOT="$CFG_TEST_DIR/live"
+  mkdir -p "$MIRROROS_DISCOVERY_ROOT/sys/class/dmi"
+  mv "$HW_TEST_ROOT/sys/class/dmi/id" "$MIRROROS_DISCOVERY_ROOT/sys/class/dmi/id"
+  cfg_test_target_context
+  targets_run first
+  [ -f "$SLEEP" ]
+  [ -f "$SLEEP_RECORD" ]
 }

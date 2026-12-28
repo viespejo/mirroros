@@ -11,9 +11,11 @@ Laptop 13 Pro remains the sole laptop in the MVP qualification boundary. See
   no serial numbers or UUIDs are recorded.
 - Exact `product_name` matching deliberately excludes other SKUs. `product_version` is not used because
   `ThinkPad T14s Gen 1` is shared with the Intel variant. No family or MTM-prefix matching is performed.
-- `overrides/` holds explicit, reviewable target overrides. The `hibernate_mode: shutdown`
-  adjustment applies only to this matched profile and only delivers configuration when hibernation is
-  enabled; see [the override notes](overrides/README.md).
+- `configure.json` declares `hibernate_mode: shutdown`. Configure delivers it to every machine that matches this
+  identity, also when hibernation is disabled, where it has no effect
+  ([ADR 0055](../../docs/adr/0055-per-target-configure-settings.md)).
+- `overrides/` holds explicit, reviewable target overrides; none is defined. See
+  [the override notes](overrides/README.md).
 
 Known exploratory findings in `TODO-582784b9`:
 

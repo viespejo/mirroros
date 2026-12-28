@@ -104,7 +104,8 @@ hardware_assert_rerun() {
   hardware_assert_rerun
 }
 
-@test "the shipped targets give pm_async to the Framework only" {
+@test "the shipped targets give pm_async to the Framework and the hibernate mode to the T14s only" {
+  local sleep_conf="$HW_TEST_ROOT/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf"
   local conf="$HW_TEST_ROOT/etc/tmpfiles.d/60-mirroros-pm-async.conf" dmi="$HW_TEST_ROOT/sys/class/dmi/id"
   cp -R "$CFG_SOURCE_ROOT/targets" "$CFG_TEST_DIR/code/"
   mkdir -p "$HW_TEST_ROOT/sys/power" "$dmi"
@@ -115,11 +116,13 @@ hardware_assert_rerun() {
   [ "$status" -eq 0 ]
   [ ! -e "$conf" ]
   [ "$(< "$HW_TEST_ROOT/sys/power/pm_async")" = 1 ]
+  grep -qxF 'HibernateMode=shutdown' "$sleep_conf"
   printf 'Framework\n' > "$dmi/sys_vendor"
   printf 'Laptop 13 (AMD Ryzen AI 300 Series)\n' > "$dmi/product_name"
   run hardware_run --output "$CFG_TEST_DIR/framework"
   [ "$status" -eq 0 ]
   grep -qxF 'w /sys/power/pm_async - - - - 0' "$conf"
+  [ ! -e "$sleep_conf" ]
   [ "$(< "$HW_TEST_ROOT/sys/power/pm_async")" = 0 ]
   hardware_assert_rerun
 }

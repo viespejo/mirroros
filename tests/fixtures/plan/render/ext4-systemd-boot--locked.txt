@@ -1,4 +1,4 @@
-MirrorOS installation plan (format 6)
+MirrorOS installation plan (format 7)
 ================================================================================
 
 1. Target
@@ -42,8 +42,6 @@ MirrorOS installation plan (format 6)
   fstrim: fstrim.timer
       provenance personal_preference; source policy
   hardware_clock: utc
-      provenance arch_guidance; source policy
-  hibernate_mode: platform
       provenance arch_guidance; source policy
   hibernation: true
       provenance personal_preference; source policy [editable]
@@ -276,11 +274,11 @@ MirrorOS installation plan (format 6)
 
 8. Digest and bindings
 ======================
-  Digest (sha256)   fba00fbea62a221ffbf69dd25bed646f5dc5dc571a2295fbbeb4ff82363bcf5e
+  Digest (sha256)   98e0b78745d4941110bb6dd41d401f181ed19aaad9cd4fedf91df314b56164a3
   Facts sha256      4a4f8330eb5c7862e077c124c41b292ae96ce7c52234bcbb762a62268c5862a5
   Facts run         20261007T120000Z-11111111-2222-4333-8444-555555555555
   Code commit       aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (dirty false)
-  Policy sha256     22e76c6cfd2a3f6ee3436a6783d1aaa10e49d4b5e1873da812ba13c7f43f796b
+  Policy sha256     caee489eb0a992552c8099449ba16d05e91e082b95cbb6c7d7964c3de4c5abc0
   Profile sha256    07146c68c57845690c4fbac875703eabe28bc6550564a1f87ff76dd5c826d1ca
   Override sha256   0fe14dd05a11152640081f186cb5ce4fbf6147b604165f07e0b3ae1141dcc242
 

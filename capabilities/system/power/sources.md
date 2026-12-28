@@ -49,6 +49,12 @@ delivered only to a machine that matches a target declaring `pm_async` in `confi
 hibernation there and does not fix the driver; the [hardware procedure](../../../docs/procedures/hardware.md) records the
 measurements. `systemd-tmpfiles` comes with the base systemd installation.
 
+`60-mirroros-hibernate-mode.conf` is an independently written `sleep.conf.d` drop-in that sets `HibernateMode=shutdown`.
+It is delivered only to a machine that matches a target declaring `hibernate_mode`, currently `thinkpad-t14s-gen1-amd`,
+whose firmware aborts ACPI S4 entry ([ADR 0023](../../../docs/adr/0023-recognized-unqualified-targets-and-target-hibernate-mode.md)).
+The installer delivered it before ADR 0055 without the managed header; `apply` accepts that exact content by its SHA-256
+(`db983c5dd6ad1a29c78ad28097e26d455762a9db9adfac454f460da4b656eaef`).
+
 ## Reference, approval and limits
 
 `battery-status` is adapted from Omarchy v4.5.0 (`ac2690cd7be4f47e4a255f5e2e78d904d436b068`) `bin/omarchy-battery-status`

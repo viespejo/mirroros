@@ -126,12 +126,6 @@
       "source": "policy",
       "editable": true
     },
-    "hibernate_mode": {
-      "value": "platform",
-      "provenance": "arch_guidance",
-      "source": "policy",
-      "editable": false
-    },
     "zram": {
       "value": {
         "package": "zram-generator",
@@ -681,12 +675,12 @@
     "dirty": false
   },
   "policy_binding": {
-    "policy_sha256": "22e76c6cfd2a3f6ee3436a6783d1aaa10e49d4b5e1873da812ba13c7f43f796b",
+    "policy_sha256": "caee489eb0a992552c8099449ba16d05e91e082b95cbb6c7d7964c3de4c5abc0",
     "profile_definition_sha256": "07146c68c57845690c4fbac875703eabe28bc6550564a1f87ff76dd5c826d1ca",
     "override_sha256": "0fe14dd05a11152640081f186cb5ce4fbf6147b604165f07e0b3ae1141dcc242"
   },
   "digest": {
     "algorithm": "sha256",
-    "value": "4ea7677eb00f1eeb9fa97c3e1bf26f0488e3e0e39b1e793ffb68a453271700f5"
+    "value": "20d6b4a46165b2c838ac3d5c908ee597eb6e2e0a4c4884248f6527fca87e8f72"
   }
 }

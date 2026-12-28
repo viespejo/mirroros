@@ -38,6 +38,8 @@ cfg_target_settings_read() {
     case "$key=$value" in
       pm_async=0) ;;
       pm_async=*) cfg_problem "$shown has an invalid value for $key; the only accepted value is 0." ;;
+      'hibernate_mode="shutdown"') ;;
+      hibernate_mode=*) cfg_problem "$shown has an invalid value for $key; the only accepted value is \"shutdown\"." ;;
       *) cfg_problem "$shown has an unknown key: $key." ;;
     esac
     settings_out["$key"]="$value"
@@ -120,6 +122,7 @@ cfg_targets_validate() {
 }
 
 # Delivers <src> at <path> while the matching target declares <key>; otherwise withdraws an earlier delivery.
+# Optional SHA256 arguments name contents shipped before tracking, for both adoption and withdrawal.
 cfg_target_file() {
   local key="$1" src="$2" path="$3"
   cfg_context
@@ -127,10 +130,10 @@ cfg_target_file() {
     cfg_log "targets/ is missing; $path left unchanged"
   elif [[ -n "${CFG_TARGET_SETTINGS[$key]:-}" ]]; then
     cfg_log "$path: $key declared by target $CFG_TARGET_ID"
-    cfg_tracked_file "$src" "$path" 0644
+    cfg_tracked_file "$src" "$path" 0644 "${@:4}"
     cfg_require cfg_tracked_file_present "$path"
   else
-    cfg_tracked_file_remove "$path"
+    cfg_tracked_file_remove "$path" "${@:4}"
   fi
 }
 

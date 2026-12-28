@@ -91,7 +91,7 @@ operations/install plan --facts <file> [--choices <file>] [--output <dir>]
 operations/install plan --help
 ```
 
-`plan` turns a valid `target-facts.json` (version 2) and the installation policy into a validated installation plan (version 6; whole-disk and replacement semantics are preserved; plans of earlier versions are rejected with regeneration guidance and never migrated) bound to its inputs by a SHA-256 digest. Hibernation is enabled by default and can be disabled; a disabled plan has no swapfile, `@swap`, or resume configuration. Planning requires detected memory and binds it, together with the SHA-256 of the zram and sysctl source assets, into the plan ([ADR 0007](../adr/0007-zram-and-hibernation-policy.md)); these operations are planned only and nothing is applied or activated. The plan identifies the target disk, the ordered declarative operations with their `destructive` flags, every default with its provenance and source, the secret requirements by name, and the hardware selections. The format, the operation vocabulary, the validation codes, and the digest rules are documented in [`contracts/installation-plan.md`](../../contracts/installation-plan.md). Planning is non-interactive: it prompts for nothing, uses no Gum, executes no operation, and never approves the plan.
+`plan` turns a valid `target-facts.json` (version 2) and the installation policy into a validated installation plan (version 7; whole-disk and replacement semantics are preserved; plans of earlier versions are rejected with regeneration guidance and never migrated) bound to its inputs by a SHA-256 digest. Hibernation is enabled by default and can be disabled; a disabled plan has no swapfile, `@swap`, or resume configuration. Planning requires detected memory and binds it, together with the SHA-256 of the zram and sysctl source assets, into the plan ([ADR 0007](../adr/0007-zram-and-hibernation-policy.md)); these operations are planned only and nothing is applied or activated. The plan identifies the target disk, the ordered declarative operations with their `destructive` flags, every default with its provenance and source, the secret requirements by name, and the hardware selections. The format, the operation vocabulary, the validation codes, and the digest rules are documented in [`contracts/installation-plan.md`](../../contracts/installation-plan.md). Planning is non-interactive: it prompts for nothing, uses no Gum, executes no operation, and never approves the plan.
 
 ### Inputs
 
@@ -123,23 +123,16 @@ lines and non-target identities with the engine's pre-run record; they are not b
 other partitions. Real lab and attended hardware coexistence validation remain separate gates.
 The ThinkPad T14s remains experimental and unqualified under [ADR 0005](../adr/0005-physical-target-change.md).
 [ADR 0023](../adr/0023-recognized-unqualified-targets-and-target-hibernate-mode.md) adds its recognized
-unqualified profile, not a support commitment. Its hibernate-mode adjustment is now planned through that
-profile; local sshd adjustments remain manual, non-product configuration.
+unqualified profile, not a support commitment. `operations/configure` delivers its hibernate mode, not the
+plan ([ADR 0055](../adr/0055-per-target-configure-settings.md)); local sshd adjustments remain manual, non-product configuration.
 
 ### Overrides and precedence
 
-Values resolve as policy, then detected, then target override, then choice, and each plan value records its source. The pure rules in `hardware/rules/` evaluate graphics, CPU vendor, battery, and virtualization with a detected value, outcome, and explanation. AMD and Intel CPUs select `amd-ucode` or `intel-ucode` in a separate rule-package list with `hardware_detection` provenance; it is not editable. AMD, Intel, and QEMU graphics use the kernel driver with nothing additional. NVIDIA, unknown graphics, and unknown or missing CPU vendors produce non-blocking review warnings with a next step; no package is guessed, and `nouveau` is neither configured nor blacklisted. Battery and virtualization are informational only. Rules never change policy or overrides, and target overrides never change rule outcomes. A target may set only `hostname` and `hibernate_mode` (`platform` or `shutdown`) in `targets/<id>/overrides/plan.json`; for `reference-vm` the hostname is `mirroros-ref`. An override applies only after an unambiguous verified profile match.
+Values resolve as policy, then detected, then target override, then choice, and each plan value records its source. The pure rules in `hardware/rules/` evaluate graphics, CPU vendor, battery, and virtualization with a detected value, outcome, and explanation. AMD and Intel CPUs select `amd-ucode` or `intel-ucode` in a separate rule-package list with `hardware_detection` provenance; it is not editable. AMD, Intel, and QEMU graphics use the kernel driver with nothing additional. NVIDIA, unknown graphics, and unknown or missing CPU vendors produce non-blocking review warnings with a next step; no package is guessed, and `nouveau` is neither configured nor blacklisted. Battery and virtualization are informational only. Rules never change policy or overrides, and target overrides never change rule outcomes. A target may set only `hostname` in `targets/<id>/overrides/plan.json`; for `reference-vm` it is `mirroros-ref`. An override applies only after an unambiguous verified profile match.
 
-Policy format 4 fixes `hibernate_mode` to `platform` with provenance `arch_guidance` and `editable: false`;
-choices files cannot set it (`choices_not_editable`). The T14s profile overrides it to `shutdown` with source
-`override`, including when hibernation is disabled. Only enabled hibernation with `shutdown` emits
-`configure_hibernate_mode`, immediately after `create_swapfile`. Its digest-bound asset is delivered beneath
-the target root at `/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf`, mode `0644`, setting
-`HibernateMode=shutdown`. Administrators override it under `/etc/systemd/sleep.conf.d/`. Review then shows
-`Enabled (swapfile N MiB, hibernate mode shutdown by target profile)`; all other labels are unchanged.
-The installed-tree checker verifies its hash/content (`hibernate_mode_configuration`) or its absence
-(`hibernate_mode_absent`) when not planned. Effective systemd mode and actual resume require separate
-attended checks; recognizing the profile is not qualification.
+The plan holds no hibernate mode. The configure phase delivers the target settings of
+`targets/<id>/configure.json` to a matching machine; see [Configure](configure.md). The effective systemd mode and
+actual resume require separate attended checks; recognizing a profile is not qualification.
 
 ### Outputs
 

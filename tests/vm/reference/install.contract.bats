@@ -130,7 +130,7 @@ case "${REFERENCE_QEMU_MODE:-pass}" in
       const timing = { total: { status: "available", duration_ms: 1000 }, intervals: [] };
       const vendor = /^vendor_id\s*:\s*(\S+)/m.exec(require("node:fs").readFileSync("/proc/cpuinfo", "utf8"))?.[1];
       const microcode = vendor === "AuthenticAMD" ? ["amd-ucode", "AuthenticAMD.bin"] : ["intel-ucode", "GenuineIntel.bin"];
-      const plan = { format_version: 6, choices: { storage_option: { value: name === "ext4" ? "ext4-systemd-boot" : "btrfs-systemd-boot" }, hibernation: { value: name === "default" || name === "ext4" } },
+      const plan = { format_version: 7, choices: { storage_option: { value: name === "ext4" ? "ext4-systemd-boot" : "btrfs-systemd-boot" }, hibernation: { value: name === "default" || name === "ext4" } },
         hardware_selections: { rule_packages: [{ name: microcode[0] }] }, operations: [
           { kind: "configure_zram", parameters: { swap_priority: 100 } },
           { kind: "configure_memory_reclaim", parameters: { "vm.swappiness": 180, "vm.page-cluster": 0, "vm.watermark_scale_factor": 125, "vm.watermark_boost_factor": 0 } },

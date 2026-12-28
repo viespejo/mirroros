@@ -92,14 +92,22 @@ cfg_tracked_file_present() {
 
 # Withdraws a tracked delivery: the file and its record are removed only when the content matches the record. An absent
 # file leaves only a stale record to remove. Anything else is a conflict: it is kept and the step fails.
+# Optional SHA256 arguments name exact earlier shipped contents, accepted only when no record exists.
 cfg_tracked_file_remove() {
-  local path="$1" dest record
+  local path="$1" dest record current='' legacy known=0
   cfg_context
   [[ "$path" == /* && "$path" != *..* ]] || exit 6
   dest="$(cfg_path "$path")"
   record="$(cfg_tracked_record "$path")"
   if [[ -e "$dest" || -L "$dest" ]]; then
-    if ! cfg_tracked_file_present "$path"; then
+    if cfg_tracked_file_present "$path"; then
+      known=1
+    elif [[ -f "$dest" && ! -L "$dest" && ! -e "$record" ]]; then
+      current="$(sha256sum < "$dest")"
+      current="${current%% *}"
+      for legacy in "${@:2}"; do [[ "$current" != "$legacy" ]] || known=1; done
+    fi
+    if (( ! known )); then
       printf 'Conflict: %s is no longer declared, but it differs from its last MirrorOS delivery (local edit or unknown file); move it aside, then rerun configure.\n' "$path" >&2
       exit 4
     fi
@@ -107,7 +115,7 @@ cfg_tracked_file_remove() {
   elif [[ ! -e "$record" ]]; then
     return 0
   fi
-  cfg_run_host rm -- "$record"
+  if [[ -e "$record" ]]; then cfg_run_host rm -- "$record"; fi
   # shellcheck disable=SC2034 # Per-path state is consumed by units.sh.
   CFG_FILES_CHANGED["$path"]=1
   cfg_changed

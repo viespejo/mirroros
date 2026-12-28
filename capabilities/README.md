@@ -120,13 +120,15 @@ or restart support. Configure never starts, restarts or reloads the shell, hypri
 take effect at the next login.
 
 Per-target settings follow [ADR 0055](../docs/adr/0055-per-target-configure-settings.md). `targets/<id>/configure.json`
-is one flat JSON object with one key per line, from a closed list: `pm_async`, only `0`. A strict Bash reader checks
-every declaration during validation, because jq is not available when configure validates a new installation. Only a
-machine whose DMI values equal those in `target.json` receives the settings; target context reads them from the live
-medium's `/sys`. `cfg_target_file <key> <source> <path>` delivers a tracked file while the matching target declares
+is one flat JSON object with one key per line, from a closed list: `pm_async`, only `0`, and `hibernate_mode`, only
+`"shutdown"`. A strict Bash reader checks every declaration during validation, because jq is not available when
+configure validates a new installation. Only a machine whose DMI values equal those in `target.json` receives the
+settings; target context reads them from the live medium's `/sys`. `cfg_target_file <key> <source> <path>` delivers a tracked file while the matching target declares
 the key, and otherwise withdraws it with `cfg_tracked_file_remove`, which removes the file and its record only when
-the content matches the record. `cfg_target_tmpfiles_apply` applies that file at once in running context when the
-kernel value differs, and does nothing in target context. A new setting needs its own key, validation and tests.
+the content matches the record. Further arguments name the SHA-256 of contents shipped before tracking, accepted for
+adoption and withdrawal only when no record exists. `cfg_target_tmpfiles_apply` applies that file at once in running
+context when the kernel value differs, and does nothing in target context. A new setting needs its own key,
+validation and tests.
 
 `cfg_network_dns_apply <drop-in>` owns the DNS transaction, not arbitrary service actions. It preserves profiles
 and public providers, starts resolved only if inactive, reloads the supported resolver and NM configuration/DNS

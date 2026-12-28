@@ -1,5 +1,5 @@
 {
-  "format_version": 6,
+  "format_version": 7,
   "target_mode": "replace_installation",
   "target": {
     "installation": {
@@ -153,12 +153,6 @@
       "provenance": "personal_preference",
       "source": "policy",
       "editable": true
-    },
-    "hibernate_mode": {
-      "value": "platform",
-      "provenance": "arch_guidance",
-      "source": "policy",
-      "editable": false
     },
     "zram": {
       "value": {
@@ -758,12 +752,12 @@
     "dirty": false
   },
   "policy_binding": {
-    "policy_sha256": "22e76c6cfd2a3f6ee3436a6783d1aaa10e49d4b5e1873da812ba13c7f43f796b",
+    "policy_sha256": "caee489eb0a992552c8099449ba16d05e91e082b95cbb6c7d7964c3de4c5abc0",
     "profile_definition_sha256": "07146c68c57845690c4fbac875703eabe28bc6550564a1f87ff76dd5c826d1ca",
     "override_sha256": "0fe14dd05a11152640081f186cb5ce4fbf6147b604165f07e0b3ae1141dcc242"
   },
   "digest": {
     "algorithm": "sha256",
-    "value": "e8ff947518c5c1c01af1abe79f122c08b46be24db34ca84ce0d27ed2ca396c0f"
+    "value": "e4a4588a86b79a3c546100d3871dcc8eba2dda96028b520f6b681943415bb4ab"
   }
 }

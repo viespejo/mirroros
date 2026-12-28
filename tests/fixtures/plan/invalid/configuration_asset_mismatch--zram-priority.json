@@ -1,5 +1,5 @@
 {
-  "format_version": 6,
+  "format_version": 7,
   "target_mode": "whole_disk",
   "target": {
     "machine": {
@@ -125,12 +125,6 @@
       "provenance": "personal_preference",
       "source": "policy",
       "editable": true
-    },
-    "hibernate_mode": {
-      "value": "platform",
-      "provenance": "arch_guidance",
-      "source": "policy",
-      "editable": false
     },
     "zram": {
       "value": {
@@ -681,12 +675,12 @@
     "dirty": false
   },
   "policy_binding": {
-    "policy_sha256": "22e76c6cfd2a3f6ee3436a6783d1aaa10e49d4b5e1873da812ba13c7f43f796b",
+    "policy_sha256": "caee489eb0a992552c8099449ba16d05e91e082b95cbb6c7d7964c3de4c5abc0",
     "profile_definition_sha256": "07146c68c57845690c4fbac875703eabe28bc6550564a1f87ff76dd5c826d1ca",
     "override_sha256": "0fe14dd05a11152640081f186cb5ce4fbf6147b604165f07e0b3ae1141dcc242"
   },
   "digest": {
     "algorithm": "sha256",
-    "value": "3ac3cc9ddbb1bf7f02a4dc6036170cedf0b9e0052814e5ea17b8eee1e61f6945"
+    "value": "770f60df8fe1bf922eb9bf07dcd449925915d50f0f17096e711eb6e5c9fd6f76"
   }
 }
