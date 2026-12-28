@@ -58,6 +58,11 @@ screen defaults belong to the same mechanism?
   With the default, `pm_test` failed in cycle 5 and 2 of 5 real hibernations failed. The results are recorded in the
   [hardware procedure](../procedures/hardware.md). Three real cycles do not prove reliability, and the workaround does
   not fix the driver.
+- **Framework result after delivery (2026-12-28):** with `pm_async=0` delivered, one hibernation passed and the next one,
+  after two suspends, failed with the same kind of GPU restore error. The setting is a partial mitigation and does not
+  prevent the fault. Kernel, systemd and firmware had changed since the first tests.
+- **T14s result after delivery (2026-12-28):** configure adopted the installer's drop-in, `HibernateMode=shutdown` was
+  effective and one hibernation resumed. The known Wi-Fi restore error remains.
 - **Delivery:** the live ISO embeds `targets/`. The installed revision and the maintenance updates carry only
   `operations`, `capabilities` and `image/builder`.
 - **Screens:** the maintainer chose the scales and text sizes by eye on each screen on 2026-12-24.
@@ -139,6 +144,8 @@ If configure finds no `targets/`, it reports it and continues, without applying 
 - Installed machines need two updates before the first per-target setting arrives. Until then the Framework uses only
   suspend after a reboot.
 - With `pm_async=0` the kernel handles devices one at a time, so sleep transitions are slightly slower.
+- Hibernation stays unreliable on the Framework, and the warning not to use it remains. On 2026-12-28 the maintainer
+  decided to keep `pm_async=0` as a partial mitigation.
 - The T14s keeps the loss of firmware S4 wake sources that ADR 0023 accepted.
 - The installer no longer shows or verifies the hibernate mode. Configure and its delivery record take over that role.
 - The common configuration contains rules for the maintainer's own screens. This suits a personal project and avoids

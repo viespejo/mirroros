@@ -45,8 +45,8 @@ hypridle is started, restarted or reloaded. Lid suspend and lock behavior remain
 
 `60-mirroros-pm-async.conf` is an independently written `tmpfiles.d` entry that sets `/sys/power/pm_async` to `0`. It is
 delivered only to a machine that matches a target declaring `pm_async` in `configure.json`, currently
-`framework-13-pro-amd` ([ADR 0055](../../../docs/adr/0055-per-target-configure-settings.md)). It works around unreliable
-hibernation there and does not fix the driver; the [hardware procedure](../../../docs/procedures/hardware.md) records the
+`framework-13-pro-amd` ([ADR 0055](../../../docs/adr/0055-per-target-configure-settings.md)). It partially mitigates unreliable
+hibernation there: it neither fixes the driver nor prevents every failure. The [hardware procedure](../../../docs/procedures/hardware.md) records the
 measurements. `systemd-tmpfiles` comes with the base systemd installation.
 
 `60-mirroros-hibernate-mode.conf` is an independently written `sleep.conf.d` drop-in that sets `HibernateMode=shutdown`.

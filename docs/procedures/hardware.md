@@ -109,6 +109,12 @@ Framework identity F2 is the supervised, exploratory and non-qualifying VPN sess
 installation with configure revision `cdaa020`, `linux 7.3.11.arch1-2`, `networkmanager 1.58.1-3`,
 `networkmanager-openconnect 1.2.10-6` and `openconnect 1:9.21-2`, using the maintainer's corporate profile.
 
+Per-target settings identities (plan 01-07, 2026-12-28, [ADR 0055](../adr/0055-per-target-configure-settings.md)): F3 is
+the Framework, on the same installation as F1, and A9 is the T14s. Both are attended, exploratory and non-qualifying
+sessions on configure revision `9100bd7` with `linux 7.3.11.arch1-2`. F3 used `systemd 263-1`,
+`linux-firmware-amdgpu 20261224-1` and `linux-firmware-mediatek 20261124-1`, held at that version because MT7925 Bluetooth
+fails with `20261224-1` (kernel bug 222151). A9 used `linux-firmware-mediatek 20261224-1`.
+
 | Capability | Reference VM | T14s exploratory result (date and source above) | Framework Laptop 13 Pro |
 |---|---|---|---|
 | Audio output, mute and microphone | V1: audio reported unavailable without a level in the bar and OSD (maintainer visual). V2: console probe passed on the virtual dummy sink; graphical unavailable-audio not rechecked at `56a7d73` | A1 (`9b48ec5`, `4a3fa61`, `962df55`): volume ±5/±1 and output mute with correct OSD; microphone key toggles both ways with a level-free message, and the ALSA capture switch and LED agree on `962df55`. Not verified: 100% cap, locked-session keys, capture quality. The microphone message is truncated with an ellipsis (unresolved) | F1: audio output used without problems (maintainer). Mute, OSD, keys and microphone capture pending |
@@ -122,7 +128,7 @@ installation with configure revision `cdaa020`, `linux 7.3.11.arch1-2`, `network
 | Display layout and scale | Not applicable: no external monitor; helper and source tests only | A1 (`9b48ec5`, 2026-11-05): internal-display toggle, mirror toggle and scale up/down confirmed visually, with readbacks for toggle and scale; the mirror state was not sampled independently. Persistent monitor files unchanged | pending target-laptop validation |
 | Fullscreen without an HDR switch | Not performed | 2026-12-23, Hyprland 0.57.2-5, MSI MAG342CQR on `HDMI-A-1`: with automatic HDR on, the kernel log showed six switches to HDR and back; with `cm_auto_hdr = 0` set at runtime it showed none and the maintainer reported no stall. The delivered default (`4bf1de5`) stayed at `0` after a configuration reload, with no HDR switch logged and no stall reported | pending target-laptop validation |
 | Suspend and resume | Not applicable: no lid or sleep hardware | A1 (`9b48ec5`, 2026-11-05): session-menu suspend and lid suspend (s2idle) resumed to the lock screen first, in the same boot | F1: all 27 s2idle cycles resumed in the same boot, two of them from lid close (about 2 h and 40 min). Battery drain pending |
-| Hibernate and resume | Not applicable: no sleep hardware | A1 (`9b48ec5`, 2026-11-05/06): session-menu hibernate resumed with the lock screen first, with `HibernateMode=shutdown` delivered per ADR 0023. mt7921e restore errors persist; recovery latency was not measured | F1: **unreliable as delivered, do not use.** 3 of 5 cycles passed with the default settings and 5 of 6 with a temporary `shutdown` mode; every failure lost the session. With a temporary `pm_async=0`, 3 of 3 passed. See [Framework hibernation finding](#framework-hibernation-finding) |
+| Hibernate and resume | Not applicable: no sleep hardware | A1 (`9b48ec5`, 2026-11-05/06): session-menu hibernate resumed with the lock screen first, with `HibernateMode=shutdown` delivered per ADR 0023. mt7921e restore errors persist; recovery latency was not measured. A9 (`9100bd7`, 2026-12-28): configure adopted the installer's drop-in with a delivery record, `HibernateMode=shutdown` was effective and one hibernation resumed in the same boot with the session preserved; mt7921e logged `error -110` again and Wi-Fi authenticated about 6 s after resume | **Unreliable as delivered, do not use.** F1: 3 of 5 cycles passed with the default settings and 5 of 6 with a temporary `shutdown` mode; every failure lost the session. With a temporary `pm_async=0`, 3 of 3 passed. F3: with the delivered `pm_async=0`, 1 of 2 passed and the failure lost the session. See [Framework hibernation finding](#framework-hibernation-finding) |
 | Wi-Fi | Not applicable: no Wi-Fi hardware; do not infer Wi-Fi from wired networking | A1 (`4a3fa61`, 2026-11-06): terminal reconnection through `nmtui` restored connectivity; the outage was not timed and no fresh public lookup was made. E1: power-save latency compared; mt7921e finding open. Global `wifi.powersave` delivery deferred (TODO-005) | F1: MT7925 connected on the installed system and again after the second hibernation (journal). Latency, power save and roaming pending |
 | Corporate VPN | V2: plugin registration only; no corporate profile or connection. V6 (`1393383`, 2026-11-10): `openconnect`, `jq`, `vpn-connect` and `vpn-profile` delivered and never run by configure; with fictitious profiles only, a profile without the secret flags is refused unchanged (exit 4) and authentication against `vpn.example.invalid` fails with cleanup | A1 (`4a3fa61`, 2026-11-05/06): a private acceptance script outside the product authenticated and activated an existing profile through NetworkManager, and a corporate resource was reached. An earlier unexplained VPN loss was not resolved. A6 (`1bf11d5`, 2026-11-10, non-qualifying): `vpn-connect` launched from the network panel connected with username, password and OTP; a corporate resource was reached; split DNS with VPN scope, split routes without a new default route and unchanged profile settings; panel disconnect without a sudo or polkit prompt; `vpn-profile disconnect` over SSH exited 5 with the VPN still active. The NetworkManager authentication dialog under Hyprland is not used and remains unvalidated, and DNS transport-timeout behavior with the corporate resolver was not tested (documented unverified limit) | F2: `vpn-connect` launched from the network panel connected twice with username, password and OTP, and an internal name answered both times (maintainer). Split routes without a new default route, unchanged profile settings and an empty runtime directory. The gateway host appears in the journal only as `_CMDLINE` metadata of the plugin's OpenConnect process. Activation logs `Server certificate verify failed: signer not found`, which is expected: the plugin passes the fingerprint from authentication as `--servercert`, which disables the system CAs and accepts only that certificate. Without credentials, OpenConnect accepted the gateway with the system CAs and no warning, and rejected a wrong fingerprint. Other corporate resources and `vpn-profile disconnect` over SSH not exercised |
 | Automatic power profiles | V1, V2: power-profiles-daemon active | A1 (`9b48ec5`, `4a3fa61`): default AC performance and battery balanced round trip; remembered custom choices (AC balanced, battery power-saver) were restored across source transitions in the same session and then removed. Persistence across re-login or reboot was not tested. A polkit denial of switching over SSH is expected | pending target-laptop validation |
@@ -159,8 +165,11 @@ must identify date, clean candidate commit, execution context and limitations fo
 
 ### Framework hibernation finding
 
-Open; exploratory F1 evidence, 2026-12-24, all on the same kernel. **Do not hibernate this laptop until this is
-resolved; use suspend.** "Suspends before" counts the s2idle cycles since the boot or the previous hibernation.
+Open; exploratory evidence. **Do not hibernate this laptop until this is resolved; use suspend.** The delivered
+`pm_async=0` is only a partial mitigation: hibernation also failed with it on 2026-12-28 (F3).
+
+The next two tables are F1 results of 2026-12-24, all on the same kernel. "Suspends before" counts the s2idle cycles
+since the boot or the previous hibernation.
 
 | Mode | Suspends before | Result |
 |---|---|---|
@@ -182,27 +191,49 @@ run started from a fresh boot, without suspends:
 | `1` (default) | GPU restore error in cycle 5, session lost; Wi-Fi restore error in cycle 4, recovered |
 | `0` | 30 of 30 passed, no GPU or Wi-Fi error |
 
+F3 results of 2026-12-28, with `pm_async=0` delivered by configure and the default `platform` mode:
+
+| Suspends before | Result |
+|---|---|
+| 0 | Passed, no GPU or Wi-Fi error |
+| 2 | Failed: GPU restore error, corrupted picture on the external screen, session lost; SSH still working |
+
+The cycles stopped at that failure, so the planned three cycles were not completed. After the reboot, `pm_async` was `0`
+from boot.
+
 - **GPU failure (`platform`).** In the second failure `amdgpu` logged page faults, `MES failed to respond to
   msg=ADD_QUEUE`, `resume of IP block <gfx_v11_0> failed -110` and `failed to restore async: error -110`; the GPU reset
   then failed too. An orderly reboot started over SSH had not finished after about three minutes, with `hyprlock` and
   the shell blocked on the GPU, and the maintainer forced the power off.
+- **GPU failure with `pm_async=0` (F3).** During the restore `amdgpu` logged `MES failed to respond to msg=MISC`,
+  `resume of IP block <gfx_v11_0> failed -110` and `failed to restore: error -110`. GPU resets followed, some reported as
+  successful, but the MES errors continued. No Wi-Fi restore error was logged. The GPU core dump was not captured.
+- **Recovery used in F3.** Over SSH, `/boot` was unmounted first and then an orderly reboot was requested. It finished in
+  under a minute without forcing the power off, and the next boot reported no FAT warning. This worked once; it is not a
+  guaranteed procedure.
 - **Hang (`shutdown`).** The journal ends at `hibernation entry` and the next boot found no image. This does not show
   whether the machine hung while hibernating or while resuming, or whether it is the same fault.
 - **Wi-Fi.** `mt7925e` failed to restore in one `platform` and one `shutdown` cycle and recovered by itself each time.
-- **Side effect.** The maintainer forced the power off after each failure. Every later boot reports that the ESP (FAT)
-  was not properly unmounted; Btrfs error counters are zero. The installed system has no `fsck.fat` (`dosfstools` is
-  only in the live image), so the ESP has to be repaired from the live ISO.
+- **Side effect.** The maintainer forced the power off after each F1 failure. Every later boot reported that the ESP (FAT)
+  was not properly unmounted; Btrfs error counters were zero. The installed system has no `fsck.fat` (`dosfstools` is
+  only in the live image), so the ESP was repaired from the live ISO on 2026-12-28. Only the dirty flag was set, and the
+  warning did not return.
 
 The `pm_test` failure shows that neither a previous suspend nor the power-off is needed for the GPU fault. With
-`pm_async=0` the kernel handles devices one at a time instead of in parallel; the results suggest that this avoids both
-restore errors, but it does not fix the driver, and three real cycles do not establish reliability. Those three took
+`pm_async=0` the kernel handles devices one at a time instead of in parallel. The F1 results suggested that this avoids
+both restore errors; the F3 failure shows that it does not prevent the GPU error. Kernel, systemd and GPU firmware changed
+between F1 and F3, so a regression is neither shown nor ruled out. An
+[upstream report](https://gitlab.freedesktop.org/drm/amd/-/issues/5788) from a Framework 13 with another processor of the
+series (Ryzen AI 7 350) also says that `pm_async=0` makes the failure less frequent without eliminating it. The three F1
+cycles took
 100 to 164 s from entry to exit, against 39 to 48 s before; this includes the time powered off, and the maintainer
-powered the laptop on later in those cycles. The product does not deliver the setting, and it is lost on reboot. The `shutdown` override used on the T14s ([ADR 0023](../adr/0023-recognized-unqualified-targets-and-target-hibernate-mode.md)) is not adopted here because it also
-failed.
+powered the laptop on later in those cycles. Configure delivers `pm_async=0` on this laptop and the maintainer decided on
+2026-12-28 to keep it as a partial mitigation ([ADR 0055](../adr/0055-per-target-configure-settings.md)). The `shutdown`
+mode used on the T14s is not adopted here because it also failed.
 
 The GPU errors match an upstream report for GFX 11.5 APUs and its proposed patch,
 [drm/amdgpu: freeze GFX 11.5 APUs in the late phase of hibernation](https://lists.freedesktop.org/archives/amd-gfx/2026-November/156848.html)
-(2026-11-05). No confirmation that it was merged was found on 2026-12-24. Repeat the comparison when an Arch kernel
+(2026-11-05). On 2026-12-28 neither 7.3.11 nor 7.4 included it. Repeat the comparison when an Arch kernel
 includes it. The `pm_async=0` workaround comes from
 [another Framework 13 user](https://community.frame.work/t/hibernate-resume-failures-on-framework-13-amd-ryzen-ai-300-krackan-a-b-tested-workaround-pm-async-0/83040).
 

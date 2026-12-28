@@ -20,10 +20,12 @@ Laptop 13 Pro remains the sole laptop in the MVP qualification boundary. See
 Known exploratory findings in `TODO-582784b9`:
 
 - Hibernation in the default `platform` mode aborts during firmware S4 entry. The local `shutdown`
-  workaround permits resume; product delivery and attended verification are tracked by plan 02-24.
+  workaround permits resume; product delivery and attended verification are tracked by plan 02-24. On 2026-12-28
+  configure took over the installed drop-in and one attended hibernation resumed in the same boot (revision `9100bd7`).
 - `mt7921e` reports restore error `-110` with delayed Wi-Fi recovery. This finding remains open. Story 4.4
   acceptance (2026-11-05/06) saw the error persist after session-menu hibernate while Wi-Fi reconnected;
-  recovery latency was not measured. Disabling `wifi.powersave` reduced exploratory idle RTT from about 21 to
+  recovery latency was not measured. On 2026-12-28 the error appeared again and Wi-Fi authenticated about 6 s after
+  resume (one hibernation). Disabling `wifi.powersave` reduced exploratory idle RTT from about 21 to
   5 ms but did not remove the error (2026-11-03); TODO-005 is deferred.
 - The firmware reports battery charge thresholds of 95 and 100 with automatic charge behavior. Their origin is
   unknown, nothing in this repository sets them, and the maintainer left them unchanged.
