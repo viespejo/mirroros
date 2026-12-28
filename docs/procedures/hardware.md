@@ -417,7 +417,7 @@ captured SSH session. Disable shell tracing and terminal recording. Do not paste
 history, agent chat or evidence. All editor steps below require a private editor with swap, backups, recovery
 files and persistent history disabled; if that cannot be guaranteed, stop rather than writing private data to disk.
 
-1. Create a private local VPN profile through interactive `nmcli connection edit type vpn vpn-type openconnect`.
+1. Create a private local VPN profile through interactive `nmcli connection edit type vpn`.
    In the editor, choose a local connection name and set the `vpn.data` `gateway` to the private gateway including
    its tunnel-group path; `vpn-connect` reads the gateway only from the profile. `protocol=anyconnect` is recommended
    but optional (a missing protocol is used as `anyconnect`; any other value is refused), and `useragent` is optional
