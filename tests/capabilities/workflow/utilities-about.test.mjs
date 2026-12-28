@@ -51,7 +51,7 @@ test('About reports the Foot font from the MirrorOS defaults unless the user set
   }
 });
 
-test('About centers again when the terminal is resized while it waits, and a key closes it', () => {
+test('About skips the brief initial size, centers again when the terminal is resized while it waits, and a key closes it', () => {
   const bin = mkdtempSync(path.join(tmpdir(), 'mirroros-about-'));
   const driver = `
 import fcntl, os, pty, re, select, struct, sys, termios, time
@@ -62,19 +62,24 @@ def wait(pattern):
     while not re.search(pattern, out):
         if time.time() > end: sys.exit('missing %r in %r' % (pattern, out))
         if select.select([fd], [], [], 0.1)[0]: out += os.read(fd, 65536)
+    draws.append(out.count(b'left='))
     out = b''
+draws = []
 out = b''
 start, ready = os.pipe()
 pid, fd = pty.fork()
 if pid == 0:
     os.read(start, 1)
     os.execv(sys.argv[1], [sys.argv[1]])
-resize(24, 80)
+resize(20, 70)
 os.write(ready, b'x')
+time.sleep(0.03)
+resize(24, 80)
 wait(rb'\\x1b\\[1;1Hleft=0;')
 time.sleep(0.5)
 resize(34, 130)
 wait(rb'\\x1b\\[6;1Hleft=10;')
+if draws != [1, 1]: sys.exit('unexpected draws: %r' % draws)
 os.write(fd, b'x')
 end = time.time() + 5
 while time.time() < end:

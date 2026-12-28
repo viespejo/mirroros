@@ -40,15 +40,21 @@ stty -icanon -echo -isig min 1 time 0
 printf '\e[?25l'
 
 # Bash can miss a resize while read blocks, so compare the size on a short timeout.
-drawn=''
+# Foot starts at 80x24 and gets its real size moments later. Draw only a size that has
+# stayed the same for two short polls, so About does not jump when it opens.
+drawn='' last='' steady=0 poll=0.05
 while :; do
   size=$(stty size <&3)
-  if [[ "$size" != "$drawn" ]]; then
-    drawn="$size"
+  if [[ "$size" != "$last" ]]; then
+    last="$size" steady=0 poll=0.05
+  elif [[ "$size" != "$drawn" ]] && (( ++steady >= 2 )); then
+    drawn="$size" poll=0.2
     render
+  elif [[ "$size" == "$drawn" ]]; then
+    poll=0.2
   fi
   # A key or a closed terminal ends About; a status above 128 is only the timeout.
-  if IFS= read -r -d '' -n 1 -t 0.2 || (( $? <= 128 )); then
+  if IFS= read -r -d '' -n 1 -t "$poll" || (( $? <= 128 )); then
     break
   fi
 done
