@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 const root = new URL('../../../', import.meta.url);
@@ -24,10 +27,72 @@ test('About uses a dedicated strict JSON configuration with MirrorOS data', () =
   assert.notEqual(modules.at(-1), 'break');
   assert.equal(modules.find(({ key }) => key === '│ OS').text, 'echo MirrorOS');
   assert.deepEqual(modules.filter(({ type }) => type === 'cpu').map(({ format }) => format),
-    ['{name}', '{cores-logical} threads']);
+    ['{name} ({cores-logical})']);
   assert.ok(modules.some(({ type }) => type === 'uptime'));
   for (const { format } of modules.filter(({ type }) => type === 'custom')) {
     assert.equal([...format.replace(/^\x1b\[90m/, '')].length, 54);
+  }
+});
+
+test('About reports the Foot font from the MirrorOS defaults unless the user sets one', () => {
+  const row = JSON.parse(read('about.jsonc')).modules.find(({ key }) => key === '│ Terminal font');
+  const defaults = new URL('capabilities/desktop/terminal/defaults.ini', root).pathname;
+  const config = mkdtempSync(path.join(tmpdir(), 'mirroros-about-'));
+  const font = () => spawnSync('sh', ['-c', row.text.replace('/usr/share/mirroros/foot/defaults.ini', defaults)],
+    { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config } }).stdout;
+  try {
+    const [, name, size] = readFileSync(defaults, 'utf8').match(/^font=([^:]+):size=(\d+)$/m);
+    assert.equal(font(), `${name} (${size}pt)\n`);
+    mkdirSync(path.join(config, 'foot'));
+    writeFileSync(path.join(config, 'foot/foot.ini'), 'include=/defaults.ini\n[main]\nfont=Iosevka:size=13\n');
+    assert.equal(font(), 'Iosevka (13pt)\n');
+  } finally {
+    rmSync(config, { recursive: true });
+  }
+});
+
+test('About centers again when the terminal is resized while it waits, and a key closes it', () => {
+  const bin = mkdtempSync(path.join(tmpdir(), 'mirroros-about-'));
+  const driver = `
+import fcntl, os, pty, re, select, struct, sys, termios, time
+def resize(rows, cols): fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+def wait(pattern):
+    global out
+    end = time.time() + 5
+    while not re.search(pattern, out):
+        if time.time() > end: sys.exit('missing %r in %r' % (pattern, out))
+        if select.select([fd], [], [], 0.1)[0]: out += os.read(fd, 65536)
+    out = b''
+out = b''
+start, ready = os.pipe()
+pid, fd = pty.fork()
+if pid == 0:
+    os.read(start, 1)
+    os.execv(sys.argv[1], [sys.argv[1]])
+resize(24, 80)
+os.write(ready, b'x')
+wait(rb'\\x1b\\[1;1Hleft=0;')
+time.sleep(0.5)
+resize(34, 130)
+wait(rb'\\x1b\\[6;1Hleft=10;')
+os.write(fd, b'x')
+end = time.time() + 5
+while time.time() < end:
+    done, status = os.waitpid(pid, os.WNOHANG)
+    if done: sys.exit(status)
+    time.sleep(0.05)
+os.kill(pid, 9)
+sys.exit('a key did not close About')
+`;
+  try {
+    // about passes: -c <config> --logo-padding-left <columns> [...]
+    writeFileSync(path.join(bin, 'fastfetch'), '#!/usr/bin/bash\nprintf "left=%s;" "$4"\n');
+    chmodSync(path.join(bin, 'fastfetch'), 0o755);
+    const result = spawnSync('python3', ['-c', driver, new URL('about', utilities).pathname],
+      { encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: bin, PATH: `${bin}:${process.env.PATH}` } });
+    assert.equal(result.status, 0, result.stderr);
+  } finally {
+    rmSync(bin, { recursive: true });
   }
 });
 

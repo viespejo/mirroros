@@ -22,5 +22,6 @@ observations are not pins.
 ## System > About
 
 - `about.jsonc` adapts [Omarchy's fastfetch configuration](https://github.com/omacom/omarchy/blob/36426992c/etc/fastfetch/config.jsonc) (MIT): it retains the section layout but uses MirrorOS data and native fastfetch modules.
-- `about` is a MirrorOS-owned terminal launcher. It uses only the explicit About config and does not change `/etc/os-release`, `/etc/fastfetch`, or the user's fastfetch configuration.
+- `about` is a MirrorOS-owned terminal launcher. It uses only the explicit About config and does not change `/etc/os-release`, `/etc/fastfetch`, or the user's fastfetch configuration. It polls the terminal size, as Omarchy's `omarchy-launch-about` does, because Bash can miss a resize while `read` blocks.
+- The Terminal font row reads the `font` of MirrorOS's Foot defaults and then of the user's `foot.ini`, because fastfetch 2.73.1 does not follow Foot's `include` and reports Foot's built-in font (observed on the T14s, 2026-12-28). A font set in another included file is not seen.
 - `about-logo.txt` is a checked-in, 3× enlargement of `install/confirmation/symbol.txt`, the shared symbol governed by [ADR 0019](../../../docs/adr/0019-shared-symbol-and-live-splash.md).

@@ -2,7 +2,7 @@
   "logo": {
     "type": "file",
     "source": "/usr/share/mirroros/utilities/about-logo.txt",
-    "padding": { "right": 4 }
+    "padding": { "right": 8 }
   },
   "display": {
     "disableLinewrap": true
@@ -10,8 +10,7 @@
   "modules": [
     { "type": "custom", "format": "\u001b[90m┌──────────────────────Hardware──────────────────────┐" },
     { "type": "host", "key": "│ Host", "format": "{name}", "keyColor": "green" },
-    { "type": "cpu", "key": "│ CPU", "format": "{name}", "keyColor": "green" },
-    { "type": "cpu", "key": "│ CPU threads", "format": "{cores-logical} threads", "keyColor": "green" },
+    { "type": "cpu", "key": "│ CPU", "format": "{name} ({cores-logical})", "keyColor": "green" },
     { "type": "gpu", "key": "│ GPU", "format": "{name}", "keyColor": "green" },
     { "type": "display", "key": "│ Display", "format": "{width}x{height} @ {refresh-rate} Hz", "keyColor": "green" },
     { "type": "disk", "key": "│ Disk", "folders": "/", "format": "{size-used} / {size-total} ({size-percentage})", "keyColor": "green" },
@@ -31,7 +30,12 @@
       "text": "theme=$(readlink -f \"$HOME/.local/state/mirroros/current/theme\"); printf '%s \\033[30m●\\033[31m●\\033[32m●\\033[33m●\\033[34m●\\033[35m●\\033[36m●\\033[37m●\\033[0m\\n' \"${theme##*/}\"",
       "keyColor": "blue"
     },
-    { "type": "terminalfont", "key": "│ Terminal font", "keyColor": "blue" },
+    {
+      "type": "command",
+      "key": "│ Terminal font",
+      "text": "sed -nE 's/^[[:space:]]*font[[:space:]]*=[[:space:]]*([^:,]+).*:size=([0-9.]+).*/\\1 (\\2pt)/p' /usr/share/mirroros/foot/defaults.ini \"${XDG_CONFIG_HOME:-$HOME/.config}/foot/foot.ini\" 2>/dev/null | tail -n 1",
+      "keyColor": "blue"
+    },
     { "type": "custom", "format": "\u001b[90m└────────────────────────────────────────────────────┘" },
     "break",
     { "type": "custom", "format": "\u001b[90m┌────────────────Age / Uptime / Update───────────────┐" },
