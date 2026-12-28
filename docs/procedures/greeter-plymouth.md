@@ -87,6 +87,9 @@ screen, the typed text is lost. The user session applies its own monitor configu
 
 Limits: with the lid closed and the external monitor switched off, the login is on that monitor and cannot be seen;
 turn it on or open the lid. With several external screens and no open panel, the first one Hyprland reports is used.
+While the lid is open, an external monitor without signal may go to sleep. If the lid is then closed, the monitor may
+disconnect while it wakes: the login returns to the closed panel and the laptop may suspend. Log in before closing the
+lid, or open it again to recover.
 
 ## Restart and shutdown at the greeter
 
