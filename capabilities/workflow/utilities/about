@@ -19,7 +19,7 @@ fi
 render() {
   local rows cols top left
   read -r rows cols < <(stty size <&3) || return 1
-  top=$((rows > 26 ? (rows - 26) / 2 : 0))
+  top=$((rows > 25 ? (rows - 25) / 2 : 0))
   left=$((cols > 106 ? (cols - 106) / 2 : 0))
 
   # Position both columns together; fastfetch's top padding only offsets the logo.

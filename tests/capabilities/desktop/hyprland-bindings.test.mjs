@@ -901,7 +901,7 @@ test('session defaults disable update news and donation nags on every configurat
         if rule.name == 'mirroros-about' then
           assert(rule.match.class == '^mirroros-about$')
           assert(rule.float == true and rule.center == true)
-          assert(rule.size[1] == 1000 and rule.size[2] == 560)
+          assert(rule.size[1] == 'min(1222, monitor_w-48)' and rule.size[2] == 'min(684, monitor_h-74)')
           rules = rules + 1
           return
         end

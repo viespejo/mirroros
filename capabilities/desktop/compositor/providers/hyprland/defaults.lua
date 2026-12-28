@@ -88,7 +88,8 @@ hl.window_rule({
     match = { class = "^mirroros-about$" },
     float = true,
     center = true,
-    size = { 1000, 560 },
+    -- Fits the 106x25 cell layout with a margin at the default Foot font size.
+    size = { "min(1222, monitor_w-48)", "min(684, monitor_h-74)" },
 })
 
 hl.window_rule({

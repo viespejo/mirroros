@@ -35,7 +35,7 @@ test('About menu launches Foot with the app id matched by the centered Hyprland 
   const menu = read('capabilities/desktop/shell/menu/Menu.qml', root);
   const defaults = read('capabilities/desktop/compositor/providers/hyprland/defaults.lua', root);
   const launch = menu.match(/command === "about:open"\) \{\s*Quickshell\.execDetached\(\["uwsm", "app", "--", "foot", "--app-id=([^"]+)", "-e", "\/usr\/share\/mirroros\/utilities\/about"\]\)/);
-  const rule = defaults.match(/hl\.window_rule\(\{\s*name = "mirroros-about",\s*match = \{ class = "\^([^"]+)\$" \},\s*float = true,\s*center = true,\s*size = \{ 1000, 560 \},\s*\}\)/);
+  const rule = defaults.match(/hl\.window_rule\(\{\s*name = "mirroros-about",\s*match = \{ class = "\^([^"]+)\$" \},\s*float = true,\s*center = true,\s*(?:--[^\n]*\s*)?size = \{ "min\(1222, monitor_w-48\)", "min\(684, monitor_h-74\)" \},\s*\}\)/);
   assert.equal(launch?.[1], 'mirroros-about');
   assert.equal(rule?.[1], launch[1]);
 });
