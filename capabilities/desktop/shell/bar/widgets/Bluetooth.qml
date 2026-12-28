@@ -23,7 +23,8 @@ import "../../panels/bluetooth/Model.js" as Model
 // action opens bluetoothctl with a KeyboardDisplay agent in foot. The panel
 // never writes adapter visibility (pairable, discoverable) and never requests
 // or shows a pairing code. Kept from MirrorOS: the missing/stopped-provider
-// glyph and actionable reason, also stated in the panel.
+// glyph and actionable reason, also stated in the panel. Added: a battery meter
+// on connected rows, and an urgent bar icon and tooltip for low batteries.
 Panel {
   id: root
   moduleName: "omarchy.bluetooth"
@@ -99,6 +100,9 @@ Panel {
     if (connectedDevices.length > 0) return "󰂱"
     return "󰂯"
   }
+
+  // MirrorOS: connected devices with a low battery, one tooltip line each.
+  readonly property string lowBatteryText: Model.lowBatteryText(connectedDevices, Commons.I18n.formatNumber)
 
   property int phraseIndex: 0
   readonly property var activePhrases: [
@@ -685,7 +689,8 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: root.bluezAvailable ? root.icon : "\uf071"
-    tooltipText: root.bluezAvailable ? "" : root.unavailableReason
+    active: root.bluezAvailable && root.lowBatteryText !== ""
+    tooltipText: root.bluezAvailable ? root.lowBatteryText : root.unavailableReason
     onPressed: function(b) { root.toggle() }
   }
 
@@ -987,6 +992,10 @@ Panel {
     readonly property bool forgetAvailable: (sectionName === "known" || sectionName === "connected") && !isDiscovered
     readonly property bool showForgetButton: forgetAvailable && (rowMouse.containsMouse || rowSelected)
 
+    // MirrorOS: battery level of a connected device, -1 without a reading.
+    readonly property int batteryPercent: Model.batteryPercent(dev)
+    readonly property color batteryColor: Model.batteryLow(dev) ? root.bar.urgent : root.bar.foreground
+
     hasCursor: rowSelected && !root.actionFocused
     current: isConnected
     opacity: blocked ? 0.5 : 1.0
@@ -999,10 +1008,7 @@ Panel {
       if (action === "forget") return Commons.I18n.t("bluetooth.forgetting")
       if (action === "disconnect" || devState === 2) return Commons.I18n.t("bluetooth.disconnecting")
       if (failureText !== "") return failureText
-      if (isConnected) {
-        if (dev.batteryAvailable) return Commons.I18n.formatNumber(Math.round(dev.battery * 100)) + "%"
-        return sectionName === "connected" ? "" : Commons.I18n.t("bluetooth.connectedStatus")
-      }
+      if (isConnected) return sectionName === "connected" ? "" : Commons.I18n.t("bluetooth.connectedStatus")
       if (action === "pair" || action === "connect" || devState === 3 || dev.pairing === true) return Commons.I18n.t("bluetooth.connecting")
       if (isDiscovered) return ""
       return ""
@@ -1072,21 +1078,58 @@ Panel {
 
       Column {
         id: info
-        spacing: Style.space(1)
+        spacing: row.batteryPercent >= 0 ? Style.space(5) : Style.space(1)
         anchors.left: deviceIcon.right
         anchors.leftMargin: Style.space(10)
-        anchors.right: forgetBtn.visible ? forgetBtn.left : parent.right
-        anchors.rightMargin: forgetBtn.visible ? Style.space(8) : 0
+        // MirrorOS: the Forget slot stays reserved, so nothing moves on hover.
+        anchors.right: row.forgetAvailable ? forgetBtn.left : parent.right
+        anchors.rightMargin: row.forgetAvailable ? Style.space(8) : 0
         anchors.verticalCenter: parent.verticalCenter
 
-        Text {
-          textFormat: Text.PlainText
-          text: root.deviceLabel(row.dev) || Commons.I18n.t("bluetooth.device")
-          color: root.bar.foreground
-          font.family: root.bar.fontFamily
-          font.pixelSize: Style.font.body
-          elide: Text.ElideRight
+        Item {
           width: parent.width
+          implicitHeight: deviceName.implicitHeight
+
+          Text {
+            id: deviceName
+            textFormat: Text.PlainText
+            text: root.deviceLabel(row.dev) || Commons.I18n.t("bluetooth.device")
+            color: root.bar.foreground
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.body
+            elide: Text.ElideRight
+            anchors.left: parent.left
+            anchors.right: batteryLabel.visible ? batteryLabel.left : parent.right
+            anchors.rightMargin: batteryLabel.visible ? Style.space(8) : 0
+          }
+          Text {
+            id: batteryLabel
+            textFormat: Text.PlainText
+            visible: row.batteryPercent >= 0
+            text: Commons.I18n.formatNumber(row.batteryPercent) + "%"
+            color: row.batteryColor
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            font.bold: true
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+          }
+        }
+        // MirrorOS: the read-only meter of the Resources panel.
+        Rectangle {
+          visible: row.batteryPercent >= 0
+          width: parent.width
+          height: Style.space(6)
+          radius: height / 2
+          color: Util.alpha(root.bar.foreground, 0.12)
+
+          Rectangle {
+            visible: row.batteryPercent > 0
+            width: Math.max(height, parent.width * row.batteryPercent / 100)
+            height: parent.height
+            radius: parent.radius
+            color: row.batteryColor
+          }
         }
         Text {
           textFormat: Text.PlainText

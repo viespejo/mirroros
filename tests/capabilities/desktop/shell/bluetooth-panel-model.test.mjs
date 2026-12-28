@@ -40,6 +40,36 @@ test('deviceRow projects primitives only (upstream segfault guard)', () => {
   assert.equal(Model.deviceRow(null), null);
 });
 
+test('batteryPercent reads connected devices with a battery report only', () => {
+  const battery = fields => Model.batteryPercent(device({ connected: true, batteryAvailable: true, ...fields }));
+  assert.equal(battery({ battery: 0.9500000000000001 }), 95);
+  assert.equal(battery({ battery: 0 }), 0);
+  assert.equal(battery({ battery: 1 }), 100);
+  assert.equal(battery({ battery: undefined }), -1);
+  assert.equal(battery({ battery: 0.1, batteryAvailable: false }), -1);
+  assert.equal(battery({ battery: 0.1, connected: false }), -1);
+  assert.equal(Model.batteryPercent(null), -1);
+});
+
+test('a battery is low at 20% or less, and the tooltip lists every low device, lowest first', () => {
+  const at = (name, battery, fields) => device({ name, battery, connected: true, batteryAvailable: true, ...fields });
+  assert.equal(Model.batteryLow(at('Mouse', 0.21)), false);
+  assert.equal(Model.batteryLow(at('Mouse', 0.2)), true);
+  assert.equal(Model.batteryLow(at('Mouse', 0)), true);
+  assert.equal(Model.batteryLow(at('Mouse', 0, { batteryAvailable: false })), false);
+  const devices = [at('Mouse', 0.18), at('Headset', 0.8), at('Keyboard', 0.09), at('Speaker', 0.05, { connected: false })];
+  assert.equal(Model.lowBatteryText(devices), 'Keyboard · 9%\nMouse · 18%');
+  assert.equal(Model.lowBatteryText(devices, value => `<${value}>`), 'Keyboard · <9>%\nMouse · <18>%');
+  assert.equal(Model.lowBatteryText([at('Headset', 0.8)]), '');
+  assert.equal(Model.lowBatteryText([]), '');
+});
+
+test('a low battery turns the bar icon urgent and the row reserves the Forget slot', () => {
+  assert.match(panel, /active: root\.bluezAvailable && root\.lowBatteryText !== ""/);
+  assert.match(panel, /batteryColor: Model\.batteryLow\(dev\) \? root\.bar\.urgent : root\.bar\.foreground/);
+  assert.match(panel, /anchors\.right: row\.forgetAvailable \? forgetBtn\.left : parent\.right/);
+});
+
 test('deviceLists files connected, paired and available devices sorted by label', () => {
   const lists = Model.deviceLists([
     device({ address: A, name: 'Zeta', connected: true, paired: true }),
@@ -177,7 +207,7 @@ test('any mouse button on the icon toggles the panel; no right-click radio actio
 });
 
 test('the unavailable state shows the same reason in the bar and the panel (AC-9)', () => {
-  assert.match(panel, /tooltipText: root\.bluezAvailable \? "" : root\.unavailableReason/);
+  assert.match(panel, /tooltipText: root\.bluezAvailable \? root\.lowBatteryText : root\.unavailableReason/);
   assert.match(panel, /visible: !root\.bluezAvailable\s*text: root\.unavailableReason/);
   assert.match(panel, /visible: unavailable \|\| !providers \|\| !providers\.ready \|\| adapter !== null/);
 });

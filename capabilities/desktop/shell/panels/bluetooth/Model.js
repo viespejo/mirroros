@@ -3,8 +3,9 @@
 // Heinemeier Hansson). Changed: the per-address pending-action map
 // (cloneMap, pendingAction, withPendingAction) is replaced by a single
 // in-flight action (DEC-072). Added: actionBlocked, startAction,
-// failureLiteral, actionResult and powerFailureLiteral; upstream functions
-// are otherwise unchanged.
+// failureLiteral, actionResult, powerFailureLiteral, batteryPercent,
+// batteryLow, lowBatteryDevices and lowBatteryText; upstream functions are
+// otherwise unchanged.
 
 function deviceLabel(device) {
   if (!device) return ""
@@ -105,6 +106,37 @@ function deviceRow(d) {
     battery: d.battery !== undefined ? d.battery : 0,
     pairing: !!d.pairing
   }
+}
+
+// A connected device at or below this percentage is reported as low.
+var LOW_BATTERY = 20
+
+// Whole battery percentage of a connected device, or -1 without a reading.
+// Quickshell reports the level as a 0-1 fraction.
+function batteryPercent(device) {
+  if (!device || !device.connected || !device.batteryAvailable) return -1
+  var percent = Math.round(Number(device.battery) * 100)
+  return isFinite(percent) ? Math.max(0, Math.min(100, percent)) : -1
+}
+
+function batteryLow(device) {
+  var percent = batteryPercent(device)
+  return percent >= 0 && percent <= LOW_BATTERY
+}
+
+// Low devices, lowest level first.
+function lowBatteryDevices(devices) {
+  return sortedByLabel(devices).filter(batteryLow).sort(function(a, b) {
+    return batteryPercent(a) - batteryPercent(b)
+  })
+}
+
+// Bar tooltip: one line per low device.
+function lowBatteryText(devices, number) {
+  var format = typeof number === "function" ? number : String
+  return lowBatteryDevices(devices).map(function(device) {
+    return deviceLabel(device) + " · " + format(batteryPercent(device)) + "%"
+  }).join("\n")
 }
 
 function deviceLists(devices) {
@@ -210,6 +242,10 @@ if (typeof module !== "undefined") {
     bluetoothSinkMatchesDevice: bluetoothSinkMatchesDevice,
     sortedByLabel: sortedByLabel,
     deviceRow: deviceRow,
+    batteryPercent: batteryPercent,
+    batteryLow: batteryLow,
+    lowBatteryDevices: lowBatteryDevices,
+    lowBatteryText: lowBatteryText,
     deviceLists: deviceLists,
     pendingAction: pendingAction,
     actionBlocked: actionBlocked,

@@ -331,6 +331,10 @@ connected, the default output switches to the device's Bluetooth sink through `a
 labels appear only for panel actions; device-initiated reconnections go straight to Connected. With BlueZ missing or
 stopped the panel states the same reason as the bar tooltip; without an adapter the icon is hidden.
 
+Connected devices that report a battery level show the percentage and a read-only meter. At 20% or less, both turn
+red, the bar icon turns red and its tooltip lists each low device, lowest first. BlueZ exposes one level per device,
+so a split keyboard may report only one half.
+
 The session agent `mirroros-bt-agent.service` (`bt-agent -c NoInputNoOutput`, a user unit under
 `graphical-session.target`) answers panel pairing with Just Works and authorizes services for paired devices only.
 Its standard output is discarded so device identities stay out of the journal, and it is stopped with SIGHUP because
