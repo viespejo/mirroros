@@ -303,7 +303,7 @@ Omarchy's SUPER+Alt+L reverse chord, XF86Display or window-width save/restore is
 | `window-pop` | `bin/omarchy-hyprland-window-pop` | Centered up to 1300×900, clamped to the window monitor's usable logical area; explicit float/retile, Lua dispatchers only. |
 | `window-tiled-fullscreen` | `bin/omarchy-hyprland-window-tiled-fullscreen-toggle` | Target the active window by address; Lua dispatcher only. |
 | `window-transparency` | `bin/omarchy-hyprland-window-transparency-toggle` | Retain the transparent tag and opaque override without Omarchy CLI metadata. |
-| `qconsole.lua` | `default/hypr/qconsole.lua` | Seed Foot with `tmux new-session -A -s qconsole` rather than an agent. Use the full usable width even with one window; animations are owned by `animations.lua`; no bar integration. |
+| `qconsole.lua` | `default/hypr/qconsole.lua` | Seed Foot with `tmux new-session -A -s qconsole` rather than an agent. Use the full usable width even with one window and 65% of the usable height instead of half; animations are owned by `animations.lua`; no bar integration. |
 
 ## Story 4.9 music binding
 

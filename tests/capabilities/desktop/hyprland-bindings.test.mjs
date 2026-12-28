@@ -509,7 +509,7 @@ test('dropdown console seeds only empty creations and refits to its visible moni
       assert(rule.gaps_out.top == 0 and rule.gaps_out.bottom == bottom)
       assert(rule.gaps_out.left == 0 and rule.gaps_out.right == 0)
     end
-    geometry(520)
+    geometry(364)
     events['workspace.created']({ name = 'special:scratchpad', is_empty = true })
     events['workspace.created']({ name = 'special:qconsole', is_empty = false })
     assert(#commands == 0)
@@ -520,9 +520,9 @@ test('dropdown console seeds only empty creations and refits to its visible moni
     active = other
     events['monitor.focused']()
     assert(refreshes == 0)
-    geometry(520)
+    geometry(364)
     events['workspace.move_to_monitor'](workspace, other)
-    geometry(400)
+    geometry(280)
     assert(refreshes == 1)
   `, '-', provider], { input: '', encoding: 'utf8' });
 });

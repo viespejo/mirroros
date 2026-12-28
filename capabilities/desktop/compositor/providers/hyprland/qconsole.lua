@@ -1,7 +1,7 @@
 -- managed by MirrorOS configure
 -- Adapted from Omarchy default/hypr/qconsole.lua (2ddeb691a, MIT); see UPSTREAM.md.
 local console = "special:qconsole"
-local share = 0.5
+local share = 0.65
 
 -- A console created by moving a window into it is not empty. Otherwise launch
 -- on demand and explicitly route the process to the special workspace.
