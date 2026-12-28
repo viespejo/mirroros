@@ -18,6 +18,14 @@ for stack in /etc/pam.d/polkit-1 /etc/pam.d/sudo; do
     END { exit !found }
   ' "$stack"
 done
-for command in lid-closed fingerprint-reader fingerprint-setup fingerprint-invite; do
+# The remote tmux gate's success=2 skips the clamshell gate and pam_fprintd, so it must immediately precede them.
+remote_gate='auth [success=2 default=ignore] pam_exec.so quiet /usr/share/mirroros/hardware/tmux-remote'
+awk -v gate="$gate" -v remote_gate="$remote_gate" '
+  /^[[:space:]]*(#|$)/ { next }
+  $0 == gate { found = (previous == remote_gate); exit }
+  { previous = $0 }
+  END { exit !found }
+' /etc/pam.d/sudo
+for command in lid-closed tmux-remote fingerprint-reader fingerprint-setup fingerprint-invite; do
   [[ -x "/usr/share/mirroros/hardware/$command" ]]
 done

@@ -121,6 +121,9 @@ ADR 0021 for one fingerprint prompt line. The maintainer accepted it on 2026-11-
 explicitly authorized the fifth patch at Task 8's DEC-007 checkpoint; amended-package and laboratory gates remain
 required before plan 02-39 adoption.
 
+[ADR 0056: Remote tmux Gate for sudo Fingerprint](0056-remote-tmux-gate-for-sudo-fingerprint.md) is Accepted. It
+extends ADR 0030 with a second owned PAM gate, so `sudo` skips fingerprint in a tmux session used from a remote login.
+
 ## Browser supply chain and update flow
 
 [ADR 0032: Chrome Supply Chain and Update Flow](0032-chrome-supply-chain-and-update-flow.md) is Accepted. It

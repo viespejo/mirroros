@@ -27,7 +27,7 @@ A successful configure is not proof of hardware usability.
   to own lock-before-sleep. The user power watcher is enabled for `graphical-session.target`, never started by
   configure, and begins at the next graphical login.
 - [Fingerprint sources](../../capabilities/system/fingerprint/sources.md): fprintd and libfprint on every target,
-  the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate, and the owned reader,
+  the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate, the `tmux-remote` gate for `sudo`, and the owned reader,
   enrollment and invitation commands under
   [ADR 0030](../adr/0030-shell-hosted-polkit-agent-and-fingerprint.md). Configure never starts fprintd or enrolls;
   the invitation unit is enabled for `graphical-session.target` and runs at the next login. See [Fingerprint](#fingerprint).
@@ -620,6 +620,11 @@ password-only authentication. Only USB readers are detected; platform readers an
   ACPI lid exists; PAM then skips `pam_fprintd` and asks for the password directly, and the dialog shows no
   fingerprint mode. A probe error counts as an open lid. Each authentication with an open or absent lid logs
   `pam_exec(...): /usr/share/mirroros/hardware/lid-closed failed: exit code 1`; this is expected gate noise.
+- **Remote use.** `sudo` over direct SSH asks for the password, because `pam_fprintd` skips remote logins. Inside tmux
+  the `tmux-remote` gate does the same when the last client used in that tmux session came from a remote login
+  ([ADR 0056](../adr/0056-remote-tmux-gate-for-sudo-fingerprint.md)). Otherwise it logs an expected
+  `tmux-remote failed: exit code 1` and fingerprint works as usual. A tmux inside another tmux, a non-default
+  tmux socket, other multiplexers and `pkexec` are not covered.
 - **Cancelled prompt (L-1) and contention.** After Escape, `polkit-agent-helper-1` keeps the reader claimed until
   the 30-second `pam_fprintd` timeout; `sudo` or `pkexec` in that window fall back to the password. This upstream
   behavior is fail-safe and was accepted without changing the timeout. The lock retries a busy reader for about

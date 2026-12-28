@@ -216,7 +216,7 @@ The forty-two steps run in this order:
 | `system/audio` | PipeWire, WirePlumber, pipewire-pulse, pipewire-alsa and playerctl; owned volume/media commands, user audio units enabled only, and the approved A2DP preference |
 | `system/bluetooth` | BlueZ and bluez-utils; bluetooth.service enabled and started only if inactive and the Bluetooth subsystem exists |
 | `system/power` | UPower, brightnessctl, power-profiles-daemon and libnotify; owned commands, enable-only user watcher, PPD enabled and started only if inactive, a tracked logind power-key drop-in with change-triggered reload, and the `pm_async` and `hibernate_mode` settings on targets that declare them |
-| `system/fingerprint` | fprintd and libfprint on every target; the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate before `pam_fprintd`; the owned reader, enrollment and invitation commands, and the invitation user unit enabled only while its marker is absent; fails on a locally edited `/etc/pam.d/sudo` ([sources](../../capabilities/system/fingerprint/sources.md)) |
+| `system/fingerprint` | fprintd and libfprint on every target; the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate before `pam_fprintd`, and the `tmux-remote` gate for `sudo`; the owned reader, enrollment and invitation commands, and the invitation user unit enabled only while its marker is absent; fails on a locally edited `/etc/pam.d/sudo` ([sources](../../capabilities/system/fingerprint/sources.md)) |
 | `system/network` | NetworkManager/systemd-resolved backend and stub, resolver enablement, private migration/recovery and isolated target DNS; no provider/profile edits |
 | `system/vpn` | NetworkManager OpenConnect plugin, with an offline registration check; no corporate profile or connection |
 | `system/tailscale` | Arch Tailscale, telemetry drop-in, scoped polkit rule and operator unit, and the exit-node pause command; no change to service state or login |
@@ -365,12 +365,13 @@ Managed destinations are:
   configure inputs. Defaults are performance (or balanced) on AC and balanced on battery.
 - `/etc/pam.d/polkit-1` and `/etc/pam.d/sudo`: tracked complete PAM stacks with the `lid-closed` clamshell gate
   immediately before `auth sufficient pam_fprintd.so`, followed by the vendor `system-auth` includes
-  ([ADR 0030](../adr/0030-shell-hosted-polkit-agent-and-fingerprint.md)). `polkit-1` is created; `sudo` is replaced
+  ([ADR 0030](../adr/0030-shell-hosted-polkit-agent-and-fingerprint.md)). In `sudo` the `tmux-remote` gate precedes them
+  ([ADR 0056](../adr/0056-remote-tmux-gate-for-sudo-fingerprint.md)). `polkit-1` is created; `sudo` is replaced
   only while it holds the exact packaged content recorded in the
   [fingerprint sources](../../capabilities/system/fingerprint/sources.md) or the last delivery. A locally edited
   `/etc/pam.d/sudo` fails the step with outcome `4` naming the file and is never overwritten: restore the packaged
   content or move the file aside, then rerun. Without enrolled prints both stacks prompt for the password as before.
-- `/usr/share/mirroros/hardware/{lid-closed,fingerprint-reader,fingerprint-setup,fingerprint-invite}` and
+- `/usr/share/mirroros/hardware/{lid-closed,tmux-remote,fingerprint-reader,fingerprint-setup,fingerprint-invite}` and
   `/etc/systemd/user/mirroros-fingerprint-invite.service`: owned commands and a oneshot user unit enabled for the
   selected user's `graphical-session.target`, never started by configure. Configure never starts fprintd, reads
   no reader and enrolls nothing; enrollment is user-run. See the [hardware procedure](hardware.md#fingerprint).

@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# tmux and loginctl for the remote tmux probe; the tmux answer comes from HW_TMUX_LISTING.
+set -Eeuo pipefail
+name=${0##*/}
+printf '%s %s\n' "$name" "$*" >> "$CFG_TEST_CALLS"
+case "$name" in
+  tmux)
+    [[ "${HW_TMUX_FAIL:-0}" == 0 ]] || exit 1
+    [[ "${HW_TMUX_STALL:-0}" == 0 ]] || exec /usr/bin/sleep 10
+    printf '%s\n' "$HW_TMUX_LISTING" ;;
+  loginctl) printf '%s\n' "${HW_SESSION_REMOTE:-yes}" ;;
+  *) exit 97 ;;
+esac

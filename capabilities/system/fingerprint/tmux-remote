@@ -1,0 +1,46 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Remote tmux probe for the sudo PAM fingerprint gate.
+#
+# Usage: tmux-remote (no arguments; reads PAM_TTY from pam_exec)
+# Exit codes: 0 the tmux session that runs sudo was last used from a remote login; 1 anything else.
+#
+# pam_fprintd already skips remote logins, but a tmux pane belongs to the user manager and not to the login that
+# is attached to it, so there sudo always looks local. This probe checks the attached client instead.
+#
+# Contract (ADR 0056): run by pam_exec from /etc/pam.d/sudo. pam_exec uses the real user ID, so this runs as the user
+# who called sudo, not as root, and it refuses to run as root. It only reads, and only that user's default tmux
+# server. The answer only selects between fingerprint and password, never grants access. Each query is bounded to
+# 2 seconds. Every error exits 1, so PAM continues to the clamshell gate, pam_fprintd and then the password.
+#
+# MIRROROS_PROC_PATH exists for tests only.
+
+proc="${MIRROROS_PROC_PATH:-/proc}"
+tty=${PAM_TTY:-}
+
+[[ $UID != 0 && $tty == /dev/pts/* ]] || exit 1
+
+listing=$(timeout --kill-after=1 2 tmux -N -S "/tmp/tmux-$UID/default" \
+  list-panes -a -F 'pane #{pane_tty} #{session_id}' \; \
+  list-clients -F 'client #{session_id} #{client_activity} #{client_pid}' 2>/dev/null </dev/null) || exit 1
+
+# The most recently used client among the sessions that contain this pane.
+sessions=' '
+latest=0
+client=
+while read -r kind first second third; do
+  if [[ $kind == pane && $first == "$tty" ]]; then
+    sessions+="$second "
+  elif [[ $kind == client && $sessions == *" $first "* && $second =~ ^[0-9]{1,18}$ && $third =~ ^[0-9]+$ ]]; then
+    (( 10#$second > latest )) && latest=$((10#$second)) client=$third
+  fi
+done <<<"$listing"
+[[ -n $client ]] || exit 1
+
+# A client started in a login session has that session's scope as its control group.
+cgroup=$(cat "$proc/$client/cgroup" 2>/dev/null) || exit 1
+[[ $cgroup =~ /session-([[:alnum:]]+)\.scope ]] || exit 1
+remote=$(timeout --kill-after=1 2 loginctl show-session "${BASH_REMATCH[1]}" -p Remote --value 2>/dev/null)
+[[ $remote == yes ]] && exit 0
+
+exit 1

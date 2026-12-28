@@ -308,7 +308,7 @@ MirrorOS exposes no remote product API and introduces no application-specific au
 **Local identity:**
 
 - Linux accounts and PAM own user authentication.
-- Configure manages the `polkit-1` and `sudo` PAM stacks for fingerprint authentication with password fallback; the read-only `lid-closed` clamshell gate is the only MirrorOS-owned code in PAM ([ADR 0030](adr/0030-shell-hosted-polkit-agent-and-fingerprint.md)).
+- Configure manages the `polkit-1` and `sudo` PAM stacks for fingerprint authentication with password fallback; the read-only `lid-closed` clamshell gate ([ADR 0030](adr/0030-shell-hosted-polkit-agent-and-fingerprint.md)) and, for `sudo` only, the read-only `tmux-remote` gate ([ADR 0056](adr/0056-remote-tmux-gate-for-sudo-fingerprint.md)) are the only MirrorOS-owned code in PAM.
 - The screen lock accepts fingerprints through patched hyprlock's native fprintd client outside PAM, in parallel with the password; the password keeps the packaged `hyprlock` PAM service ([ADR 0031](adr/0031-patched-hyprlock-native-fingerprint.md)).
 - Credentials are supplied at execution time and never stored in source, generated images, or retained evidence.
 - Password-manager integration is deferred until a concrete requirement demonstrates its value.

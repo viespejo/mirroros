@@ -21,6 +21,9 @@ test('fingerprint is detected in the delivered polkit-1 and sudo stacks with the
   for (const name of ['polkit-1', 'sudo']) {
     const raw = readFileSync(new URL(`capabilities/system/fingerprint/${name}`, repo), 'utf8');
     const auth = raw.split('\n').filter(line => /^auth\s/.test(line));
+    // sudo alone carries the remote tmux gate before the clamshell gate (ADR 0056).
+    if (name === 'sudo')
+      assert.match(auth.shift(), /success=2 .*pam_exec\.so quiet \/usr\/share\/mirroros\/hardware\/tmux-remote$/);
     assert.match(auth[0], /pam_exec\.so quiet \/usr\/share\/mirroros\/hardware\/lid-closed$/, name);
     assert.match(auth[1], /^auth sufficient pam_fprintd\.so$/, name);
     assert.equal(Model.fingerprintConfiguredFromPamConfig(raw), true, name);

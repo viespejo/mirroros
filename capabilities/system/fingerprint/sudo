@@ -2,6 +2,8 @@
 # managed by MirrorOS configure
 # Fingerprint first, then the packaged sudo stack (ADR 0030). The clamshell gate skips pam_fprintd while the lid
 # is closed; any other gate result, including a probe error, continues to pam_fprintd (default=ignore).
+# The remote tmux gate skips the clamshell gate and pam_fprintd for a tmux session used from a remote login (ADR 0056).
+auth [success=2 default=ignore] pam_exec.so quiet /usr/share/mirroros/hardware/tmux-remote
 auth [success=1 default=ignore] pam_exec.so quiet /usr/share/mirroros/hardware/lid-closed
 auth sufficient pam_fprintd.so
 auth		include		system-auth

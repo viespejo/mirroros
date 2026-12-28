@@ -12,7 +12,7 @@ setup() {
   cp "$CFG_TEST_DIR/bin/hardware-tool" "$CFG_TEST_DIR/bin/sudo"
   export FP_DIR=$CFG_TEST_DIR/hardware
   mkdir -p "$FP_DIR" "$CFG_TEST_DIR/acpi" "$CFG_TEST_DIR/input" "$CFG_TEST_DIR/usb"
-  for command in lid-closed fingerprint-reader fingerprint-setup fingerprint-invite; do
+  for command in lid-closed tmux-remote fingerprint-reader fingerprint-setup fingerprint-invite; do
     install -m 0755 "$CFG_SOURCE_ROOT/capabilities/system/fingerprint/$command" "$FP_DIR/$command"
   done
   export MIRROROS_ACPI_LID_PATH=$CFG_TEST_DIR/acpi MIRROROS_INPUT_CLASS_PATH=$CFG_TEST_DIR/input
@@ -34,6 +34,15 @@ fp_usb() {
   fi
 }
 fp_reader() { fp_usb 06cb 'Synaptics Sensors'; }
+# Runs tmux-remote for the sudo terminal $1; client 101 is local and client 102 belongs to login session 19.
+fp_tmux_remote() {
+  for tool in tmux loginctl; do cp "$CFG_TEST_DIR/bin/tmux-remote-tool" "$CFG_TEST_DIR/bin/$tool"; done
+  export MIRROROS_PROC_PATH=$CFG_TEST_DIR/proc
+  mkdir -p "$MIRROROS_PROC_PATH"/{101,102}
+  printf '0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-foot.scope\n' > "$MIRROROS_PROC_PATH/101/cgroup"
+  printf '0::/user.slice/user-1000.slice/session-19.scope\n' > "$MIRROROS_PROC_PATH/102/cgroup"
+  PAM_TTY=$1 run "$FP_DIR/tmux-remote"
+}
 fp_no_escalation() { ! grep -Eq '^(sudo|pacman|systemctl) ' "$CFG_TEST_CALLS"; }
 
 @test "an ACPI lid reports closed and open without asking logind" {
@@ -67,6 +76,58 @@ fp_no_escalation() { ! grep -Eq '^(sudo|pacman|systemctl) ' "$CFG_TEST_CALLS"; }
   run "$FP_DIR/lid-closed"
   [ "$status" -eq 1 ]
   [ ! -s "$CFG_TEST_CALLS" ]
+}
+
+@test "a tmux session last used from a remote login reads as remote without changing user" {
+  export HW_TMUX_LISTING=$'pane /dev/pts/3 $0\nclient $0 100 101\nclient $0 200 102'
+  fp_tmux_remote /dev/pts/3
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  # pam_exec runs the probe as the calling user, so changing user would fail there.
+  grep -q "^tmux -N -S /tmp/tmux-$UID/default list-panes " "$CFG_TEST_CALLS"
+  ! grep -q 'setpriv\|environ' "$FP_DIR/tmux-remote"
+  grep -qxF 'loginctl show-session 19 -p Remote --value' "$CFG_TEST_CALLS"
+}
+
+@test "a tmux session last used locally reads as local while a remote client stays attached" {
+  export HW_TMUX_LISTING=$'pane /dev/pts/3 $0\nclient $0 300 101\nclient $0 200 102'
+  fp_tmux_remote /dev/pts/3
+  [ "$status" -eq 1 ]
+  ! grep -q '^loginctl ' "$CFG_TEST_CALLS"
+}
+
+@test "a login session that is not remote reads as local" {
+  export HW_TMUX_LISTING=$'pane /dev/pts/3 $0\nclient $0 200 102' HW_SESSION_REMOTE=no
+  fp_tmux_remote /dev/pts/3
+  [ "$status" -eq 1 ]
+}
+
+@test "remote clients of other tmux sessions and detached sessions read as local" {
+  export HW_TMUX_LISTING=$'pane /dev/pts/3 $0\npane /dev/pts/4 $1\nclient $1 200 102'
+  fp_tmux_remote /dev/pts/3
+  [ "$status" -eq 1 ]
+}
+
+@test "a terminal outside tmux reads as local and no terminal queries nothing" {
+  export HW_TMUX_LISTING=$'pane /dev/pts/3 $0\nclient $0 200 102'
+  fp_tmux_remote ''
+  [ "$status" -eq 1 ]
+  [ ! -s "$CFG_TEST_CALLS" ]
+  fp_tmux_remote /dev/pts/9
+  [ "$status" -eq 1 ]
+}
+
+@test "tmux errors, stalls and malformed answers read as local without output" {
+  export HW_TMUX_LISTING=$'pane /dev/pts/3 $0\nclient $0 200 102'
+  HW_TMUX_FAIL=1 fp_tmux_remote /dev/pts/3
+  [ "$status" -eq 1 ]
+  HW_TMUX_STALL=1 fp_tmux_remote /dev/pts/3
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  export HW_TMUX_LISTING=$'pane /dev/pts/3 $0\nclient $0 a[$(id)] 102\nclient $0 200 ../102'
+  fp_tmux_remote /dev/pts/3
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
 }
 
 @test "a reader is detected by vendor without a kernel driver or by its product string" {
