@@ -262,7 +262,7 @@ test('preflight isolates the temporary databases and handles empty, missing and 
   const database = calls[0][2].env.CHECKUPDATES_DB;
   assert.match(database, /mirroros-checkupdates-[^/]+\/db$/);
   assert.deepEqual(calls.map(([command, args]) => [command, args]), [
-    ['checkupdates', []], ['pacman', ['-Dk']],
+    ['checkupdates', []], ['pacman', ['-Qu', '--dbpath', database, '--logfile', '/dev/null']], ['pacman', ['-Dk']],
     ['pacman', ['-Sup', '--dbpath', database, '--logfile', '/dev/null', '--noconfirm', '--print-format', '%r %n %v %D']],
     ['pacman', ['-Qq', '--dbpath', database, '--logfile', '/dev/null']],
   ]);
@@ -271,6 +271,31 @@ test('preflight isolates the temporary databases and handles empty, missing and 
   assert.equal(archPreflight(command => ({ status: command === 'checkupdates' ? 2 : 0, stdout: '' })).updates.length, 0);
   assert.equal(archPreflight(() => ({ error: { code: 'ENOENT' } })).available, false);
   assert.throws(() => archPreflight(() => ({ status: 1 })), /temporary Arch databases/);
+});
+
+test('held packages with a newer version are reported without entering the upgrade', async t => {
+  const { input, deps } = fixture(t);
+  const preflight = (updates, pending) => archPreflight((command, args) => {
+    if (command === 'checkupdates') return { status: updates ? 0 : 2, stdout: updates };
+    if (args[0] === '-Qu') return pending;
+    return { status: 0, stdout: args[0] === '-Sup' ? 'core linux 2\n' : args[0] === '-Qq' ? 'linux\nfirmware\n' : '' };
+  });
+  const row = 'firmware 1-1 -> 2-1 [ignored]\n';
+  const held = [{ name: 'firmware', installed: '1-1', candidate: '2-1' }];
+  const arch = preflight('linux 1 -> 2\n', { status: 0, stdout: `linux 1 -> 2\n${row}` });
+  assert.deepEqual(arch.held, held);
+  assert.deepEqual(arch.updates, [{ name: 'linux', installed: '1', candidate: '2' }]);
+  assert.deepEqual(arch.blockers, []);
+  assert.deepEqual(preflight('', { status: 0, stdout: row }).held, held);
+  assert.equal('held' in preflight('', { status: 1, stdout: '' }), false);
+  assert.throws(() => preflight('', { status: 2, stdout: '' }), /held Arch updates/);
+  assert.throws(() => preflight('', { status: 0, stdout: 'firmware [ignored]\n' }), /Unexpected pacman output/);
+
+  const planned = await analyze({ ...input, 'accept-risk': ['external-compatibility'] }, { ...deps, arch });
+  assert.equal(planned.status, 0);
+  assert.deepEqual(planned.output.arch.held, held);
+  assert.deepEqual(planned.output.actions[0], { kind: 'arch-upgrade', updates: arch.updates });
+  assert.equal(validPlan(planned.output.plan_path), true);
 });
 
 test('ordinary Arch additions are reviewed and require active runner support', async t => {
@@ -304,6 +329,7 @@ test('a pacman soname conflict blocks planning before the candidate is staged', 
   const arch = archPreflight((command, args) => {
     if (command === 'checkupdates') return { status: 0, stdout: 'hyprgraphics 0.7.0-1 -> 0.8.0-1\n' };
     if (args[0] === '-Dk') return { status: 0 };
+    if (args[0] === '-Qu') return { status: 1, stdout: '' };
     assert.equal(args[0], '-Sup');
     return { status: 1, stderr: 'error: failed to prepare transaction (could not satisfy dependencies)\n', stdout: conflict };
   });

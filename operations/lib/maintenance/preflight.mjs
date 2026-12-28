@@ -46,6 +46,19 @@ function resolvedAdditions(stdout, updates, installed) {
   return additions.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// checkupdates omits packages held by pacman.conf, so read them from the databases it refreshed.
+function heldUpdates(run, database) {
+  const result = run('pacman', ['-Qu', '--dbpath', database, '--logfile', '/dev/null']);
+  // Pacman exits with 1 when there is nothing to upgrade.
+  if (result.status === 1) return [];
+  if (result.status !== 0) throw new MaintenanceError('Could not read the held Arch updates.', 5);
+  return lines(result.stdout).filter(row => row.endsWith(' [ignored]')).map(row => {
+    const match = /^(\S+) (\S+) -> (\S+) \[ignored\]$/.exec(row);
+    if (!match) throw new MaintenanceError('Unexpected pacman output for held updates.', 6);
+    return { name: match[1], installed: match[2], candidate: match[3] };
+  });
+}
+
 export function archPreflight(run = execute, reviewTransaction) {
   const temporary = mkdtempSync(join(tmpdir(), 'mirroros-checkupdates-'));
   const database = join(temporary, 'db');
@@ -58,6 +71,7 @@ export function archPreflight(run = execute, reviewTransaction) {
       if (!match) throw new MaintenanceError('Unexpected checkupdates output.', 6);
       return { name: match[1], installed: match[2], candidate: match[3] };
     });
+    const held = heldUpdates(run, database);
     const integrity = run('pacman', ['-Dk']);
     if (![0, 1].includes(integrity.status)) throw new MaintenanceError('Could not check installed dependency consistency.', 5);
     const blockers = integrity.status === 0 ? [] : [{
@@ -79,7 +93,8 @@ export function archPreflight(run = execute, reviewTransaction) {
           detail: 'The resolved targets differ from the upgrades or include an addition without a proven official dependency chain.' });
       }
     }
-    const report = { available: true, updates, ...(additions?.length ? { additions } : {}), blockers };
+    const report = { available: true, updates, ...(held.length ? { held } : {}),
+      ...(additions?.length ? { additions } : {}), blockers };
     if (reviewTransaction && blockers.length === 1 && blockers[0].id === 'arch-transaction-resolution') {
       report.hyprlock_review = reviewTransaction({ database, updates, run, diagnostic: blockers[0].detail });
     }

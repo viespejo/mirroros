@@ -12,6 +12,12 @@ The `mirroros-maintenance` skill normally guides this procedure. No agent is req
 4. If `checkupdates` is missing, review and approve only the `pacman-contrib` preparation action. It uses `pacman -S --needed pacman-contrib` without refreshing sync databases. If existing databases or mirrors cannot satisfy it, stop and diagnose the Arch issue separately. Do not refresh databases as an automatic fallback or perform a partial upgrade. After preparation, inspect and plan again.
 5. Maintenance supports only systemd-boot. If the plan reports `boot-layout-unconfirmed`, stop and investigate instead of adding or removing boot software. Leftover Limine files do not block a valid systemd-boot layout. A system that still boots only through Limine is not maintained; reinstall it from a current ISO.
 
+### Held Arch packages
+
+Hold a package with `IgnorePkg` in `/etc/pacman.conf` only for a known defect, and put the reason and a link to the report in a comment above it. `checkupdates` and the upgrade then omit the package. `inspect` and `plan` list it in `arch.held` whenever a newer version is available.
+
+Before planning, check whether the available version of each held package fixes the recorded defect. If it does, remove the hold, plan the update, and test the affected function afterwards. If it does not, keep the hold. A long hold can leave the package incompatible with the rest of the system, so do not keep one without a current reason. MirrorOS never adds or removes holds.
+
 ### Ordinary Arch upgrades with new dependencies
 
 Review `arch.additions` alongside the upgrades. Each row identifies a new official dependency and the package or packages that require it. If the plan reports `arch-additions-runner-unsupported`, stop: the active runner cannot execute this transaction. Do not retry with the old plan, install the dependency separately, or run the checkout as root. Qualify the action on a disposable installed system and establish trusted runner delivery separately before using it on an existing installation.
