@@ -168,5 +168,5 @@ hardware_assert_rerun() {
   run /usr/bin/bash -c 'source "$1"; printf "%s\n" "${CFG_STEPS[@]}"' bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
   [[ "$output" == *$'system/audio\nsystem/camera\nsystem/bluetooth\nsystem/power\nsystem/fingerprint\nsystem/network\nsystem/vpn\nsystem/tailscale\nsystem/keyboard\nsystem/maintenance\ndesktop/compositor/providers/hyprland'* ]]
-  [ "${#lines[@]}" -eq 44 ]
+  [ "${#lines[@]}" -eq 46 ]
 }

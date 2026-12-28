@@ -4,6 +4,7 @@ setup() {
   confirm_setup
   cp -a "${CONFIRM_SOURCE_ROOT}/capabilities" "$CODE_ROOT/"
   install -m 0755 "${CONFIRM_ENGINE_SUPPORT}/doubles/configure" "${CODE_ROOT}/operations/configure"
+  cp -p "${CONFIRM_SOURCE_ROOT}/operations/lib/maintenance-root.sh" "${CODE_ROOT}/operations/lib/maintenance-root.sh"
   ln -s "${CONFIRM_ENGINE_SUPPORT}/doubles/engine-double" "${DOUBLE_BIN}/chown"
   confirm_scenario reference-vm-empty
 }
