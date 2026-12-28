@@ -292,6 +292,10 @@ setting. The display panel offers the same toggle
 these helpers do not introduce a persistent layout editor. Turning a display on or changing its scale keeps its mode
 and its place. When a scale changes, displays that sit side by side stay attached with their bottom edges aligned. Lid close with an external monitor disables only the
 internal panel; lid open restores it explicitly. Without an external monitor, logind's suspend behavior remains.
+On the Framework 13 Pro, unplugging a monitor from the HDMI Expansion Card with the lid closed can make the first
+suspend fail (`xhci_hcd 0000:c3:00.0: PM: failed to suspend: error -16`); the cause is not known. The card is a USB
+device on that controller. logind tries again about 30 seconds later while the lid stays closed; on 2026-12-28/29 all
+four retries that were given that time suspended. Keep the lid closed for about 40 seconds before putting it in a bag.
 Runtime layout/scale changes disappear on configuration reload or a new session and never rewrite `monitors.lua`
 or `personal-monitors.lua`. A reload, including the one from a theme change, re-enables the internal panel; with the
 lid closed and an external monitor active it is disabled again right after and may light up briefly. A panel turned

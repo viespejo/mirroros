@@ -127,7 +127,10 @@ lock in place. Configure never starts, restarts or reloads hypridle.
   physical pixels (DEC-012 of the greeter and lock interview log). hyprlock `0.9.6` lays out widgets in the lock
   surface's physical pixels and derives the text size from the field height, so no hyprlock value follows the
   Hyprland scale by itself. When the scale cannot be read or is invalid, the file is removed and the fallbacks
-  apply; a failure here never prevents locking.
+  apply; a failure here never prevents locking. If the focused monitor is Hyprland's `FALLBACK` placeholder or the
+  kernel reports it disconnected, the last scale reported for the disabled laptop panel is used instead: unplugging
+  the external monitor with the lid closed locks before any real output is enabled. Seen on the Framework 13 Pro on
+  2026-12-28 (Hyprland `FALLBACK` at scale 1, panel at 2.13).
 - With Ferris mode active ([ADR 0033](../../../docs/adr/0033-session-bound-keyboard-remapping-with-kanata.md)),
   `lock-screen` runs `/usr/share/mirroros/keyboard/keyboard-mode lock-stop` before reading and switching the layout,
   which stops the session's Kanata instance without waiting, so hyprlock receives native input in the configured

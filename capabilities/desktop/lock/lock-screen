@@ -10,18 +10,31 @@ set -uo pipefail
 export LC_ALL=C
 
 keyboard_mode="${MIRROROS_KEYBOARD_MODE:-/usr/share/mirroros/keyboard/keyboard-mode}"
+# The override exists for tests only.
+drm="${MIRROROS_DRM_DIR:-/sys/class/drm}"
 
 # hyprlock lays out in physical pixels, so the 378x57 logical field and its 3 logical-pixel border are converted with
 # the focused monitor's scale (the first monitor when none is focused) into the file the lock configuration sources.
+# When that monitor has just been unplugged with the lid closed, the lock will be seen on the laptop panel: the last
+# scale Hyprland reports for the disabled panel is used instead, if there is one.
 # The file is replaced atomically; when the scale cannot be read it is removed and the configuration's fallbacks
 # apply. A failure here never prevents locking.
 write_geometry() {
-  local geometry="$1" scale values tmp
-  scale="$(hyprctl monitors -j 2> /dev/null | awk '
-    /"scale":/ { value = $0; sub(/.*"scale":[[:space:]]*/, "", value); sub(/[,[:space:]].*/, "", value); if (first == "") first = value; last = value }
+  local geometry="$1" name scale panel values tmp
+  read -r scale name < <(hyprctl monitors -j 2> /dev/null | awk '
+    /^    "name":/ { output = $0; sub(/.*"name":[[:space:]]*"/, "", output); sub(/".*/, "", output) }
+    /"scale":/ { value = $0; sub(/.*"scale":[[:space:]]*/, "", value); sub(/[,[:space:]].*/, "", value); last = value " " output; if (first == "") first = last }
     /"focused":[[:space:]]*true/ { focused = last }
     END { print (focused != "" ? focused : first) }
-  ')"
+  ')
+  # FALLBACK is Hyprland's placeholder while no output is enabled.
+  if [[ "$name" == FALLBACK ]] || grep -qsx disconnected "$drm"/card*-"$name"/status; then
+    panel="$(hyprctl monitors all -j 2> /dev/null | awk '
+      /^    "name":/ { internal = ($0 ~ /"(eDP|LVDS|DSI)-/) }
+      internal && /"scale":/ { value = $0; sub(/.*"scale":[[:space:]]*/, "", value); sub(/[,[:space:]].*/, "", value); print value; exit }
+    ')"
+    scale="${panel:-$scale}"
+  fi
   if [[ "$scale" =~ ^[0-9]+(\.[0-9]+)?$ ]] \
     && values="$(awk -v scale="$scale" 'BEGIN {
       if (scale <= 0) exit 1

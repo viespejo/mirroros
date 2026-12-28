@@ -16,6 +16,14 @@ printf 'hyprctl %s\n' "$*" >> "$CALLS"
 case "$1" in
   monitors)
     [[ "${HYPRCTL_MONITORS_FAIL:-0}" != 1 ]] || exit 1
+    # With EXTERNAL set, the panel is disabled and EXTERNAL is the only enabled output.
+    if [[ -n "${EXTERNAL:-}" ]]; then
+      printf '[{\n    "name": "%s",\n    "activeWorkspace": {\n        "name": "1"\n    },\n    "scale": %s,\n    "focused": true\n}' \
+        "$EXTERNAL" "${SCALE:-1.00}"
+      [[ "$2" != all || -z "${PANEL:-}" ]] || printf ',{\n    "name": "%s",\n    "scale": 2.50,\n    "focused": false,\n    "disabled": true\n}' "$PANEL"
+      printf ']\n'
+      exit 0
+    fi
     printf '[{\n    "name": "DP-1",\n    "activeWorkspace": {\n        "id": 2\n    },\n    "scale": 2.00,\n    "focused": false\n},{\n'
     printf '    "name": "Virtual-1",\n    "scale": %s,\n    "focused": true\n}]\n' "${SCALE:-1.6}" ;;
   devices)
@@ -32,6 +40,9 @@ EOF
     > "$TEST_DIR/bin/keyboard-mode"
   chmod 0755 "$TEST_DIR/bin/"*
   export PATH="$TEST_DIR/bin:$PATH" MIRROROS_KEYBOARD_MODE="$TEST_DIR/bin/keyboard-mode"
+  export MIRROROS_DRM_DIR="$TEST_DIR/drm"
+  mkdir -p "$MIRROROS_DRM_DIR/card1-DP-1"
+  echo connected > "$MIRROROS_DRM_DIR/card1-DP-1/status"
 }
 
 teardown() { rm -rf -- "$TEST_DIR"; }
@@ -91,6 +102,30 @@ geometry_is() {
   [ "$status" -eq 0 ]
   geometry_is 945 143 8 35 46080 -156
   [ "$(find "${GEOMETRY%/*}" -type f | wc -l)" -eq 1 ]
+}
+
+@test "an external monitor unplugged with the lid closed leaves the geometry at the panel's scale" {
+  # Hyprland has already removed the monitor and shows its placeholder.
+  EXTERNAL=FALLBACK PANEL=eDP-1 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  geometry_is 945 143 8 35 46080 -156
+  # Hyprland still lists the monitor, but the kernel reports it disconnected.
+  echo disconnected > "$MIRROROS_DRM_DIR/card1-DP-1/status"
+  EXTERNAL=DP-1 PANEL=eDP-1 SCALE=1.25 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  geometry_is 945 143 8 35 46080 -156
+  # Without a panel, the reported scale still applies.
+  EXTERNAL=FALLBACK run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  geometry_is 378 57 3 14 18432 -63
+  grep -qx hyprlock "$CALLS"
+}
+
+@test "a connected external monitor keeps its own scale with the panel disabled" {
+  EXTERNAL=DP-1 PANEL=eDP-1 SCALE=1.25 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  geometry_is 473 71 4 18 23040 -78
+  ! grep -qx 'hyprctl monitors all -j' "$CALLS"
 }
 
 @test "an unreadable or invalid scale removes the geometry and still locks" {
