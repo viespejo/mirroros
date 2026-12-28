@@ -36,7 +36,8 @@ power_watch_refresh() {
     return 0
   fi
   percentage=${percentage#d }
-  if [[ "$source" == 'b true' && "$state" == 'u 2' ]] &&
+  # UPower can keep reporting AC after the charger is unplugged, so the battery's own Discharging state decides.
+  if [[ "$state" == 'u 2' ]] &&
     awk -v value="$percentage" 'BEGIN { exit !(value >= 0 && value <= 10) }'; then
     if (( warned == 0 )); then
       if "$sender" -u normal -g '󱐋' -i battery-caution -t 30000 -- 'Low battery' 'Battery at or below 10%; connect AC power.'; then

@@ -92,7 +92,7 @@ Panel {
   }
   readonly property bool discharging: {
     var device = UPower.displayDevice
-    return !!(device && device.isPresent && UPower.onBattery)
+    return Model.discharging(device, UPower.onBattery, upowerStates())
   }
   readonly property bool chargeThresholdActive: {
     var device = UPower.displayDevice
@@ -109,7 +109,7 @@ Panel {
 
   readonly property bool charging: {
     var d = UPower.displayDevice
-    return d && d.isPresent && !UPower.onBattery && !root.batteryFlowIdle
+    return d && d.isPresent && !root.discharging && !root.batteryFlowIdle
   }
 
   readonly property color batteryFillColor: {
@@ -180,7 +180,7 @@ Panel {
   function setProfile(profile) {
     if (!profile || pendingProfile !== "" || actionProc.running) return
     pendingProfile = String(profile)
-    actionProc.command = [powerProfileCommand, "set", root.discharging ? "battery" : "ac", pendingProfile]
+    actionProc.command = [powerProfileCommand, "set", UPower.onBattery ? "battery" : "ac", pendingProfile]
     actionProc.running = true
   }
 

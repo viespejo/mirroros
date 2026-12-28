@@ -148,6 +148,17 @@ power_watch_refresh'
   [[ "$output" == *'Battery unavailable'* ]]
 }
 
+@test "a discharging low battery warns even when UPower still reports AC" {
+  run watch_refreshes 'export HW_BATTERY_PRESENT=true HW_ON_BATTERY=false HW_BATTERY_STATE=2 HW_BATTERY_PERCENT=9
+power_watch_refresh
+power_watch_refresh
+export HW_BATTERY_STATE=1
+power_watch_refresh'
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^mirroros-notification-send ' "$CFG_TEST_CALLS")" -eq 1 ]
+  [ "$(grep -c '^profile autodetect$' "$CFG_TEST_CALLS")" -eq 1 ]
+}
+
 @test "malformed battery data does not fabricate a notification" {
   run watch_refreshes 'export HW_BATTERY_PRESENT=true HW_ON_BATTERY=true HW_BATTERY_PERCENT=invalid
 power_watch_refresh'

@@ -319,7 +319,8 @@ Explicit choices are remembered in `$XDG_STATE_HOME/mirroros/power-profiles/{ac,
 `~/.local/state`). Available profiles are validated; an unavailable remembered choice is reported rather than
 silently rewritten. Defaults are performance on AC when available, otherwise balanced, and balanced on battery.
 The watcher reapplies on power-source changes and sends one critical 30-second notification per discharging
-battery episode at or below 10%, rearming after leaving that state. Do not discharge the laptop unsupervised to
+battery episode at or below 10%, rearming after leaving that state. The warning and the power panel follow the battery's
+own discharging state, even if UPower still reports AC; profiles follow the reported power source. Do not discharge the laptop unsupervised to
 prove this behavior. Keyboard-backlight keys are not bound: the T14s handles Fn+Space in firmware.
 
 ## Bluetooth panel

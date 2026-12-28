@@ -54,6 +54,19 @@ test('charge threshold detection marks holding on AC below full', () => {
   assert.equal(Model.modeLabel({ ...device, state: states.FullyCharged }, false, states), 'Threshold');
 });
 
+test('a discharging battery is shown on battery even when UPower still reports AC', () => {
+  const device = { isPresent: true, percentage: 0.97, state: states.Discharging };
+  assert.equal(Model.discharging(device, false, states), true);
+  assert.equal(Model.modeLabel(device, Model.discharging(device, false, states), states), 'On battery');
+  assert.equal(Model.discharging({ ...device, state: states.Charging }, true, states), true);
+  for (const state of [states.Charging, states.FullyCharged, states.PendingCharge])
+    assert.equal(Model.discharging({ ...device, state }, false, states), false);
+  assert.equal(Model.discharging({ ...device, isPresent: false }, true, states), false);
+  assert.equal(Model.discharging(null, true, states), false);
+  assert.match(power, /return Model\.discharging\(device, UPower\.onBattery, upowerStates\(\)\)/);
+  assert.match(power, /d\.isPresent && !root\.discharging && !root\.batteryFlowIdle/);
+});
+
 test('profile labels and keyboard selection over the native profile list', () => {
   const profiles = ['power-saver', 'balanced', 'performance'];
   assert.deepEqual(profiles.map(p => Model.profileLabel(p)), ['Power-saver', 'Balanced', 'Performance']);
@@ -65,8 +78,9 @@ test('profile labels and keyboard selection over the native profile list', () =>
 
 test('a profile is written per power source through power-profile and repeats are ignored while pending', () => {
   const proc = { running: false, command: null };
-  const root = { powerProfileCommand: '/usr/share/mirroros/hardware/power-profile', discharging: true, pendingProfile: '' };
-  const context = { root, actionProc: proc, pendingProfile: '' };
+  const root = { powerProfileCommand: '/usr/share/mirroros/hardware/power-profile', pendingProfile: '' };
+  const UPower = { onBattery: true };
+  const context = { root, UPower, actionProc: proc, pendingProfile: '' };
   Object.defineProperty(context, 'pendingProfile', { get: () => root.pendingProfile, set: v => { root.pendingProfile = v } });
   Object.defineProperty(context, 'powerProfileCommand', { get: () => root.powerProfileCommand });
   const setProfile = fn('setProfile', 'profile', context);
@@ -77,7 +91,7 @@ test('a profile is written per power source through power-profile and repeats ar
   assert.deepEqual([...proc.command], ['/usr/share/mirroros/hardware/power-profile', 'set', 'battery', 'power-saver']);
   root.pendingProfile = '';
   proc.running = false;
-  root.discharging = false;
+  UPower.onBattery = false;
   setProfile('balanced');
   assert.deepEqual([...proc.command], ['/usr/share/mirroros/hardware/power-profile', 'set', 'ac', 'balanced']);
 });

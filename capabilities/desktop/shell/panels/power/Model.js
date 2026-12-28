@@ -54,6 +54,13 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
+// UPower can keep reporting AC after the charger is unplugged; the battery's own state then decides.
+function discharging(device, onBattery, states) {
+  var d = device || {}
+  var s = states || {}
+  return !!d.isPresent && (!!onBattery || d.state === s.Discharging)
+}
+
 function chargeThresholdActive(device, onBattery, states) {
   var d = device || {}
   var s = states || {}
@@ -151,6 +158,7 @@ if (typeof module !== "undefined") {
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
+    discharging: discharging,
     chargeThresholdActive: chargeThresholdActive,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,

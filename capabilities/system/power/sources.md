@@ -34,7 +34,9 @@ The watcher applies autodetect at login and queries UPower on monitor events. Fo
 `bin/omarchy-battery-low` behavior, it sends one normal-urgency, 30-second notification per at-or-below-10%
 discharging episode through the internal MirrorOS sender. It uses the `󱐋` glyph, the `battery-caution` theme
 icon and the default `mirroros-action` identity to bypass Do Not Disturb. A failed or unavailable sender is
-retried on the next refresh; a successful warning rearms only after leaving the low-discharge state. Absent batteries are
+retried on the next refresh; a successful warning rearms only after leaving the low-discharge state. The
+battery's own `Discharging` state decides, not `OnBattery`: on 2026-12-29 UPower on the Framework 13 Pro kept reporting AC
+after the charger was unplugged. Profile autodetect still follows `OnBattery`. Absent batteries are
 reported unavailable. UPower monitor failure reaches systemd's restart policy. The user service is enabled for
 `graphical-session.target`, never started by configure. PPD is system-enabled and started only if inactive.
 
