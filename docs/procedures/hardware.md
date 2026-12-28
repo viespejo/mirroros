@@ -296,6 +296,19 @@ On the Framework 13 Pro, unplugging a monitor from the HDMI Expansion Card with 
 suspend fail (`xhci_hcd 0000:c3:00.0: PM: failed to suspend: error -16`); the cause is not known. The card is a USB
 device on that controller. logind tries again about 30 seconds later while the lid stays closed; on 2026-12-28/29 all
 four retries that were given that time suspended. Keep the lid closed for about 40 seconds before putting it in a bag.
+
+Also on the Framework 13 Pro (BIOS 04.02, PD firmware 0.0.21), after unplugging HDMI with the lid closed and
+suspending, the right USB-C ports can get stuck: the monitor is not detected when it is plugged back in, and a charger
+on that side may not charge or light its LED. This is below the operating system; `framework_tool --pd-reset 0` and
+`--pd-disable 0` / `--pd-enable 0` did not help. Temporary workaround, which worked all three times on 2026-12-28/29:
+
+1. Move the charger to the left side.
+2. Move it back to the right side and wait for its LED to light.
+3. Unplug the HDMI cable and plug it back in.
+
+To try to avoid it, open the lid before unplugging the HDMI cable; this is not yet confirmed. Review this note when
+BIOS 4.03 is stable.
+
 Runtime layout/scale changes disappear on configuration reload or a new session and never rewrite `monitors.lua`
 or `personal-monitors.lua`. A reload, including the one from a theme change, re-enables the internal panel; with the
 lid closed and an external monitor active it is disabled again right after and may light up briefly. A panel turned
