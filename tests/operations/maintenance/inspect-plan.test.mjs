@@ -52,7 +52,7 @@ function fixture(t) {
     inventory: { installed: [{ name: 'official', version: '1' }, { name: 'foreign', version: '2' }],
       foreign: [{ name: 'foreign', version: '2' }] },
     arch: { available: true, updates: [], blockers: [] }, readNews: async () => ({ available: true, items: [] }),
-    fallback: registry, cache: join(root, 'cache'), readBootLayout: () => 'systemd-boot',
+    fallback: registry, cache: join(root, 'cache'), readBootLayout: () => 'systemd-boot', readFixes: async () => [],
   };
   return { input, deps, intermediate, b, put, commit, root };
 }

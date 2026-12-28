@@ -206,7 +206,19 @@ The GPU errors match an upstream report for GFX 11.5 APUs and its proposed patch
 includes it. The `pm_async=0` workaround comes from
 [another Framework 13 user](https://community.frame.work/t/hibernate-resume-failures-on-framework-13-amd-ryzen-ai-300-krackan-a-b-tested-workaround-pm-async-0/83040).
 
-The journals are local, in `evidence/hardware/framework-13-exploratory-20261224/`.
+The F1 journals are local, in `evidence/hardware/framework-13-exploratory-20261224/`.
+
+**Withdrawal check.** Maintenance [watches the upstream reports and the Arch kernel](maintenance.md#watched-upstream-fixes)
+and sends a notice on this laptop. With a kernel that includes the fix, save all work, set `/sys/power/pm_async` to `1`
+until the next boot and check the journal after each step:
+
+1. Run 40 `pm_test=platform` cycles. They are not enough by themselves.
+2. Run at least ten real hibernations, each after two suspends, over several days. Set `pm_async` to `1` again after any
+   reboot.
+3. Stop at the first GPU or Wi-Fi restore error. Keep the workaround and record the kernel, firmware and result.
+
+Only if all of them pass, remove `pm_async` from the target and its entry from `upstream-fixes.json`, and review the
+warning above. Passing is evidence for these versions, not a guarantee.
 
 ## Keyboard and terminal action paths
 

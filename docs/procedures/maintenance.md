@@ -51,6 +51,15 @@ If the maintainer elects to repair manually, first review the exact archive iden
 
 The daily randomized user timer checks Arch and recorded maintenance state in the graphical session. Configure enables it offline for the selected user, preserving any user-owned unit, mask, or conflicting link. To include MirrorOS revisions, create `~/.config/mirroros/maintenance/notify.env` with `MIRROROS_MAINTENANCE_CHECKOUT="/absolute/path/to/maintainer-checkout"`. Use a checkout with remotes you trust. To test it manually as the maintainer, run `maintenance inspect --notify --checkout PATH` with the installed command and Node.js on `PATH`. Output lists detected newer commits, sent notice categories, and any unavailable checks. Fetch updates the checkout's remote-tracking refs, not its checked-out files; no update is staged or installed.
 
+### Watched upstream fixes
+
+Some targets carry a workaround for a fault that must be fixed upstream. On the affected machine, the daily notice and `inspect` watch it and report it in `upstream_fixes`: `issues` gives the state of each upstream report and `kernel` says whether the offered or installed kernel includes the known patch. A closed report may be a duplicate or have a different fix, and a kernel with the patch is not proof that it works on this machine.
+
+1. Open the reports and find the fix and the first kernel version that includes it. If it is not the known patch, update `marker` in `capabilities/system/maintenance/upstream-fixes.json`, or replace the entry.
+2. Install the kernel that includes the fix through a normal maintenance update, and reboot.
+3. Run the withdrawal check in the section named by `guide`. It is attended and can lose the session.
+4. If every check passes, commit the withdrawal of the setting from the target together with its entry in `upstream-fixes.json`, and apply that commit through maintenance. If any check fails, keep both and record the result.
+
 ## Apply and monitor
 
 1. Approve the exact plan before any privileged action. Start the installed `apply` command with that approved plan in an interactive terminal and authenticate there with sudo. When assisted, use a new window in the current Tmux session, or Foot through `uwsm app -- foot` in a MirrorOS graphical session. If neither is available, the skill prints the exact command for you to run. Do not supply credentials to an agent or redirect a privileged prompt into a log. The attended terminal shows startup checks, elapsed times, and numbered plan steps. During `configure`, it shows each capability as it starts and its result; detailed capability output remains in the private `configure.log`.

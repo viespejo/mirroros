@@ -147,7 +147,10 @@ If configure finds no `targets/`, it reports it and continues, without applying 
 
 ## Replacement or reversal boundary
 
-Withdraw `pm_async` when an Arch kernel includes the amdgpu fix and passes the same comparison without the workaround.
+Withdraw `pm_async` when an Arch kernel includes the amdgpu fix and passes the
+[withdrawal check](../procedures/hardware.md#framework-hibernation-finding) without the workaround. The maintainer approved
+on 2026-12-28 that maintenance watches the upstream reports and the Arch kernel and sends a notice; the withdrawal itself
+stays a reviewed change.
 Withdrawing a setting, or adding a typed key within these limits, does not need a new ADR.
 
 Arbitrary per-target files, wider hardware matching, a resident service or a broader qualification promise require a new

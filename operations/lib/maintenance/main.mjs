@@ -9,6 +9,7 @@ import { inspectHyprlockSet, reuseHyprlockLocker } from './hyprlock.mjs';
 import { inspectAndNotify } from './notify.mjs';
 import { registryPath, resolveRegistry } from './registry.mjs';
 import { commitPattern, createRun, digest, execute, MaintenanceError, repository, revisionRange, stageCandidate, validateCandidate } from './revision.mjs';
+import { upstreamFixes } from './upstream-fixes.mjs';
 
 const base = '/usr/local/lib/mirroros';
 const defaultCache = () => join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'mirroros', 'maintenance');
@@ -124,7 +125,7 @@ export async function analyze(input, {
   installation = installedIdentity(), inventory = readPackages(), arch, readArch = archPreflight, readNews = archNews,
   fallback = readJson(installedRegistry), checkChrome = readChrome, cache = defaultCache(),
   supports = installedRunnerSupports, reviewHyprlock = inspectHyprlockSet, readPacutils = previewPacutils,
-  readBootLayout = installedBootLayout,
+  readBootLayout = installedBootLayout, readFixes = upstreamFixes,
 } = {}) {
   const planning = input.mode === 'plan';
   const { active, state } = installation;
@@ -224,7 +225,7 @@ export async function analyze(input, {
     report.actions = [];
     report.ready = false;
   }
-  if (!planning) return { output: report, status: 0 };
+  if (!planning) return { output: { ...report, upstream_fixes: await readFixes({ arch, inventory }) }, status: 0 };
   if ((input['accept-risk'] ?? []).some(id => !report.risks.some(risk => risk.id === id))) {
     throw new MaintenanceError('Unknown or inapplicable risk approval.');
   }

@@ -16,6 +16,10 @@ Use the installed command `/usr/local/lib/mirroros/current/operations/maintenanc
 3. If missing `checkupdates` limits the plan to installing `pacman-contrib` without a database refresh, present that preparation as its own plan. For a supported Hyprlock action missing `pactrans`, present the exact `prepare-pacutils` plan separately before building or collecting artifacts. A missing tool does not mean the runner needs replacement. After preparation, inspect and run ordinary `plan` again. Do not bypass blockers.
 4. Obtain explicit approval of the ready plan, including `plan_path`, `plan_sha256`, and accepted risks. Keep the matching `run_id`. Do not edit the approved plan, silently replan, or treat a request to update as approval to apply.
 
+## Review a watched upstream fix
+
+If `inspect` reports a closed issue or an `included` kernel in `upstream_fixes`, tell the operator and follow “Watched upstream fixes” in `docs/procedures/maintenance.md` of the reviewed maintainer checkout. Read the upstream reports first; a closed report is not proof of a fix. Before the attended checks, explain that they can lose the session and obtain approval. Propose withdrawing the workaround only after every check passes, as a normal reviewed commit and update. `unavailable` means that nothing is known. If nothing changed, do not mention the entry unless asked.
+
 ## Handle a documented blocker
 
 When the installed runner reports a blocker, read `docs/procedures/maintenance.md` and its linked contracts in the reviewed maintainer checkout. Match the precise diagnostic to a documented procedure; do not extend an exception to other failures. If no procedure applies, report the blocker and stop.

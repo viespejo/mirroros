@@ -34,6 +34,14 @@ export function noticeCandidates(report, newer, now = Date.now()) {
     return url && age >= 0 && age <= newsWindow;
   }).sort((a, b) => Date.parse(b.published) - Date.parse(a.published) || a.url.localeCompare(b.url));
   if (recent.length) add('news', recent[0].url, 'Recent Arch Linux news may affect maintenance');
+  for (const { id, title, issues, kernel } of report.upstream_fixes ?? []) {
+    const closed = issues.filter(({ state }) => state === 'closed').map(({ url }) => url);
+    // An incomplete read would change the identity and repeat the notice.
+    if (closed.length && issues.every(({ state }) => state !== 'unavailable')) {
+      add(`upstream-issue-${id}`, closed, `Upstream report closed, review it: ${title}`);
+    }
+    if (kernel.state === 'included') add(`upstream-kernel-${id}`, id, `Arch kernel with a possible fix: ${title}`);
+  }
   return notices;
 }
 
@@ -85,6 +93,9 @@ export async function inspectAndNotify(input, {
     inventory: inventory ?? { installed: [], foreign: [] },
   });
   if (!output.news.available) problems.push('Arch Linux news is unavailable.');
+  if (output.upstream_fixes.some(({ issues, kernel }) => [...issues, kernel].some(({ state }) => state === 'unavailable'))) {
+    problems.push('The state of a watched upstream fix is unavailable.');
+  }
   const active = installation.active.commit;
   const newer = repo && commitPattern.test(active ?? '') && repo.has(active) ? [...new Set(output.refs
     .map(row => row.split(' ')[0]).filter(commit => commitPattern.test(commit) && commit !== active &&

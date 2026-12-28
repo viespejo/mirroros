@@ -55,7 +55,7 @@ test('inspect --notify fetches a newer revision without touching HEAD, the workt
   const input = { mode: 'inspect', notify: true, checkout };
   const deps = {
     analyze: (request, options) => analyze(request, { ...options, fallback, cache, readNews: async () => news,
-      readBootLayout: () => 'systemd-boot' }),
+      readBootLayout: () => 'systemd-boot', readFixes: async () => [] }),
     installedIdentity: () => ({ active: { commit: a, revision: a, exact: true }, state: null }),
     archPreflight: () => arch, readPackages: () => inventory, cache, now, run: record(calls),
   };
@@ -111,7 +111,7 @@ test('failed preflight and fetch still allow a recorded state notice', async t =
   const calls = [];
   const result = await inspectAndNotify({ mode: 'inspect', notify: true, checkout: '/test/checkout' }, {
     analyze: (request, options) => analyze(request, { ...options, fallback, cache, readNews: async () => news,
-      readBootLayout: () => 'systemd-boot' }),
+      readBootLayout: () => 'systemd-boot', readFixes: async () => [] }),
     installedIdentity: () => ({ active: {}, state: { verification: 'pending', run_id: 'one' } }),
     archPreflight: () => { throw new Error('test failure'); }, readPackages: () => inventory,
     openRepository: () => ({ git: () => ({ status: 1 }) }), cache, now, run: record(calls),
