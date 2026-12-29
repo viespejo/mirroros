@@ -22,7 +22,7 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   `evidence/lock/lab-02-39/`.
 - Source: `https://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz`, SHA-256
   `01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88`.
-- Owned derivation: [hyprlock/PKGBUILD](hyprlock/PKGBUILD), `hyprlock-mirroros 0.9.7-2.3` (initial four-patch
+- Owned derivation: [hyprlock/PKGBUILD](hyprlock/PKGBUILD), `hyprlock-mirroros 0.9.7-2.4` (initial four-patch
   candidate `0.9.7-2.1`; fifth authentication patch in `0.9.7-2.2`), provides and
   conflicts with `hyprlock`, retains Arch dependencies and generated soname dependencies, names the PAM backup
   `etc/pam.d/hyprlock` explicitly and installs the upstream BSD-3-Clause license under
@@ -78,6 +78,12 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   `0.8.0` without altering the five authentication patches. In a verified Arch container, the prototype
   compiled with `hyprgraphics 0.8.0-1` and required `libhyprgraphics.so=7-64` (`libhyprgraphics.so.7` in the ELF).
   Installed lock/unlock qualification and coordinated maintenance delivery are not established by that build.
+- Release `0.9.7-2.4` rebuilds `0.9.7-2.3` for `libhyprgraphics.so=8-64` (Arch `hyprgraphics 0.9.0-1`); only
+  `pkgrel` changes. Built on 2026-12-29 without privileges in a disposable container from the Arch image
+  `sha256:bd371c09f3bdac91bf47ce7dc375fd5fb4e58e6805dc00f535412ad15ae09d9b`, with `hyprutils 0.14.5-1`,
+  `hyprlang 0.6.8-5` and `sdbus-cpp 2.4.0-1`. The archive SHA-256 is
+  `6a1188bd8c23cc17a042989a7141d563afafc5d0bfd73282ebc93f05286de5ca`; its file list, modes and PAM file match
+  `0.9.7-2.3`. Arch already ships hyprlock `0.9.8`; moving to it needs a separate review of the five patches.
 - `desktop/lock` relies on [system/fingerprint](../../system/fingerprint/sources.md) for `fprintd` and `libfprint`;
   that step precedes it in [configure-steps](../../configure-steps). Configure provides `cmake`,
   `hyprwayland-scanner`, and `patchutils` for the build and `pango` as a runtime dependency, alongside hypridle.

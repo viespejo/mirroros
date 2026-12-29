@@ -35,7 +35,7 @@ lock_packaged_unit() {
   [ "$status" -eq 0 ]
   [[ "$output" == *'desktop/lock: changed'* ]]
   [ ! -e "$CFG_TEST_INSTALLED/hyprlock" ]
-  [ "$(< "$CFG_TEST_INSTALLED/hyprlock-mirroros")" = 0.9.7-2.3 ]
+  [ "$(< "$CFG_TEST_INSTALLED/hyprlock-mirroros")" = 0.9.7-2.4 ]
   [ -e "$CFG_TEST_INSTALLED/hypridle" ]
   cmp "$LOCK_CODE/hypridle.conf" "$CFG_TEST_HOME/.config/hypr/hypridle.conf"
   cmp "$LOCK_CODE/hyprlock.conf" "$CFG_TEST_HOME/.config/hypr/hyprlock.conf"
@@ -44,8 +44,8 @@ lock_packaged_unit() {
   [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/lock-screen")" = 755 ]
   cmp "$LOCK_CODE/fingerprint-prompt" "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/fingerprint-prompt"
   [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/fingerprint-prompt")" = 755 ]
-  grep -q $'^hyprlock-mirroros\t0.9.7-2.3\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
-  grep -q $'^hyprlock\thttps://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz\tv0.9.7\t01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88\t0.9.7-2.3$' "$CFG_TEST_DIR/first/sources.tsv"
+  grep -q $'^hyprlock-mirroros\t0.9.7-2.4\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
+  grep -q $'^hyprlock\thttps://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz\tv0.9.7\t01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88\t0.9.7-2.4$' "$CFG_TEST_DIR/first/sources.tsv"
   [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/graphical-session.target.wants/hypridle.service")" = \
     /usr/lib/systemd/user/hypridle.service ]
   run grep -qE '^(systemctl|sudo|qs|hyprctl|hyprlock|hypridle|loginctl) ' "$CFG_TEST_CALLS"
@@ -216,8 +216,8 @@ lock_packaged_unit() {
 
 @test "an installation uses the embedded locker, and a damaged one stops before changing packages" {
   cfg_test_target_context
-  local root="$CFG_TEST_TARGET_ROOT" file=hyprlock-mirroros-0.9.7-2.3-x86_64.pkg.tar.zst
-  cfg_test_embed_prebuilt hyprlock-mirroros 0.9.7-2.3 desktop/lock/hyprlock hyprutils=1.0-1
+  local root="$CFG_TEST_TARGET_ROOT" file=hyprlock-mirroros-0.9.7-2.4-x86_64.pkg.tar.zst
+  cfg_test_embed_prebuilt hyprlock-mirroros 0.9.7-2.4 desktop/lock/hyprlock hyprutils=1.0-1
   : > "$CFG_TEST_INSTALLED/hyprutils"
   cp "$CFG_TEST_DIR/code/packages/$file" "$CFG_TEST_DIR/intact"
   printf 'altered\n' >> "$CFG_TEST_DIR/code/packages/$file"

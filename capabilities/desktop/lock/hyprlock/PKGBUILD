@@ -9,7 +9,7 @@
 
 pkgname=hyprlock-mirroros
 pkgver=0.9.7
-pkgrel=2.3
+pkgrel=2.4
 pkgdesc='hyprland’s GPU-accelerated screen locking utility'
 arch=(x86_64 aarch64)
 url="https://github.com/hyprwm/hyprlock"
