@@ -84,6 +84,8 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   `hyprlang 0.6.8-5` and `sdbus-cpp 2.4.0-1`. The archive SHA-256 is
   `6a1188bd8c23cc17a042989a7141d563afafc5d0bfd73282ebc93f05286de5ca`; its file list, modes and PAM file match
   `0.9.7-2.3`. Arch already ships hyprlock `0.9.8`; moving to it needs a separate review of the five patches.
+  Password and fingerprint unlock passed with this archive on the T14s and the Framework 13 Pro, and again after
+  maintenance rebuilt the package from the same recipe and the graphical session restarted.
 - `desktop/lock` relies on [system/fingerprint](../../system/fingerprint/sources.md) for `fprintd` and `libfprint`;
   that step precedes it in [configure-steps](../../configure-steps). Configure provides `cmake`,
   `hyprwayland-scanner`, and `patchutils` for the build and `pango` as a runtime dependency, alongside hypridle.
