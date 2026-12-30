@@ -60,4 +60,4 @@ if (( print )); then
   printf '%s\n' "$directory"
   exit 0
 fi
-exec uwsm app -- strata "$directory"
+exec mirroros-launch -- strata "$directory"

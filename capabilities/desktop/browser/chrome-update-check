@@ -51,4 +51,4 @@ action=$(notify-send --wait -u critical -A default=Update "Chrome $version avail
   'Open the update command to review and authorize installation.') || exit 0
 [[ "$action" == default ]] || exit 0
 flock -u 9
-exec uwsm app -- foot -e /usr/share/mirroros/browser/chrome-update
+exec mirroros-launch -- foot -e /usr/share/mirroros/browser/chrome-update

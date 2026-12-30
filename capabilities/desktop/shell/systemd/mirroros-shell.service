@@ -14,6 +14,9 @@ StartLimitBurst=5
 
 [Service]
 Type=exec
+Slice=session.slice
+# The kernel closes an application before the shell; mirroros-launch gives applications 200 again (ADR 0057).
+OOMScoreAdjust=100
 ExecStart=/usr/bin/qs -p /usr/share/mirroros/shell
 Restart=on-failure
 RestartSec=2

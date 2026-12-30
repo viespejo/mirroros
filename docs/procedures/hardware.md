@@ -251,6 +251,51 @@ until the next boot and check the journal after each step:
 Only if all of them pass, remove `pm_async` from the target and its entry from `upstream-fixes.json`, and review the
 warning above. Passing is evidence for these versions, not a guarantee.
 
+### Hibernation swapfile
+
+After configure and a reboot, the swapfile is on only while hibernating
+([ADR 0057](../adr/0057-memory-policy-by-installed-ram.md)). `swapon --show` lists only `/dev/zram0` in normal use.
+
+- **Hibernation does not start:** read `journalctl -b -u mirroros-hibernation-swap.service -u systemd-hibernate.service`.
+  The machine stays awake if the swapfile cannot be turned on.
+- **The notice "Hibernation swap is still on" appears:** the swapfile stays usable and the next hibernation tries to turn
+  it off again. To do it earlier, close applications and run
+  `sudo systemctl start mirroros-hibernation-swap.service`, then `sudo systemctl stop mirroros-hibernation-swap.service`.
+- **Return to a swapfile that is always on:** replace the line in `/etc/fstab` with
+  `<path> none swap defaults,pri=0,nofail 0 0` and reboot. Configure reports a line that differs from the installer's
+  and keeps it; the exact installer line would get `noauto` again.
+
+### Memory policy validation
+
+Supervised checks of [ADR 0057](../adr/0057-memory-policy-by-installed-ram.md) on 2026-12-29 and 2026-12-30, with
+uncommitted changes over `09616e1` and Linux 7.3.11. They do not qualify either laptop. The raw results are local, in
+`evidence/hardware/memory-policy-baseline/` and `evidence/hardware/memory-policy-task8/`.
+
+| Check | T14s (15562852 KiB) | Framework (65096204 KiB) |
+| --- | --- | --- |
+| Only active swap after a reboot | zram, about 14.8 GiB, zstd | zram, 16 GiB, lzo-rle |
+| Swappiness and watermark factor | 100 and 125 | 60 and 25 |
+| Application cap | None | 52306 MiB of RAM and 8192 MiB of swap |
+| GPU memory limit | Kernel default | 54 GiB (`pages_limit` 14155776) |
+| Second configure run | No changes, same boot images | No changes, same boot images |
+| Idle private memory of the shell | 306568 to 172688 KiB (-43.7%) | 319080 to 181740 KiB (-43.0%) |
+| Build in the everyday workload | 25.70 to 26.86 s (+4.5%) | 14.87 to 15.60 s (+4.9%) |
+| Median shell response | 68 ms, unchanged | 26 ms, unchanged |
+| Hibernation | Three of three cycles, one with 7 GiB held | Not run; see the finding above |
+
+- **Everyday workload:** one run per policy, so it screens for regressions only. It caused no memory pressure and no
+  kills, and the maintainer noticed no delays.
+- **Huge pages alone:** five builds per policy on the Framework, alternated, averaged 14.59 s with the old values and
+  14.95 s with the new ones (+2.5%). The ranges overlap. The maintainer accepted this cost for the smaller shell.
+- **Pressure in one tmux pane limited to 2 GiB**, unlocked and locked on both laptops: `systemd-oomd` closed only that
+  pane after 22 to 23 seconds. The compositor, shell, hypridle, hyprlock, tmux server and the pane beside it kept
+  running, and unlocking worked. These runs give no reason to change the 60% and 10 second limits.
+- **Burst across the application cap** on the Framework: usage stopped at 52306 MiB, the kernel killed one process inside
+  `app-graphical.slice`, and its pane stayed open. At least 8.1 GiB stayed available for the rest of the system.
+- **Not covered:** the whole machine running out of memory was forced only in the VM, where the session survived but the
+  desktop stalled for up to 16 seconds. The burst used compressible data; zram is charged outside the cap, so data that
+  does not compress leaves less memory for the session. No local model was run.
+
 ## Keyboard and terminal action paths
 
 Open a terminal with `SUPER+Return`. Wi-Fi and Bluetooth terminal paths are permanent recovery interfaces,
@@ -371,7 +416,7 @@ failed". With many connected devices the panel can still exceed a short screen
 
 ## Network panel
 
-Open the network icon or use `SUPER+CTRL+N`; "Advanced…" opens `uwsm app -- foot -e nmtui` and closes the panel.
+Open the network icon or use `SUPER+CTRL+N`; "Advanced…" opens `mirroros-launch -- foot -e nmtui` and closes the panel.
 NetworkManager remains the connection owner. OpenConnect profiles appear in a VPN section between DNS and the Wi-Fi
 list; see [Connect and disconnect](#connect-and-disconnect). PSKs go only through the
 native NetworkManager API, never command arguments or shell logs. Scanning runs only while the panel is open.
@@ -400,7 +445,7 @@ panel is open: 1.5 s polling, one packet per host, 2 s timeout, no overlapping r
 internet samples; loss is red only with at least 10 samples and at least 10% loss in the 24-sample window. ICMP filtering
 can make loss meaningless; NetworkManager's header remains the reachability signal. Portal/Limited/None show `--`.
 
-Under Portal, "Open Captive Portal" explicitly launches `http://neverssl.com/` through `uwsm app -- xdg-open`.
+Under Portal, "Open Captive Portal" explicitly launches `http://neverssl.com/` through `mirroros-launch -- xdg-open`.
 A default browser must already be installed/configured; browser delivery/selection belongs to Story 4.5. Launch failure
 keeps the panel open with "Could not open a web browser". Portal connectivity rechecks every 10 s even after the panel
 closes. The laboratory exercised a simulated portal and missing-browser failure, not real browser sign-in or a real

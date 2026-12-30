@@ -19,7 +19,7 @@ main() {
     notice 'No default browser is set. Select a default HTTPS handler and try again.'
     return
   fi
-  if (( $# == 0 )); then exec uwsm app -- "$id"; fi
+  if (( $# == 0 )); then exec mirroros-launch -- "$id"; fi
 
   data_dirs="${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
   IFS=: read -r -a dirs <<< "$data_dirs"
@@ -38,7 +38,7 @@ main() {
       section == "[Desktop Action new-private-window]" && /^Exec=.+/ { action = 1 }
       END { exit !(declared && action && !hidden) }
     ' "$entry"; then
-      exec uwsm app -- "$id:new-private-window"
+      exec mirroros-launch -- "$id:new-private-window"
     fi
     break
   done

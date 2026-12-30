@@ -44,6 +44,7 @@ CFG_STEPS=(
   desktop/reminders
   desktop/lock
   visual/branding
+  system/memory
   system/boot-splash
   desktop/login
 )

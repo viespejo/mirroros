@@ -1101,7 +1101,7 @@ Panel {
   }
 
   function runReplay(on) {
-    var command = ["reel", "replay"]
+    var command = ["mirroros-launch", "--", "reel", "replay"]
     if (on) {
       command.push("start",
         "--seconds", String(root.replayEffectiveSeconds()),
@@ -1149,7 +1149,7 @@ Panel {
       root.setNotice("Wait for the replay buffer command to finish.", true)
       return
     }
-    replaySaveProc.command = ["reel", "replay", "save"]
+    replaySaveProc.command = ["mirroros-launch", "--", "reel", "replay", "save"]
     replaySaveProc.running = true
   }
 
@@ -1188,7 +1188,7 @@ Panel {
 
   function startArgs(target) {
     var args = [
-      "reel", "start",
+      "mirroros-launch", "--", "reel", "start",
       "--desktop-audio", root.currentValue("desktopAudio"),
       "--microphone-audio", root.currentValue("microphoneAudio"),
       "--desktop-device", root.valueString("desktopDevice", ""),
@@ -1261,7 +1261,7 @@ Panel {
     if (root.finalizing) return
     root.cancelling = root.starting
     if (stopProc.running) return
-    stopProc.command = ["reel", "stop"]
+    stopProc.command = ["mirroros-launch", "--", "reel", "stop"]
     stopProc.running = true
   }
 
@@ -1282,7 +1282,7 @@ Panel {
   function discardNow() {
     root.cancelling = false
     if (stopProc.running) return
-    stopProc.command = ["reel", "stop", "--discard"]
+    stopProc.command = ["mirroros-launch", "--", "reel", "stop", "--discard"]
     stopProc.running = true
   }
 
@@ -1313,7 +1313,7 @@ Panel {
     if (root.renameInFlightPath !== "") return
     var command = Model.playCommand(row && row.path)
     if (command.length === 0) return
-    playProc.command = command
+    playProc.command = ["mirroros-launch", "--"].concat(command)
     playProc.running = true
   }
 
@@ -1330,7 +1330,7 @@ Panel {
       root.setNotice("Only .reel takes open in the editor. This older take plays in mpv.", true)
       return
     }
-    editProc.command = ["reel", "edit", String(row.path)]
+    editProc.command = ["mirroros-launch", "--", "reel", "edit", String(row.path)]
     editProc.running = true
   }
 
@@ -1338,12 +1338,12 @@ Panel {
   // the shortcut.
   function openEmptyEditor() {
     if (root.renameInFlightPath !== "") return
-    editProc.command = ["reel", "edit"]
+    editProc.command = ["mirroros-launch", "--", "reel", "edit"]
     editProc.running = true
   }
 
   function openFolder() {
-    Quickshell.execDetached(["xdg-open", root.outputDir])
+    Quickshell.execDetached(["mirroros-launch", "--", "xdg-open", root.outputDir])
     root.close()
   }
 

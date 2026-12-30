@@ -322,7 +322,7 @@ Panel {
   // MirrorOS: devices that need a code (numeric comparison, passkey, PIN)
   // pair from bluetoothctl in the terminal with its own agent.
   function openAdvanced() {
-    Quickshell.execDetached(["uwsm", "app", "--", "foot", "-e", "bluetoothctl", "--agent", "KeyboardDisplay"])
+    Quickshell.execDetached(["mirroros-launch", "--", "foot", "-e", "bluetoothctl", "--agent", "KeyboardDisplay"])
     close()
   }
 

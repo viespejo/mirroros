@@ -48,7 +48,7 @@ invite_doubles() {
   printf '#!/usr/bin/bash\nprintf "b %%s\\n" "${READY:-true}"\n' > "$BATS_TEST_TMPDIR/bin/busctl"
   printf '#!/usr/bin/bash\n[[ -e "$XDG_STATE_HOME/mirroros/git-invited" ]] || exit 97\nprintf "systemctl %%s\\n" "$*" >> "$CALLS"\n' > "$BATS_TEST_TMPDIR/bin/systemctl"
   printf '#!/usr/bin/bash\n[[ -e "$XDG_STATE_HOME/mirroros/git-invited" ]] || exit 97\nprintf "notify-send %%s\\n" "$*" >> "$CALLS"\nprintf "setup\\n"\n' > "$BATS_TEST_TMPDIR/bin/notify-send"
-  printf '#!/usr/bin/bash\nprintf "uwsm %%s\\n" "$*" >> "$CALLS"\n' > "$BATS_TEST_TMPDIR/bin/uwsm"
+  printf '#!/usr/bin/bash\nprintf "mirroros-launch %%s\\n" "$*" >> "$CALLS"\n' > "$BATS_TEST_TMPDIR/bin/mirroros-launch"
   chmod +x "$BATS_TEST_TMPDIR/bin/"*
   : > "$CALLS"
 }
@@ -63,7 +63,7 @@ invite_doubles() {
   [ "$status" -eq 0 ]
   grep -qxF 'systemctl --user disable mirroros-git-invite.service' "$CALLS"
   grep -q '^notify-send --wait -u critical ' "$CALLS"
-  grep -qxF 'uwsm app -- foot -e /usr/share/mirroros/git/mirroros-setup-git' "$CALLS"
+  grep -qxF 'mirroros-launch -- foot -e /usr/share/mirroros/git/mirroros-setup-git' "$CALLS"
   : > "$CALLS"
   READY=false run bash "$STEP/git-invite"
   [ "$status" -eq 0 ]

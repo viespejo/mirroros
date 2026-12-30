@@ -199,25 +199,25 @@ Item {
     } else if (command.indexOf("session:") === 0 && root.sessionActions) {
       root.sessionActions.run(command.substring(8))
     } else if (command === "about:open") {
-      Quickshell.execDetached(["uwsm", "app", "--", "foot", "--app-id=mirroros-about", "-e", "/usr/share/mirroros/utilities/about"])
+      Quickshell.execDetached(["mirroros-launch", "--", "foot", "--app-id=mirroros-about", "-e", "/usr/share/mirroros/utilities/about"])
     } else if (command === "screenshot:capture") {
-      Quickshell.execDetached(["/usr/share/mirroros/screenshot/screenshot"])
+      Quickshell.execDetached(["mirroros-launch", "--", "/usr/share/mirroros/screenshot/screenshot"])
     } else if (command === "screenshot:edit") {
-      Quickshell.execDetached(["/usr/share/mirroros/screenshot/screenshot", "--edit"])
+      Quickshell.execDetached(["mirroros-launch", "--", "/usr/share/mirroros/screenshot/screenshot", "--edit"])
     } else if (command === "screenshot:ocr") {
-      Quickshell.execDetached(["/usr/share/mirroros/screenshot/ocr"])
+      Quickshell.execDetached(["mirroros-launch", "--", "/usr/share/mirroros/screenshot/ocr"])
     } else if (command === "screenshot:qr") {
-      Quickshell.execDetached(["/usr/share/mirroros/screenshot/qr"])
+      Quickshell.execDetached(["mirroros-launch", "--", "/usr/share/mirroros/screenshot/qr"])
     } else if (command === "screenshot:color") {
-      Quickshell.execDetached(["/usr/share/mirroros/screenshot/color"])
+      Quickshell.execDetached(["mirroros-launch", "--", "/usr/share/mirroros/screenshot/color"])
     } else if (command === "recording:toggle") {
-      Quickshell.execDetached(["reel", "toggle"])
+      Quickshell.execDetached(["mirroros-launch", "--", "reel", "toggle"])
     } else if (command === "recording:history") {
       Quickshell.execDetached(["qs", "ipc", "-p", "/usr/share/mirroros/shell", "call", "reel", "history"])
     } else if (command === "fingerprint:setup") {
-      Quickshell.execDetached(["uwsm", "app", "--", "foot", "-e", "/usr/share/mirroros/hardware/fingerprint-setup"])
+      Quickshell.execDetached(["mirroros-launch", "--", "foot", "-e", "/usr/share/mirroros/hardware/fingerprint-setup"])
     } else if (command === "git:setup") {
-      Quickshell.execDetached(["uwsm", "app", "--", "foot", "-e", "/usr/share/mirroros/git/mirroros-setup-git"])
+      Quickshell.execDetached(["mirroros-launch", "--", "foot", "-e", "/usr/share/mirroros/git/mirroros-setup-git"])
     }
   }
 
@@ -368,7 +368,7 @@ Item {
 
   // The apps provider is QML-native: rows come from the shared AppLibrary
   // (DesktopEntries) instead of a bash enumeration, so they carry image
-  // icons and launch through AppLibrary (uwsm app).
+  // icons and launch through AppLibrary (mirroros-launch).
   function mergeAppRows() {
     if (!root.appLibrary) return
 

@@ -110,7 +110,8 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
 
 Both native files use hypridle's and hyprlock's default paths, so no environment variable or argument is needed.
 Unmarked files and links stay user-owned. The drop-in only removes a stale while-away lock marker before hypridle
-starts and asks a running shell to reread it; the packaged command, restart policy and dependencies are unchanged.
+starts, asks a running shell to reread it, and runs the service in `session.slice`, so `systemd-oomd` never closes the
+lock screen ([ADR 0057](../../../docs/adr/0057-memory-policy-by-installed-ram.md)); the packaged command, restart policy and dependencies are unchanged.
 hyprlock runs as a child of hypridle's `lock_cmd`, never of the shell, so stopping or restarting the shell leaves the
 lock in place. Configure never starts, restarts or reloads hypridle.
 

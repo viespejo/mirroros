@@ -14,7 +14,7 @@ dependency graph, or resume state. The current order is:
 2. `visual/gtk4`: shared native GTK4 CSS/resources, published outside the selectable-theme catalog, and the native `MirrorOS-<theme>` GTK4 lookup entry under `/usr/share/themes` and icon theme (the neutral default-device check and generated folder, file-type and device icons) under `/usr/share/icons`.
 3. `visual/gtk3`: shared native GTK3 CSS and widget assets, and the native `MirrorOS-<theme>` GTK3 lookup entry under `/usr/share/themes`.
 4. `visual/typography`: Fontconfig, JetBrainsMono Nerd Font, Liberation and Noto Color Emoji, and the owned generic-family policy `/etc/fonts/conf.d/55-mirroros-typography.conf` ([sources](visual/typography/sources.md)).
-5. `desktop/terminal`: Foot, the approved native terminal defaults, Nerd Font Mono and emoji glyphs.
+5. `desktop/terminal`: Foot, the `mirroros-launch` application launcher, the approved native terminal defaults, Nerd Font Mono and emoji glyphs.
 6. `desktop/portal`: the desktop portal frontend, the GTK backend, gnome-keyring and dconf; the system `mimeapps.list`, the compiled dark `color-scheme`, `MirrorOS-default` `gtk-theme` and `icon-theme`, and Adwaita `cursor-theme` dconf defaults and the read-only `portal-check` session command. Portal changes take effect at the next login.
 7. `desktop/files`: Strata from a reviewed local recipe with its FileManager1 and FileChooser integrations, `xdg-user-dirs`, the `files-cwd` command, the initialize-only theme bridge and first-launch offer suppression; it fails while another package also owns `org.freedesktop.FileManager1`.
 8. `desktop/browser`: Google Chrome from Google's verified stable channel, built unprivileged when the MirrorOS package is missing; the graphical-login check and daily user timer are enabled without activation ([ADR 0032](../docs/adr/0032-chrome-supply-chain-and-update-flow.md)).
@@ -50,9 +50,10 @@ dependency graph, or resume state. The current order is:
 38. `desktop/reminders`: jq, the freedesktop sound theme and the owned `reminder` command over transient user timers.
 39. `desktop/lock`: hyprlock and hypridle with native lock and idle configuration, enabled for the selected user.
 40. `visual/branding`: the shared MirrorOS wordmark SVG and the PNG rendered from it under `/usr/share/mirroros/branding`.
-41. `system/boot-splash`: Plymouth, the static MirrorOS theme, the `plymouth` hook drop-in, the `quiet splash`
+41. `system/memory`: zram-generator and the tracked zram, reclaim and transparent huge page settings selected from the installed RAM, the systemd drop-ins that protect the session and contain applications, the notice service for memory kills and crashes, the service that turns a MirrorOS swapfile on only to hibernate, the GPU memory limit of integrated graphics, and `systemd-oomd` enabled without starting; only the reclaim values apply at once, on a running system ([ADR 0057](../docs/adr/0057-memory-policy-by-installed-ram.md), [sources](system/memory/sources.md)).
+42. `system/boot-splash`: Plymouth, the static MirrorOS theme, the `plymouth` hook drop-in, the `quiet splash`
     overlay of the recognized boot configuration, and the regenerated boot images ([ADR 0014](../docs/adr/0014-native-login-and-boot-presentation.md)).
-42. `desktop/login`: SDDM with the MirrorOS theme, uwsm, an explicit generic font provider, and enable-only graphical login.
+43. `desktop/login`: SDDM with the MirrorOS theme, uwsm, an explicit generic font provider, and enable-only graphical login.
 
 `visual/theme/omarchy-bridge` is a shared initialize-only preparation invoked by theme consumers through
 `cfg_user_script`, independently of Strata's first-launch marker. It creates an absent bridge atomically, accepts
@@ -79,11 +80,13 @@ The coordinator supplies `STEP_DIR`, `CONFIGURE_CONTEXT`, `CONFIGURE_ROOT`, `TAR
 including `CFG_OUTPUT`. A step uses helpers for packages, system files and links, user work, units, and read-only
 queries. No `apply` calls `pacman`, `systemctl`, `install`, or `runuser` directly; the mechanism contract test checks
 that boundary. Steps must not bypass helpers through `cfg_run` or introduce context-specific command execution.
-Three bounded exceptions run a capability's own native tool without branching on context: `visual/branding` renders
+Four bounded exceptions run a capability's own native tool: `visual/branding` renders
 with `rsvg-convert` through `cfg_exec`, `desktop/portal` compiles the system dconf database with `dconf update`
 through `cfg_run` only when its profile or key file changed or the database is missing, and the capability-local `system/boot-splash/boot-splash.sh`, sourced by its
 `apply`, routes `mkinitcpio` and `lsinitcpio` through `cfg_run` or `cfg_exec` and writes boot
-configuration on the live side through `cfg_run_host` and `cfg_path`. None adds a shared helper or a chroot branch.
+configuration on the live side through `cfg_run_host` and `cfg_path`. None of these three branches on context. The
+fourth, `system/memory/memory.sh`, runs `systemd-sysctl` through `cfg_run` only in running context and reads the live
+medium's `/proc/meminfo` and PCI devices in target context. None adds a shared helper or a chroot branch.
 
 Helpers in `lib/` own the effect boundary:
 

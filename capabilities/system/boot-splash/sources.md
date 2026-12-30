@@ -55,7 +55,7 @@ The drop-in repeats the recognized base sequence (the distribution `HOOKS` of `/
 drop-in is updated and the images are regenerated once.
 
 The regeneration identity is the SHA256 of the scheme, the delivered theme, selection, drop-in and symbol PNG,
-and the resulting command line. It is recorded as `mirroros-boot-splash` in `sources.tsv` and in the state file as
+the GPU memory limit of `system/memory` when it is delivered, and the resulting command line. It is recorded as `mirroros-boot-splash` in `sources.tsv` and in the state file as
 `pending <identity>` before a rebuild and `complete <identity>` after the generated artifacts pass inspection.
 Every normal image must contain the symbol, as well as the script, theme selection and native script plugin;
 retaining the historical wordmark alone is insufficient. Tracked theme updates retain local-edit protection.

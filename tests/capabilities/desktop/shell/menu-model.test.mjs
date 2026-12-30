@@ -68,7 +68,7 @@ test('model: Setup > Config > Git launches the identity command with fixed argum
   assert.equal(git.action, 'git:setup');
   assert.ok(MirrorMenu.isKnownAction(git.action));
   const qml = fs.readFileSync(path.join(shellDir, 'menu/Menu.qml'), 'utf8');
-  assert.match(qml, /command === "git:setup"\) \{\s*Quickshell\.execDetached\(\["uwsm", "app", "--", "foot", "-e", "\/usr\/share\/mirroros\/git\/mirroros-setup-git"\]\)/);
+  assert.match(qml, /command === "git:setup"\) \{\s*Quickshell\.execDetached\(\["mirroros-launch", "--", "foot", "-e", "\/usr\/share\/mirroros\/git\/mirroros-setup-git"\]\)/);
 });
 
 test('model: Apps is a provider submenu, not an action', () => {
@@ -127,8 +127,8 @@ test('capture: existing routes, closed actions, fixed argv and English labels', 
     assert.equal(item.label, label);
   }
   const qml = fs.readFileSync(path.join(shellDir, 'menu/Menu.qml'), 'utf8');
-  assert.match(qml, /command === "screenshot:capture"\) \{\s+Quickshell\.execDetached\(\["\/usr\/share\/mirroros\/screenshot\/screenshot"\]\)/);
-  assert.match(qml, /command === "screenshot:edit"\) \{\s+Quickshell\.execDetached\(\["\/usr\/share\/mirroros\/screenshot\/screenshot", "--edit"\]\)/);
+  assert.match(qml, /command === "screenshot:capture"\) \{\s+Quickshell\.execDetached\(\["mirroros-launch", "--", "\/usr\/share\/mirroros\/screenshot\/screenshot"\]\)/);
+  assert.match(qml, /command === "screenshot:edit"\) \{\s+Quickshell\.execDetached\(\["mirroros-launch", "--", "\/usr\/share\/mirroros\/screenshot\/screenshot", "--edit"\]\)/);
   const catalog = JSON.parse(fs.readFileSync(path.join(shellDir, 'Commons/i18n-en.json'), 'utf8'));
   for (const [key, value] of Object.entries({ trigger: 'Trigger', capture: 'Capture', screenshot: 'Screenshot', screenshotAnnotation: 'Screenshot with annotation',
     captureRecording: 'Screen recording', captureRecordings: 'Recordings', captureText: 'Text', captureQr: 'QR Code', captureColor: 'Color' })) {
@@ -160,18 +160,18 @@ test('capture: close before immediate fixed argv dispatch without capture delay'
   const quickshell = { execDetached: argv => calls.push(argv) };
   const root = { opened: false };
   run(root, MirrorMenu, quickshell, 'screenshot:edit');
-  assert.deepEqual(calls, [['/usr/share/mirroros/screenshot/screenshot', '--edit']]);
+  assert.deepEqual(calls, [['mirroros-launch', '--', '/usr/share/mirroros/screenshot/screenshot', '--edit']]);
   run(root, MirrorMenu, quickshell, 'screenshot:capture');
-  assert.deepEqual(calls[1], ['/usr/share/mirroros/screenshot/screenshot']);
+  assert.deepEqual(calls[1], ['mirroros-launch', '--', '/usr/share/mirroros/screenshot/screenshot']);
   for (const command of ['ocr', 'qr', 'color']) {
     run(root, MirrorMenu, quickshell, `screenshot:${command}`);
-    assert.deepEqual(calls.at(-1), [`/usr/share/mirroros/screenshot/${command}`]);
+    assert.deepEqual(calls.at(-1), ['mirroros-launch', '--', `/usr/share/mirroros/screenshot/${command}`]);
   }
   run(root, MirrorMenu, quickshell, 'screenshot:ocr --edit');
   assert.equal(calls.length, 5);
   run(root, MirrorMenu, quickshell, 'recording:toggle');
   run(root, MirrorMenu, quickshell, 'recording:history');
-  assert.deepEqual(calls.slice(5), [['reel', 'toggle'], ['qs', 'ipc', '-p', '/usr/share/mirroros/shell', 'call', 'reel', 'history']]);
+  assert.deepEqual(calls.slice(5), [['mirroros-launch', '--', 'reel', 'toggle'], ['qs', 'ipc', '-p', '/usr/share/mirroros/shell', 'call', 'reel', 'history']]);
   assert.match(body('applySelected'), /opened = false[\s\S]*root\.runAction\(action\)/);
   assert.doesNotMatch(qml, /pendingCaptureAction|launchPendingCapture|backingWindowVisible|interval: 100/);
 });

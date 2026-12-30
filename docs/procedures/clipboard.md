@@ -95,8 +95,8 @@ qs ipc -p /usr/share/mirroros/shell call clipboard toggle
 
 `open` chooses the first HTTP(S) URL anywhere in text, otherwise prefixes a domain-only entry with `https://`.
 Other text is written unchanged to `open/<id>.txt` (0600); PNG uses its runtime preview. URL and PNG use
-`xdg-open`. Text queries the existing `text/plain` association with `xdg-mime` and launches that desktop entry via
-`uwsm app -t service`, honoring `Terminal=true` and the existing terminal preference list. This is the approved
+`mirroros-launch -- xdg-open`. Text queries the existing `text/plain` association with `xdg-mime` and launches that desktop entry via
+`mirroros-launch -t service`, honoring `Terminal=true` and the existing terminal preference list. This is the approved
 plan 02-38 laboratory amendment: the reference VM's generic `xdg-open` launched its existing Neovim handler
 without a visible terminal. No specific editor or terminal is selected here.
 
@@ -130,8 +130,8 @@ health. External applications can retain their own state or copies; runtime-only
 - `CLIPBOARD_STATE=sensitive` reaches cliphist without spooling the bytes and prevents storage. `clear` preserves
   cliphist's delete-last behavior even under low space. Sensitivity is advisory: applications that do not mark
   secrets cannot be detected. Chromium password-manager sensitivity remains laboratory data, not a guarantee.
-- RAM-only paths are not encrypted history. Hibernation and lower-priority fallback swap can write runtime pages
-  to the unencrypted swapfile ([ADR 0007](../adr/0007-zram-and-hibernation-policy.md)). This residual risk belongs
+- RAM-only paths are not encrypted history. Hibernation can write runtime pages to the unencrypted swapfile
+  ([ADR 0057](../adr/0057-memory-policy-by-installed-ram.md)). This residual risk belongs
   to the pending disk-encryption decision. There is no wipe on suspend/hibernate and no system-sleep hook.
 - History pause, disk persistence and pinned entries are deferred. There is no pause setting or check command.
 

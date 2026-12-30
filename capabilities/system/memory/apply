@@ -1,0 +1,72 @@
+#!/usr/bin/bash
+# Prerequisites: validated packages and a readable MemTotal.
+# Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, STEP_DIR and shared helpers.
+# Postconditions: zram-generator installed; the zram, reclaim and huge page files hold the ADR 0057 values for the
+# installed RAM and match their last delivery; a running kernel uses the configured reclaim values. The zram and huge
+# page changes wait for the next boot, because recreating zram would disable swap in use.
+# The systemd drop-ins hold the session protection and, from 58720256 KiB, the application cap. systemd-oomd is enabled
+# but not started: the lock screen of the current session still runs where systemd-oomd may close it.
+# With only integrated graphics, the GPU memory limit is delivered when it exceeds the kernel default, and withdrawn
+# otherwise; system/boot-splash, which runs later, rebuilds the boot image when that file changes.
+# With a MirrorOS swapfile, the hibernation service and drop-ins are delivered and fstab gets noauto last; an edited line
+# is reported and kept. The swapfile stops being everyday swap at the next boot, and swapoff never runs here.
+# The notice service for memory kills and crashes is enable-only and begins at the next graphical login.
+set -Eeuo pipefail
+# shellcheck source=capabilities/system/memory/memory.sh
+source "$STEP_DIR/memory.sh"
+
+total="$(mem_total_kib)" || {
+  printf 'MemTotal could not be read from /proc/meminfo; no memory setting was changed.\n' >&2
+  exit 4
+}
+cfg_log "Memory policy for MemTotal $total KiB."
+cfg_packages_ensure "$STEP_DIR/packages"
+
+# The SHA256 values are the files that the installer delivered before configure owned them.
+generated="$CFG_OUTPUT/.memory-policy.conf"
+mem_zram_config "$total" > "$generated"
+cfg_tracked_file "$generated" "$MEM_ZRAM" 0644 b6aa35ad3b4ee26a9296a50a45f215fd7e008fff05ad2fdbde67ba2a7f55f9cd
+mem_sysctl_config "$total" > "$generated"
+cfg_tracked_file "$generated" "$MEM_SYSCTL" 0644 efa0ad6cc81d44518d21a8c9eca61635ca7dbacc55463d01ae74cded970ac678
+cfg_tracked_file "$STEP_DIR/60-mirroros-huge-pages.conf" "$MEM_HUGE_PAGES" 0644
+mem_sysctl_apply
+
+for unit in "${MEM_UNITS[@]}"; do
+  cfg_tracked_file "$STEP_DIR/systemd/$unit" "/usr/lib/systemd/$unit" 0644
+done
+if mem_app_cap_applies "$total"; then
+  mem_app_cap_config "$total" > "$generated"
+  cfg_tracked_file "$generated" "$MEM_APP_CAP" 0644
+else
+  cfg_tracked_file_remove "$MEM_APP_CAP"
+fi
+gpu_limit=0
+if mem_gpu_limit_applies "$total"; then
+  gpu_limit=1
+  mem_gpu_limit_config "$total" > "$generated"
+  cfg_tracked_file "$generated" "$MEM_GPU_LIMIT" 0644
+else
+  cfg_tracked_file_remove "$MEM_GPU_LIMIT"
+fi
+rm -f -- "$generated"
+cfg_tracked_file "$STEP_DIR/crash-watch" "$MEM_CRASH_WATCH" 0755
+cfg_tracked_file "$STEP_DIR/mirroros-crash-watch.service" "$MEM_CRASH_UNIT" 0644
+cfg_user_unit_enable mirroros-crash-watch.service "$MEM_CRASH_UNIT" graphical-session.target
+
+cfg_require cfg_packages_present "$STEP_DIR/packages"
+cfg_require cfg_tracked_file_present "$MEM_ZRAM"
+cfg_require cfg_tracked_file_present "$MEM_SYSCTL"
+cfg_require cfg_tracked_file_present "$MEM_HUGE_PAGES"
+for unit in "${MEM_UNITS[@]}"; do cfg_require cfg_tracked_file_present "/usr/lib/systemd/$unit"; done
+if mem_app_cap_applies "$total"; then cfg_require cfg_tracked_file_present "$MEM_APP_CAP"; fi
+if (( gpu_limit )); then cfg_require cfg_tracked_file_present "$MEM_GPU_LIMIT"; fi
+cfg_require cfg_tracked_file_present "$MEM_CRASH_WATCH"
+cfg_require cfg_tracked_file_present "$MEM_CRASH_UNIT"
+cfg_require cfg_user_unit_enabled mirroros-crash-watch.service graphical-session.target
+
+# After the reclaim values: the lower swappiness must not arrive later than this change.
+mem_hibernation_swap_apply
+
+# Last, once every service that must survive is configured outside app.slice.
+cfg_unit_enable systemd-oomd.service
+cfg_require cfg_unit_enabled systemd-oomd.service

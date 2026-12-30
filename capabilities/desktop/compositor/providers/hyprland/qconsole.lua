@@ -7,7 +7,7 @@ local share = 0.65
 -- on demand and explicitly route the process to the special workspace.
 hl.on("workspace.created", function(ws)
   if ws and ws.name == console and ws.is_empty then
-    hl.exec_cmd("uwsm app -- foot tmux new-session -A -s qconsole", { workspace = console .. " silent" })
+    hl.exec_cmd("mirroros-launch -- foot tmux new-session -A -s qconsole", { workspace = console .. " silent" })
   end
 end)
 

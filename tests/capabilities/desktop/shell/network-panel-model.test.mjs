@@ -110,7 +110,7 @@ test('the model carries no enterprise credential path', () => {
 test('the panel has no enterprise credential path or identity field', () => {
   assert.doesNotMatch(panel, /identityText|connectEnterprise|enterpriseConnect|network\.identity|802-1x/);
   assert.match(panel, /"Enterprise network: use Advanced\u2026"/);
-  assert.match(panel, /execDetached\(\["uwsm", "app", "--", "foot", "-e", "nmtui"\]\)/);
+  assert.match(panel, /execDetached\(\["mirroros-launch", "--", "foot", "-e", "nmtui"\]\)/);
 });
 
 test('the PSK reaches only the native connectWithPsk', () => {
@@ -124,7 +124,7 @@ test('the PSK reaches only the native connectWithPsk', () => {
 test('clipboard, portal and owned commands run as argv without a shell or privilege', () => {
   assert.match(panel, /execDetached\(\["wl-copy", value\]\)/);
   assert.doesNotMatch(panel, /printf %s|shellQuote/);
-  assert.match(panel, /command: \["uwsm", "app", "--", "xdg-open", Model\.captivePortalUrl\]/);
+  assert.match(panel, /command: \["mirroros-launch", "--", "xdg-open", Model\.captivePortalUrl\]/);
   assert.match(panel, /"Could not open a web browser"/);
   for (const name of ['network-status', 'network-band', 'network-dns'])
     assert.match(panel, new RegExp(`"/usr/share/mirroros/hardware/${name}"`));
@@ -132,7 +132,7 @@ test('clipboard, portal and owned commands run as argv without a shell or privil
 });
 
 test('the VPN section opens vpn-connect only in Foot and carries no credential (ADR 0025 G8)', () => {
-  const argv = 'Quickshell\\.execDetached\\(\\["uwsm", "app", "--", "foot", "-e", "bash", "-c", Model\\.vpnConnectScript, '
+  const argv = 'Quickshell\\.execDetached\\(\\["mirroros-launch", "--", "foot", "-e", "bash", "-c", Model\\.vpnConnectScript, '
     + '"vpn-connect", "/usr/share/mirroros/hardware/vpn-connect", uuid\\]\\)\\s*root\\.close\\(\\)';
   assert.match(panel, new RegExp(argv));
   assert.equal(panel.match(/vpn-connect"/g).length, 2, 'vpn-connect appears only as the Foot argv ($0 and path)');

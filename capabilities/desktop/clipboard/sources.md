@@ -103,9 +103,9 @@ Copy checks the decoded PNG signature and uses `wl-copy --type image/png`, other
 `delete` removes that entry's open file, and `clear` removes all preview/open files. `list` never prunes `open/`
 because an editor can still have a file open. The command emits paths rather than embedding image bytes in its UI.
 
-Open uses `xdg-open` on a PNG preview, the first HTTP(S) URL anywhere in text, or a domain-only entry prefixed
+Open uses `mirroros-launch -- xdg-open` (ADR 0057) on a PNG preview, the first HTTP(S) URL anywhere in text, or a domain-only entry prefixed
 with `https://`. Other text is retained in a private `open/<id>.txt` and launched through its existing desktop
-association using `uwsm app -t service`, as approved above. Empty, option-like, path-like, action-bearing or
+association using `mirroros-launch -t service`, as approved above. Empty, option-like, path-like, action-bearing or
 multiline handler responses are rejected rather than executed. Both the MIME query and application launcher have
 a 10-second timeout with a further 2-second kill grace; stdin is `/dev/null` and the history lock/descriptor is
 released before either operation. Listing and capture remain available while an opener is busy. Missing handlers,
@@ -122,8 +122,8 @@ a file or URL to its own state.
 - PNG only: images offered without `image/png` are not captured. There is no second MIME metadata store.
 - Bare `cliphist` still targets `$XDG_CACHE_HOME/cliphist/db` (normally `~/.cache/cliphist/db`) on disk. Consumers
   must use the owned command; the units do not set global cliphist environment variables.
-- RAM-only paths assume the standard logind runtime tmpfs. Hibernation and lower-priority fallback swap can expose
-  those pages on the unencrypted swapfile (ADR 0007). There is no wipe on suspend/hibernate or system-sleep hook;
+- RAM-only paths assume the standard logind runtime tmpfs. Hibernation can expose those pages on the unencrypted
+  swapfile (ADR 0057). There is no wipe on suspend/hibernate or system-sleep hook;
   this residual risk belongs to the pending disk-encryption decision, not to a claim of encrypted history.
 - Pause, disk persistence and pinned entries are deferred. Manual unit stop/start is the operator path.
 - No hardware qualification is implied. Session lifecycle, MIME round trips and sensitivity require the reference

@@ -103,12 +103,13 @@ if [[ "${CLIP_TEST_HANG_QUERY:-0}" == 1 ]]; then exec sleep 60; fi
 printf '%s\n' "${CLIP_TEST_HANDLER-org.example.Editor.desktop}"
 exit "${CLIP_TEST_MIME_EXIT:-0}"
 DOUBLE
-  cat > "$CLIP_TEST_DIR/bin/uwsm" <<'DOUBLE'
+  cat > "$CLIP_TEST_DIR/bin/mirroros-launch" <<'DOUBLE'
 #!/usr/bin/bash
 set -Eeuo pipefail
-[[ $# == 6 && "$1" == app && "$2" == -t && "$3" == service && "$4" == -- ]] || exit 99
-printf '%s\n' "$@" > "$CLIP_TEST_DIR/uwsm-args"
-exec "$CLIP_TEST_DIR/bin/test-open" "$6"
+if [[ $# == 3 && "$1" == -- && "$2" == xdg-open ]]; then exec "${@:2}"; fi
+[[ $# == 5 && "$1" == -t && "$2" == service && "$3" == -- ]] || exit 99
+printf '%s\n' "$@" > "$CLIP_TEST_DIR/launch-args"
+exec "$CLIP_TEST_DIR/bin/test-open" "$5"
 DOUBLE
   cat > "$CLIP_TEST_DIR/bin/timeout" <<'DOUBLE'
 #!/usr/bin/bash
@@ -422,7 +423,7 @@ cb() { bash "$CLIPBOARD_COMMAND" "$@"; }
   run cb open 1
   [ "$status" -eq 0 ]
   [ "$(< "$CLIP_TEST_DIR/opened")" = "$CLIP_TEST_ROOT/open/1.txt" ]
-  [ "$(< "$CLIP_TEST_DIR/uwsm-args")" = "$(printf 'app\n-t\nservice\n--\norg.example.Editor.desktop\n%s' "$CLIP_TEST_ROOT/open/1.txt")" ]
+  [ "$(< "$CLIP_TEST_DIR/launch-args")" = "$(printf -- '-t\nservice\n--\norg.example.Editor.desktop\n%s' "$CLIP_TEST_ROOT/open/1.txt")" ]
   [ ! -e "$CLIP_TEST_DIR/xdg-open-called" ]
   cmp "$CLIP_TEST_DIR/items/1" "$CLIP_TEST_ROOT/open/1.txt"
   [ "$(stat -c %a "$CLIP_TEST_ROOT/open/1.txt")" = 600 ]
@@ -461,7 +462,7 @@ cb() { bash "$CLIPBOARD_COMMAND" "$@"; }
   export CLIP_TEST_HANDLER=org.example.AlternateEditor.desktop
   run cb open 1
   [ "$status" -eq 0 ]
-  grep -qxF org.example.AlternateEditor.desktop "$CLIP_TEST_DIR/uwsm-args"
+  grep -qxF org.example.AlternateEditor.desktop "$CLIP_TEST_DIR/launch-args"
   [ ! -e "$CLIP_TEST_DIR/xdg-open-called" ]
   [ ! -e "$CLIP_TEST_DIR/notification" ]
 }
@@ -474,7 +475,7 @@ cb() { bash "$CLIPBOARD_COMMAND" "$@"; }
     run cb open 1
     [ "$status" -eq 1 ]
     [ -e "$CLIP_TEST_DIR/mime-query" ]
-    [ ! -e "$CLIP_TEST_DIR/uwsm-args" ]
+    [ ! -e "$CLIP_TEST_DIR/launch-args" ]
     [ ! -e "$CLIP_TEST_DIR/xdg-open-called" ]
     grep -q 'Next action:.*mimeapps.list.*terminal configuration' "$CLIP_TEST_DIR/notification"
     [ "$(stat -c %a "$CLIP_TEST_ROOT/open/1.txt")" = 600 ]
@@ -485,14 +486,14 @@ cb() { bash "$CLIPBOARD_COMMAND" "$@"; }
   export CLIP_TEST_MIME_EXIT=3
   run cb open 1
   [ "$status" -eq 1 ]
-  [ ! -e "$CLIP_TEST_DIR/uwsm-args" ]
+  [ ! -e "$CLIP_TEST_DIR/launch-args" ]
   [ ! -e "$CLIP_TEST_DIR/xdg-open-called" ]
   [ -e "$CLIP_TEST_DIR/notification" ]
   unset CLIP_TEST_MIME_EXIT
   export CLIP_TEST_OPEN_EXIT=7
   run cb open 1
   [ "$status" -eq 1 ]
-  [ -e "$CLIP_TEST_DIR/uwsm-args" ]
+  [ -e "$CLIP_TEST_DIR/launch-args" ]
   [ ! -e "$CLIP_TEST_DIR/xdg-open-called" ]
   ! grep -q 'disposable text' "$CLIP_TEST_DIR/notification"
 }
@@ -502,7 +503,7 @@ cb() { bash "$CLIPBOARD_COMMAND" "$@"; }
   run "$CLIP_TEST_REAL_TIMEOUT" --kill-after=1s 4s bash "$CLIPBOARD_COMMAND" open 1
   [ "$status" -eq 1 ]
   [ -e "$CLIP_TEST_DIR/mime-query" ]
-  [ ! -e "$CLIP_TEST_DIR/uwsm-args" ]
+  [ ! -e "$CLIP_TEST_DIR/launch-args" ]
   [ ! -e "$CLIP_TEST_DIR/xdg-open-called" ]
   [ -e "$CLIP_TEST_DIR/notification" ]
 }

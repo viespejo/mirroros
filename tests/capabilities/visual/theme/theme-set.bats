@@ -46,7 +46,7 @@ case "${0##*/}" in
   qs) echo "qs $*" >> "$LOG"; echo "${QS_REPLY:-accepted}" ;;
   # Never look for the developer's own btop processes.
   pgrep) echo "pgrep $*" >> "$LOG"; [[ -z "${BTOP_PIDS:-}" ]] || printf '%s\n' $BTOP_PIDS; exit "${PGREP_STATUS:-1}" ;;
-  uwsm) echo "uwsm $*" >> "$LOG"; exit "${UWSM_STATUS:-0}" ;;
+  mirroros-launch) echo "mirroros-launch $*" >> "$LOG"; exit "${UWSM_STATUS:-0}" ;;
   mirroros-notification-send) echo "notice $*" >> "$LOG" ;;
   sudo) echo "unexpected direct sudo" >> "$LOG"; exit 99 ;;
   mv)
@@ -61,7 +61,7 @@ esac
 EOF
   chmod +x "$bin/stub"
   ln -s "$bin/stub" "$shell/notifications/mirroros-notification-send"
-  for name in dconf gsettings hyprctl qs pgrep uwsm sudo mv; do ln -s stub "$bin/$name"; done
+  for name in dconf gsettings hyprctl qs pgrep mirroros-launch sudo mv; do ln -s stub "$bin/$name"; done
   export PATH="$bin:$PATH"
 }
 
@@ -169,12 +169,12 @@ switch() {
   [ "$status" -ne 0 ]
   [[ "$output" == *'Chrome color policy failed or was cancelled'* ]]
   grep -Fx 'notice -u critical -g 󰏘 -- Chrome theme color not applied The desktop theme was switched. The Chrome color update failed or was cancelled.' "$LOG"
-  grep -Fx "uwsm app -t scope -- foot -e sudo /usr/share/mirroros/browser/browser-theme-color --user $(id -un)" "$LOG"
+  grep -Fx "mirroros-launch -t scope -- foot -e sudo /usr/share/mirroros/browser/browser-theme-color --user $(id -un)" "$LOG"
   [ "$(readlink "$current/theme")" = /usr/share/mirroros/themes/tokyo-night ]
   IFS=, read -r r g b < "$themes/tokyo-night/chromium.theme"
   printf '{"BrowserThemeColor":"#%02x%02x%02x"}\n' "$r" "$g" "$b" > "$ROOT/etc/opt/chrome/policies/managed/color.json"
   : > "$LOG"
   switch tokyo-night
   [ "$status" -eq 0 ]
-  ! grep -Eq '^(uwsm|unexpected direct sudo|notice)' "$LOG"
+  ! grep -Eq '^(mirroros-launch|unexpected direct sudo|notice)' "$LOG"
 }

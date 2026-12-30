@@ -301,6 +301,31 @@ splash_conflict() {
   splash_assert_unchanged_rerun
 }
 
+@test "delivery, change and withdrawal of the GPU memory limit each regenerate once" {
+  local limit="$ROOT/usr/lib/modprobe.d/60-mirroros-gpu-memory.conf" change before last
+  cfg_test_boot_fixture ext4-systemd-boot
+  run splash_run
+  [ "$status" -eq 0 ]
+  before="$(state)"
+  mkdir -p "${limit%/*}"
+  for change in 14155776 13893632 withdrawn; do
+    if [ "$change" = withdrawn ]; then rm -- "$limit"; else printf 'options ttm pages_limit=%s\n' "$change" > "$limit"; fi
+    : > "$CFG_TEST_CALLS"
+    run splash_run
+    [ "$status" -eq 0 ]
+    [ "$(regenerations)" -eq 1 ]
+    rm -rf -- "$CFG_TEST_DIR/rerun"
+    splash_assert_unchanged_rerun
+  done
+  [ "$before" = "$(state)" ]
+  # The step that delivers the file runs first, and both steps name the same path.
+  source "$CFG_SOURCE_ROOT/capabilities/configure-steps"
+  last="$(printf '%s\n' "${CFG_STEPS[@]}" | grep -nxF system/boot-splash | cut -d: -f1)"
+  [ "$(printf '%s\n' "${CFG_STEPS[@]}" | grep -nxF system/memory | cut -d: -f1)" -lt "$last" ]
+  grep -qxF "readonly BS_GPU_LIMIT=${limit#"$ROOT"}" "$SPLASH_SOURCE/boot-splash.sh"
+  grep -qxF "readonly MEM_GPU_LIMIT=${limit#"$ROOT"}" "$CFG_SOURCE_ROOT/capabilities/system/memory/memory.sh"
+}
+
 @test "a successful rebuild without the symbol stays pending and recovers on retry" {
   cfg_test_boot_fixture ext4-systemd-boot
   CFG_TEST_INITRAMFS_OMIT_IMAGE=mirroros-symbol.png run splash_run --output "$CFG_TEST_DIR/missing-symbol"

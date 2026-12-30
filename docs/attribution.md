@@ -150,6 +150,13 @@ Keep this index stable and concise. Record changing tags, commits, package versi
 - **License text:** Copyright and permission notice retained at `capabilities/system/audio/OMARCHY-LICENSE` and `capabilities/system/network/OMARCHY-LICENSE` (delivered as `/usr/share/mirroros/hardware/licenses/omarchy-network` for network commands) and `capabilities/system/bluetooth/OMARCHY-LICENSE` (delivered as `/usr/share/mirroros/hardware/licenses/omarchy-bluetooth`)
 - **Detailed provenance:** [Audio sources](../capabilities/system/audio/sources.md), [Power sources](../capabilities/system/power/sources.md), [Network sources](../capabilities/system/network/sources.md), [Bluetooth sources](../capabilities/system/bluetooth/sources.md) and [Hyprland bindings upstream record](../capabilities/desktop/compositor/providers/hyprland/UPSTREAM.md)
 
+### Omarchy memory policy
+
+- **License (SPDX):** `MIT`
+- **Incorporated material:** RAM limits, zram, reclaim and transparent huge page values, session memory protection and OOM score, `systemd-oomd` policy, application cap, GPU memory limit, hibernation-only swapfile and memory kill and crash notices adapted from Omarchy `004bdadef` into `capabilities/system/memory/memory.sh`, `capabilities/system/memory/60-mirroros-huge-pages.conf`, `capabilities/system/memory/systemd/`, `capabilities/system/memory/hibernation/` and `capabilities/system/memory/crash-watch`
+- **License text:** Copyright and permission notice retained at `capabilities/system/audio/OMARCHY-LICENSE`
+- **Detailed provenance:** [Memory sources](../capabilities/system/memory/sources.md)
+
 ### Omarchy Osaka Jade and Tokyo Night palettes
 
 - **License (SPDX):** `MIT`

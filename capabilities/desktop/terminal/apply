@@ -1,11 +1,13 @@
 #!/usr/bin/bash
 # Prerequisites: validated package declarations and a non-root target user.
 # Context: CONFIGURE_CONTEXT, CONFIGURE_ROOT, TARGET_USER, STEP_DIR and shared helpers.
-# Postconditions: packages installed; foot configuration and the terminal preference list exist, managed or
+# Postconditions: packages installed; mirroros-launch opens applications; foot configuration and the terminal preference list exist, managed or
 # user-owned; the effective list names an installed terminal for Terminal=true entries.
 set -Eeuo pipefail
 
 cfg_packages_ensure "$STEP_DIR/packages"
+# Early in the sequence: the shortcuts, panels and commands of later steps open applications with it.
+cfg_tracked_file "$STEP_DIR/mirroros-launch" /usr/bin/mirroros-launch 0755
 root="$(cfg_path /)"
 root="${root%/}"
 [[ -n "$root" ]] || root=/
@@ -19,6 +21,7 @@ cfg_user_script "$STEP_DIR/prepare-foot" "$(base64 -w 0 < "$STEP_DIR/foot.ini")"
 cfg_user_file "$STEP_DIR/xdg-terminals.list" .config/xdg-terminals.list
 
 cfg_require cfg_packages_present "$STEP_DIR/packages"
+cfg_require cfg_tracked_file_present /usr/bin/mirroros-launch
 cfg_require cfg_tracked_file_present /usr/share/mirroros/foot/recovery.ini
 cfg_require cfg_tracked_file_present /usr/share/mirroros/foot/defaults.ini
 cfg_require cfg_user_file_present .config/foot/foot.ini

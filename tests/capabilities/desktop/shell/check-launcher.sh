@@ -81,6 +81,11 @@ all_labels='["Synthetic Alpha","Synthetic Beta","Synthetic Gamma","Synthetic Ter
 mkdir -p "$tmp/xdg-config"
 printf 'synthetic-term.desktop\n' >"$tmp/xdg-config/xdg-terminals.list"
 
+# The launcher from this checkout, in front of an installed one.
+mkdir "$tmp/launch-bin"
+ln -s "$(cd "$tests_dir/../../../.." && pwd)/capabilities/desktop/terminal/mirroros-launch" "$tmp/launch-bin/mirroros-launch"
+export PATH="$tmp/launch-bin:$PATH"
+
 # PATH without uwsm, for the unavailable-launcher variant.
 mkdir "$tmp/no-uwsm-bin"
 for tool in sh bash find sort awk; do ln -s "$(command -v "$tool")" "$tmp/no-uwsm-bin/$tool"; done
@@ -303,7 +308,7 @@ QML
 run_variant styled real "$tmp/data" ok
 run_variant fallback fallback "$tmp/data" ok
 run_variant empty real "$tmp/empty" "unavailable:No desktop entries found"
-run_variant no-uwsm real "$tmp/data" "unavailable:uwsm not found" "$tmp/no-uwsm-bin"
+run_variant no-uwsm real "$tmp/data" "unavailable:uwsm or mirroros-launch not found" "$tmp/no-uwsm-bin"
 
 if ((failures > 0)); then
     printf '%d check(s) failed\n' "$failures"

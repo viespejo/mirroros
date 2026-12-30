@@ -1,0 +1,17 @@
+# managed by MirrorOS configure
+# The hibernation services require this unit through their drop-ins, and it stops when none of them needs it.
+[Unit]
+Description=MirrorOS swapfile for hibernation
+Documentation=man:systemd-hibernate.service(8)
+StopWhenUnneeded=yes
+# A failed cycle never needs "systemctl reset-failed" before the next one.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/share/mirroros/hardware/hibernation-swap start
+# ExecStopPost also runs when the start fails or is interrupted.
+ExecStopPost=/usr/share/mirroros/hardware/hibernation-swap stop
+TimeoutStartSec=1min
+TimeoutStopSec=5min

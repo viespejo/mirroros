@@ -54,7 +54,7 @@ test('install action opens the personal folder through xdg-open and the inode/di
   const source = readFileSync(resolve('capabilities/desktop/shell/services/WallpaperActions.qml'), 'utf8')
   assert.doesNotMatch(source, /nautilus/i)
   const launches = [...source.matchAll(/Quickshell\.execDetached\((\[[^\]]*\])\)/g)].map((match) => match[1])
-  assert.deepEqual(launches, ['["xdg-open", root.library.personalDirectory]'])
+  assert.deepEqual(launches, ['["mirroros-launch", "--", "xdg-open", root.library.personalDirectory]'])
   const personal = join(env.XDG_CONFIG_HOME, 'mirroros/backgrounds/default')
   mkdirSync(personal, { recursive: true })
   const handler = join(dir, 'handler')

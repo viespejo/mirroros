@@ -54,7 +54,7 @@ if [[ "$1" == systemctl ]]; then
     is-enabled)
       case "${*: -1}" in
         sddm.service) [[ -e "$root/etc/systemd/system/.sddm-enabled" ]] ;;
-        bluetooth.service|power-profiles-daemon.service) [[ -e "$root/etc/systemd/system/.${*: -1}-enabled" ]] ;;
+        bluetooth.service|power-profiles-daemon.service|systemd-oomd.service) [[ -e "$root/etc/systemd/system/.${*: -1}-enabled" ]] ;;
         *) exit 97 ;;
       esac ;;
     enable)
@@ -63,7 +63,7 @@ if [[ "$1" == systemctl ]]; then
         sddm.service)
           : > "$root/etc/systemd/system/.sddm-enabled"
           ln -s /usr/lib/systemd/system/sddm.service "$root/etc/systemd/system/display-manager.service" ;;
-        bluetooth.service|power-profiles-daemon.service) : > "$root/etc/systemd/system/.$2-enabled" ;;
+        bluetooth.service|power-profiles-daemon.service|systemd-oomd.service) : > "$root/etc/systemd/system/.$2-enabled" ;;
         *) exit 97 ;;
       esac ;;
     get-default) if [[ -f "$root/etc/systemd/system/.default-target" ]]; then

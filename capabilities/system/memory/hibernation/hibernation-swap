@@ -1,0 +1,74 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Turns the MirrorOS swapfile on before hibernation and off afterward (docs/adr/0057-memory-policy-by-installed-ram.md).
+# Usage: hibernation-swap start|stop, run as root by mirroros-hibernation-swap.service.
+# The marker records that this program turned the swapfile on. Swap that was already on has no marker and stays on.
+set -Eeuo pipefail
+
+# Empty in production; tests point it at a disposable tree.
+root="${MIRROROS_HIBERNATION_SWAP_ROOT:-}"
+marker="$root/run/mirroros-hibernation-swap"
+sender="$root/usr/share/mirroros/shell/notifications/mirroros-notification-send"
+
+swapfile_path() {
+  awk '($1 == "/swapfile" || $1 == "/swap/swapfile") && $3 == "swap" { print $1; exit }' "$root/etc/fstab"
+}
+
+swapfile_active() {
+  awk -v path="$1" '$1 == path { found = 1 } END { exit !found }' "$root/proc/swaps"
+}
+
+# Best effort for every user with a session bus: a failed notice must not change the result.
+announce() {
+  local runtime uid gid
+  for runtime in "$root"/run/user/*; do
+    uid="${runtime##*/}"
+    [[ "$uid" =~ ^[0-9]+$ ]] && (( uid >= 1000 )) && [[ -e "$runtime/bus" ]] || continue
+    gid="$(id -g -- "$uid")" || continue
+    timeout 10 setpriv --reuid "$uid" --regid "$gid" --clear-groups \
+      env -i PATH=/usr/bin LANG=C.UTF-8 XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
+      "$sender" -u critical -- "$1" "$2" || printf 'The notice for user %s was not delivered.\n' "$uid" >&2
+  done
+}
+
+start() {
+  local path
+  path="$(swapfile_path)"
+  if [[ -z "$path" ]]; then
+    printf 'No MirrorOS swapfile in /etc/fstab; systemd-sleep decides with the active swap.\n'
+    return 0
+  fi
+  if swapfile_active "$path"; then
+    printf '%s is already on.\n' "$path"
+    return 0
+  fi
+  # Written first, so an interrupted activation is still cleaned up.
+  printf '%s\n' "$path" > "$marker"
+  if ! swapon -p 0 -- "$path" || ! swapfile_active "$path"; then
+    swapfile_active "$path" || rm -f -- "$marker"
+    printf '%s could not be turned on; the machine does not hibernate.\n' "$path" >&2
+    return 1
+  fi
+}
+
+stop() {
+  local path
+  [[ -e "$marker" ]] || return 0
+  path="$(< "$marker")"
+  if [[ -n "$path" ]] && swapfile_active "$path"; then
+    if ! swapoff -- "$path" || swapfile_active "$path"; then
+      printf '%s could not be turned off and stays on; the next hibernation retries it.\n' "$path" >&2
+      announce 'Hibernation swap is still on' "$path could not be turned off. The next hibernation tries again."
+      return 1
+    fi
+  fi
+  rm -f -- "$marker"
+}
+
+case "${1:-}" in
+  start | stop) "$1" ;;
+  *)
+    printf 'Usage: hibernation-swap start|stop\n' >&2
+    exit 2
+    ;;
+esac

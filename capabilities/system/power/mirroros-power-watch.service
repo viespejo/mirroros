@@ -5,6 +5,7 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
+Slice=session.slice
 ExecStart=/usr/share/mirroros/hardware/power-watch
 Restart=on-failure
 RestartSec=5

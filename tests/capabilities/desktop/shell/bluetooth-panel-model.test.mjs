@@ -191,7 +191,7 @@ test('device and radio actions run only the owned commands through a Process (DE
 
 test('Advanced opens bluetoothctl with a KeyboardDisplay agent and closes the panel (DEC-070)', () => {
   assert.match(panel,
-    /execDetached\(\["uwsm", "app", "--", "foot", "-e", "bluetoothctl", "--agent", "KeyboardDisplay"\]\)\s*close\(\)/);
+    /execDetached\(\["mirroros-launch", "--", "foot", "-e", "bluetoothctl", "--agent", "KeyboardDisplay"\]\)\s*close\(\)/);
   assert.match(panel, /text: "Advanced\u2026"/);
   assert.match(panel, /focusSection === "advanced"\) \{\s*openAdvanced\(\)/);
 });

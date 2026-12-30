@@ -28,7 +28,7 @@ whose required files are trusted, and otherwise warns and uses the default. Othe
 The same step publishes the palette-specific `default/gtk-3.0.css` and `default/gtk-4.0.css`. The separate `visual/gtk4` step publishes the
 shared native GTK4 bundle at `/usr/share/mirroros/gtk4`, outside the selectable-theme catalog and without a synthetic
 `theme.name`. Its staged manifest excludes delivery scripts and provenance. The audio panel's Advanced action
-runs `uwsm app -- pavucontrol`, which follows the session defaults below. The same step publishes the native icon theme
+runs `mirroros-launch -- pavucontrol`, which follows the session defaults below. The same step publishes the native icon theme
 `/usr/share/icons/MirrorOS-<theme>`, which shares the neutral default-device check and palette-colored folder,
 file-type and device icons over Adwaita.
 The following `visual/gtk3` step similarly publishes Osaka GTK3 and its widget assets/notices at
@@ -185,7 +185,7 @@ sources/logs, metadata, output, failures and attended capture behavior. See [scr
 
 ## Consequential effects
 
-The forty-two steps run in this order:
+The steps run in this order:
 
 | Step | Applied state |
 |---|---|
@@ -193,7 +193,7 @@ The forty-two steps run in this order:
 | `visual/gtk4` | Shared native GTK4 resources, published independently of selectable palettes, and the native `MirrorOS-default` GTK4 entry and icon theme |
 | `visual/gtk3` | Shared native GTK3 resources and widget assets, and the native `MirrorOS-default` GTK3 entry |
 | `visual/typography` | Fontconfig, `ttf-jetbrains-mono-nerd`, `ttf-liberation`, `noto-fonts-emoji` and the tracked generic-family policy `/etc/fonts/conf.d/55-mirroros-typography.conf`; an edited or unknown file at that path fails the step ([sources](../../capabilities/visual/typography/sources.md)) |
-| `desktop/terminal` | Foot, `ttf-jetbrains-mono-nerd`, `noto-fonts-emoji`, approved native terminal-local defaults and Foot as the terminal for `Terminal=true` desktop entries |
+| `desktop/terminal` | Foot, `/usr/bin/mirroros-launch`, through which MirrorOS opens every application, `ttf-jetbrains-mono-nerd`, `noto-fonts-emoji`, approved native terminal-local defaults and Foot as the terminal for `Terminal=true` desktop entries |
 | `desktop/portal` | xdg-desktop-portal, its GTK backend, gnome-keyring and dconf; the system `mimeapps.list`, the compiled dark `color-scheme` and `MirrorOS-default` `gtk-theme` and `icon-theme` dconf defaults and the read-only `portal-check` command; no PAM, user dconf or service activation ([sources](../../capabilities/desktop/portal/sources.md)) |
 | `desktop/files` | Strata built by the user from a reviewed recipe, `xdg-user-dirs`, the `files-cwd` command, the initialize-only theme bridge and first-launch offer suppression; fails while another package also owns `org.freedesktop.FileManager1` ([sources](../../capabilities/desktop/files/sources.md)) |
 | `desktop/browser` | Google Chrome built by the user from verified Google metadata when the MirrorOS package is missing; replaces a foreign same-name package and records provenance. Enables the graphical-login check and daily user timer without starting them. Configure never upgrades the installed MirrorOS package; use `chrome-update` for an authorized update ([ADR 0032](../adr/0032-chrome-supply-chain-and-update-flow.md), [sources](../../capabilities/desktop/browser/sources.md)). |
@@ -229,6 +229,7 @@ The forty-two steps run in this order:
 | `desktop/reminders` | jq and sound-theme-freedesktop, and the owned `reminder` command with its Omarchy licence under `/usr/share/mirroros/reminders`; no unit, daemon or user state ([sources](../../capabilities/desktop/reminders/sources.md)) |
 | `desktop/lock` | hyprlock and hypridle, native lock and idle configuration, a hypridle drop-in, and hypridle enabled for the selected user |
 | `visual/branding` | librsvg, the shared MirrorOS wordmark SVG and the PNG rendered from it by the installed `rsvg-convert` |
+| `system/memory` | zram-generator and the zram, reclaim and transparent huge page settings selected from `MemTotal`; fails before any change without it. Also the drop-ins that keep the session out of reach of `systemd-oomd` and contain applications, with a cap from 58720256 KiB, the notice service for memory kills and crashes, the service that turns a MirrorOS swapfile on only to hibernate, the GPU memory limit of integrated graphics, and `systemd-oomd` enabled without starting. Reclaim values apply at once; everything else changes at the next boot ([ADR 0057](../adr/0057-memory-policy-by-installed-ram.md), [sources](../../capabilities/system/memory/sources.md)) |
 | `system/boot-splash` | Plymouth, the static MirrorOS theme and its selection, the `plymouth` hook drop-in, `quiet splash` on the normal boot entry, and boot images regenerated only when these inputs change |
 | `desktop/login` | SDDM and uwsm, explicit `noto-fonts`, the MirrorOS theme without autologin, enable-only login, and graphical default target |
 
@@ -318,7 +319,7 @@ Managed destinations are:
   Personal layers can override this default. Independently of the theme, window borders are 2 px, active and inactive opacity are
   0.985 and 0.96, and blur is disabled; no application-specific exceptions are supplied. Configure migrates only exact known earlier entry points and preserves modified files,
   links and existing `hyprland.conf`. The earlier `SUPER+SHIFT+Q` and `SUPER+SHIFT+E` bindings are removed (close:
-  `SUPER+W` or `SUPER+Q`; logout: System menu); `SUPER+Return` still launches `uwsm app -- foot`.
+  `SUPER+W` or `SUPER+Q`; logout: System menu); `SUPER+Return` still launches `mirroros-launch -- foot`.
 - `/usr/share/mirroros/hypr/defaults.lua` and `personal-loader.lua`: tracked product files. After defaults and theme,
   the loader executes existing user-owned `~/.config/hypr/monitors.lua`, `input.lua`, `looknfeel.lua`, `bindings.lua`
   and `autostart.lua`, in that order. Configure creates commented `monitors.lua` and `bindings.lua` templates only when absent; it
@@ -406,6 +407,23 @@ Managed destinations are:
   [branding sources](../../capabilities/visual/branding/sources.md).
 - `/usr/share/sddm/themes/mirroros`: the MirrorOS SDDM theme, published as one manifest-checked tree; see
   [login sources](../../capabilities/desktop/login/sources.md).
+- `/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf`, `/usr/lib/sysctl.d/60-mirroros-memory.conf` and
+  `/usr/lib/tmpfiles.d/60-mirroros-huge-pages.conf`: the memory policy for the installed RAM. Unmodified files of
+  earlier installers are adopted; an edited file is kept and fails the step with outcome `4`. Override them in `/etc`
+  instead. See [memory sources](../../capabilities/system/memory/sources.md) and the
+  [results on both laptops](hardware.md#memory-policy-validation).
+- `/usr/lib/systemd/{system,user}/<unit>.d/60-mirroros-*.conf`: session protection, `systemd-oomd` policy and
+  application containment, with the same conflict rule. Override them with drop-ins under `/etc/systemd/`.
+- `/usr/bin/mirroros-launch`: opens an application outside the session, so that low memory closes it first. Use it in
+  personal shortcuts too: `mirroros-launch -- <command>`.
+- `/usr/share/mirroros/hardware/crash-watch` and `/etc/systemd/user/mirroros-crash-watch.service`: notices for memory
+  kills and crashes, with the same conflict rule. The service begins at the next graphical login.
+- `/usr/lib/modprobe.d/60-mirroros-gpu-memory.conf`, only with integrated graphics and enough RAM: how much memory the GPU
+  may use, with the same conflict rule. `system/boot-splash` rebuilds the boot image when it changes or is withdrawn, and
+  it takes effect at the next boot.
+- `/etc/fstab`, only with a MirrorOS swapfile: the installer's exact swap line gains `noauto`, and the previous file is
+  kept as `/etc/fstab.mirroros-backup`. An edited line is reported and kept, and the step continues. The service and
+  drop-ins are tracked files. See [Hibernation swapfile](hardware.md#hibernation-swapfile).
 - `/usr/share/plymouth/themes/mirroros/`, `/etc/plymouth/plymouthd.conf` and
   `/etc/mkinitcpio.conf.d/90-mirroros-plymouth.conf`: the static Plymouth theme, its selection and the hook
   drop-in; the boot entry gains `quiet splash`. See
@@ -555,7 +573,8 @@ boot loader are ignored. The ESP must be mounted at `/boot`.
 
 Only `quiet` and `splash` are appended; root, subvolume, zswap and resume parameters keep their values. The
 systemd-boot fallback entry keeps the base command line and is the menu path without the splash. Boot images are
-regenerated with `mkinitcpio -p linux` only when a managed input changed or an earlier regeneration is still pending
+regenerated with `mkinitcpio -p linux` only when a managed input changed, including the GPU memory limit of
+`system/memory`, or an earlier regeneration is still pending
 in `/var/lib/mirroros/configure/boot-splash.state`. Completion is
 recorded only after the effective parameters, the referenced boot files and the theme inside each normal boot image
 are checked; a failed or interrupted regeneration stays pending and is retried by the next run. Configure never

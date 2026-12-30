@@ -496,7 +496,7 @@ Panel {
   }
 
   function openAdvanced() {
-    Quickshell.execDetached(["uwsm", "app", "--", "pavucontrol"])
+    Quickshell.execDetached(["mirroros-launch", "--", "pavucontrol"])
     close()
   }
 

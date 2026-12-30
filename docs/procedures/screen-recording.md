@@ -91,6 +91,7 @@ shortcut keys from the take's input data.
   stays in its take folder, outside History.
 - **Custom pinch gesture:** if your Hyprland configuration binds one, live zoom ends with a `hyprctl reload`, which can
   discard runtime state such as the display mirror. MirrorOS sets no pinch gesture. This path was not tested.
+- **Low memory:** a recording runs as an application, so `systemd-oomd` can close it under memory pressure.
 - **Virtual machine:** direct capture worked on the reference VM's virtio-gpu with CPU encoding, tested with the backend
   alone. If it fails on another virtual GPU, use `reel start --target portal`. Neither a full Reel take nor the portal
   route was tested in the VM.

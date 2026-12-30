@@ -180,7 +180,7 @@ copy_entry() {
 
 launch_open_target() {
   local target="$1" handler
-  local launcher=(xdg-open)
+  local launcher=(mirroros-launch -- xdg-open)
   # Only database/file preparation is serialized; an external app must never hold the history lock.
   flock -u 9 || return 1
   exec 9>&-
@@ -188,7 +188,7 @@ launch_open_target() {
     handler=$(timeout --kill-after=2s 10s xdg-mime query default text/plain < /dev/null) || return 1
     [[ "$handler" == *.desktop && "$handler" != -* && "$handler" != */* && "$handler" != *:* &&
        "$handler" != *$'\n'* && "$handler" != *$'\r'* ]] || return 1
-    launcher=(uwsm app -t service -- "$handler")
+    launcher=(mirroros-launch -t service -- "$handler")
   fi
   timeout --kill-after=2s 10s "${launcher[@]}" "$target" < /dev/null
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# files-cwd with a fake /proc tree and fake hyprctl, tmux and uwsm; no compositor or terminal is used.
+# files-cwd with a fake /proc tree and fake hyprctl, tmux and mirroros-launch; no compositor or terminal is used.
 
 setup() {
   FILES_CWD="$BATS_TEST_DIRNAME/../../../../capabilities/desktop/files/files-cwd"
@@ -22,9 +22,9 @@ printf 'tmux %s\n' "$*" >> "$CALLS"
 [[ "${TMUX_UNREACHABLE:-0}" != 1 ]] || exit 1
 printf '%s\n' "$TMUX_PANE_PATH"
 EOF
-  cat > "$TEST_DIR/bin/uwsm" <<'EOF'
+  cat > "$TEST_DIR/bin/mirroros-launch" <<'EOF'
 #!/usr/bin/bash
-printf 'uwsm %s\n' "$*" >> "$CALLS"
+printf 'mirroros-launch %s\n' "$*" >> "$CALLS"
 EOF
   chmod 0755 "$TEST_DIR/bin/"*
   export PATH="$TEST_DIR/bin:$PATH"
@@ -119,14 +119,14 @@ children() {
   [ "$output" = "$HOME" ]
 }
 
-@test "without --print Strata opens through uwsm with the directory as one argument" {
+@test "without --print Strata opens through mirroros-launch with the directory as one argument" {
   mkdir -p "$TEST_DIR/work dir"
   process 100 "$TEST_DIR/exe/foot" 100 0 -1
   children 100 100 200
   process 200 "$TEST_DIR/exe/zsh" 200 34817 200 "$TEST_DIR/work dir"
   run "$FILES_CWD"
   [ "$status" -eq 0 ]
-  grep -qxF "uwsm app -- strata $TEST_DIR/work dir" "$CALLS"
+  grep -qxF "mirroros-launch -- strata $TEST_DIR/work dir" "$CALLS"
   run "$FILES_CWD" --unknown
   [ "$status" -eq 2 ]
 }

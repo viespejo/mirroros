@@ -180,9 +180,9 @@ end) -- [O]
 
 -- Recording. The CTRL + ALT chords are globally reserved. Physical keys and
 -- hold semantics follow Reel bin/reel-binds.lua (0d8ed4d, MIT).
-bind("recording.toggle", "ALT + PRINT", "Start or stop screen recording", dsp.exec_cmd("reel toggle"))
+bind("recording.toggle", "ALT + PRINT", "Start or stop screen recording", dsp.exec_cmd("mirroros-launch -- reel toggle"))
 bind("recording.pause", "SUPER + ALT + O", "Pause or resume screen recording", dsp.exec_cmd("reel toggle-pause"))
-bind("recording.replay-save", "SUPER + ALT + R", "Save recording replay", dsp.exec_cmd("reel replay save"))
+bind("recording.replay-save", "SUPER + ALT + R", "Save recording replay", dsp.exec_cmd("mirroros-launch -- reel replay save"))
 bind("recording.zoom-in", "CTRL + ALT + code:21", "Zoom recording in", dsp.exec_cmd("reel zoom-in"))
 bind("recording.zoom-out", "CTRL + ALT + code:20", "Zoom recording out", dsp.exec_cmd("reel zoom-out"))
 bind("recording.zoom-reset", "CTRL + ALT + code:19", "Reset recording zoom", dsp.exec_cmd("reel zoom-reset"))
@@ -222,15 +222,15 @@ for _, direction in ipairs({ { "left", 113 }, { "right", 114 }, { "up", 111 }, {
 end
 
 -- Terminal (applications.lua:2; previously the only terminal binding of the managed hyprland.lua).
-bind("terminal.open", "SUPER + RETURN", "Terminal", dsp.exec_cmd("uwsm app -- foot"))
+bind("terminal.open", "SUPER + RETURN", "Terminal", dsp.exec_cmd("mirroros-launch -- foot"))
 
 -- Terminal with tmux (applications.lua:12; Omarchy bin/omarchy-launch-terminal-tmux command).
 bind("terminal.tmux", "SUPER + ALT + RETURN", "Tmux",
-  dsp.exec_cmd("uwsm app -- foot bash -c 'tmux attach || tmux new -s Work'"))
+  dsp.exec_cmd("mirroros-launch -- foot bash -c 'tmux attach || tmux new -s Work'"))
 
 -- File manager (applications.lua:4-5 at origin/quattro 2d33fd59; Story 4.5 DEC-015). Strata; the cwd variant runs the
 -- owned files-cwd command, adapted from Omarchy bin/omarchy-cmd-terminal-cwd.
-bind("files.open", "SUPER + SHIFT + F", "File manager", dsp.exec_cmd("uwsm app -- strata"))
+bind("files.open", "SUPER + SHIFT + F", "File manager", dsp.exec_cmd("mirroros-launch -- strata"))
 bind("files.cwd", "SUPER + ALT + SHIFT + F", "File manager (cwd)",
   dsp.exec_cmd("/usr/share/mirroros/files/files-cwd"))
 
@@ -248,7 +248,7 @@ bind("music.open", "SUPER + SHIFT + ALT + M", "Music", function()
   if window then
     hl.dispatch(dsp.focus({ window = window }))
   else
-    hl.dispatch(dsp.exec_cmd("uwsm app -- foot --app-id=mirroros-cliamp -e cliamp"))
+    hl.dispatch(dsp.exec_cmd("mirroros-launch -- foot --app-id=mirroros-cliamp -e cliamp"))
   end
 end)
 

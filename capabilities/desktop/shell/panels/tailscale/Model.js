@@ -113,7 +113,7 @@ function command(action, user, value) {
 function browserCommand(line) {
   var match = String(line).match(/(?:^|\s)(https:\/\/[^\s<>"']+)(?:\s|$)/)
   // Wait for the opener to start, not for the browser process to exit.
-  return match ? ["uwsm", "app", "-t", "service", "-p", "Type=exec", "--", "xdg-open", match[1]] : []
+  return match ? ["mirroros-launch", "-t", "service", "-p", "Type=exec", "--", "xdg-open", match[1]] : []
 }
 
 function discardCommand(runtime) {

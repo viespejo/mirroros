@@ -95,7 +95,7 @@ for load = 1, 2 do
     assert(queries == 3 and #events == 3)
     for _, index in ipairs({ 1, 3 }) do
       assert(events[index].kind == 'exec')
-      assert(events[index].command == 'uwsm app -- foot --app-id=mirroros-cliamp -e cliamp')
+      assert(events[index].command == 'mirroros-launch -- foot --app-id=mirroros-cliamp -e cliamp')
     end
     assert(events[2].kind == 'focus' and events[2].args.window == window)
   end
@@ -443,9 +443,9 @@ test('recording bindings export their actions and stop held pan without launchin
   const checked = load('recording-actions');
   assert.equal(checked.status, 0, checked.stderr);
   for (const [id, key, command] of [
-    ['toggle', 'ALT + PRINT', 'reel toggle'],
+    ['toggle', 'ALT + PRINT', 'mirroros-launch -- reel toggle'],
     ['pause', 'SUPER + ALT + O', 'reel toggle-pause'],
-    ['replay-save', 'SUPER + ALT + R', 'reel replay save'],
+    ['replay-save', 'SUPER + ALT + R', 'mirroros-launch -- reel replay save'],
     ['zoom-in', 'CTRL + ALT + code:21', 'reel zoom-in'],
     ['zoom-out', 'CTRL + ALT + code:20', 'reel zoom-out'],
     ['zoom-reset', 'CTRL + ALT + code:19', 'reel zoom-reset'],
@@ -514,7 +514,7 @@ test('dropdown console seeds only empty creations and refits to its visible moni
     events['workspace.created']({ name = 'special:qconsole', is_empty = false })
     assert(#commands == 0)
     events['workspace.created']({ name = 'special:qconsole', is_empty = true })
-    assert(#commands == 1 and commands[1][1] == 'uwsm app -- foot tmux new-session -A -s qconsole')
+    assert(#commands == 1 and commands[1][1] == 'mirroros-launch -- foot tmux new-session -A -s qconsole')
     assert(commands[1][2] == 'special:qconsole silent')
     workspace = { name = 'special:qconsole', visible = true, monitor = monitor }
     active = other
@@ -582,8 +582,8 @@ test('shell actions call existing IPC functions of the installed shell', { skip:
     assert.ok(match, action);
     assert.match(sources[match[1]], new RegExp(`function ${match[2]}\\(`), action);
   }
-  for (const binding of bindings.filter(b => b.action.startsWith('uwsm ')))
-    assert.match(binding.action, /^uwsm app -- (foot( |$)|strata$)/);
+  for (const binding of bindings.filter(b => b.action.startsWith('mirroros-launch ')))
+    assert.match(binding.action, /^mirroros-launch -- (foot( |$)|strata$|reel (toggle|replay save)$|\/usr\/share\/mirroros\/screenshot\/(screenshot|color|ocr)$)/);
 });
 
 test('the theme picker chord opens the theme IPC and appears in help', { skip: !lua && 'no Lua interpreter' }, () => {
@@ -606,7 +606,7 @@ test('the emoji picker chord toggles the shell emoji IPC and keeps the world clo
 });
 
 test('file manager bindings open Strata and the owned working-directory command', { skip: !lua && 'no Lua interpreter' }, () => {
-  assert.equal(byChord.get('SHIFT+SUPER+F').action, 'uwsm app -- strata');
+  assert.equal(byChord.get('SHIFT+SUPER+F').action, 'mirroros-launch -- strata');
   assert.equal(byChord.get('SHIFT+SUPER+F').description, 'File manager');
   assert.equal(byChord.get('ALT+SHIFT+SUPER+F').action, '/usr/share/mirroros/files/files-cwd');
   assert.equal(byChord.get('ALT+SHIFT+SUPER+F').description, 'File manager (cwd)');
@@ -641,7 +641,7 @@ test('clipboard bindings export the five approved actions and deliver before per
 
 test('screenshot bindings register neutral capture and the existing Capture menu route before personal layers', { skip: !lua && 'no Lua interpreter' }, () => {
   for (const keys of ['PRINT', 'ALT+CTRL+SUPER+C']) {
-    assert.equal(byChord.get(keys).action, '/usr/share/mirroros/screenshot/screenshot');
+    assert.equal(byChord.get(keys).action, 'mirroros-launch -- /usr/share/mirroros/screenshot/screenshot');
     assert.equal(byChord.get(keys).description, 'Screenshot');
   }
   assert.equal(byChord.get('CTRL+SUPER+C').action, 'qs ipc -p /usr/share/mirroros/shell call menu open capture');
@@ -651,7 +651,7 @@ test('screenshot bindings register neutral capture and the existing Capture menu
     ['SUPER+PRINT', 'SUPER + PRINT', 'color', 'Color'],
     ['ALT+SUPER+PRINT', 'SUPER + ALT + PRINT', 'ocr', 'Text'],
   ]) {
-    assert.equal(byChord.get(chord).action, `/usr/share/mirroros/screenshot/${command}`);
+    assert.equal(byChord.get(chord).action, `mirroros-launch -- /usr/share/mirroros/screenshot/${command}`);
     assert.equal(byChord.get(chord).description, description);
     assert.ok(loaded.registry.split('\n').includes(`screenshot.${command}\t${keys}\t${description}`));
   }

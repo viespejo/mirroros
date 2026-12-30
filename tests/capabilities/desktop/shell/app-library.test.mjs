@@ -89,5 +89,5 @@ test('desktop visibility filters still apply independently of launcher policy', 
   assert.equal(isHiddenEntry({ ...root, desktopHiddenEntryIds: {} }, { id: 'vendor-hidden' }), false);
   assert.equal(isHiddenEntry({ ...root, desktopHiddenEntryIds: {} }, { id: 'uuctl' }), true);
   assert.match(source, /AppSearch.sortedEntries\(values, query, function\(entry\) \{ return root.isHiddenEntry\(entry\) \}\)/);
-  assert.match(source, /Quickshell.execDetached\(\["uwsm", "app", "--", id \+ "\.desktop"\]\)/);
+  assert.match(source, /Quickshell.execDetached\(\["mirroros-launch", "--", id \+ "\.desktop"\]\)/);
 });

@@ -532,7 +532,11 @@ Item {
           maximumLineCount: card.bodyLines
           elide: Text.ElideRight
           // Second gate: Markup already drops anchors it will not vouch for.
-          onLinkActivated: function(url) { card.linkOpened(); Security.openExternalUrl(url) }
+          onLinkActivated: function(url) {
+            card.linkOpened()
+            var safe = Security.safeExternalUrl(url)
+            if (safe) Quickshell.execDetached(["mirroros-launch", "--", "xdg-open", safe])
+          }
         }
       }
     }

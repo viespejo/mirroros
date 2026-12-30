@@ -1,0 +1,4 @@
+# Compressed swap in RAM; the installer also lists it because the first boot needs it.
+zram-generator extra
+# Reads journal records for the memory kill and crash notices.
+jq extra

@@ -5,7 +5,7 @@
 # mode, and keyboard help rows/dispatch.
 #
 # Synthetic data only. The menu-only fixture runs with fake `hyprctl`,
-# `busctl`, `uwsm`, `systemctl`, `reel`, `qs` and (variant locker) `hyprlock` first in ITS
+# `busctl`, `uwsm`, `mirroros-launch`, `systemctl`, `reel`, `qs` and (variant locker) `hyprlock` first in ITS
 # PATH, so no compositor state, logind call or session action is touched, and
 # MIRROROS_SHELL_SESSION_DRY_RUN records dispatch instead of executing it.
 # No keyboard or pointer input is injected.
@@ -71,11 +71,11 @@ EOF
 cat >"$bin/uwsm" <<EOF
 #!/bin/sh
 [ "\$1" = check ] && [ "\$2" = is-active ] && exit 0
-if [ "\$1" = app ]; then
-    printf '%s\\n' "\$@" >"$fake/uwsm-app.log"
-    exit 0
-fi
 exit 1
+EOF
+cat >"$bin/mirroros-launch" <<EOF
+#!/bin/sh
+printf '%s\\n' "\$@" >"$fake/launch.log"
 EOF
 cat >"$bin/systemctl" <<EOF
 #!/bin/sh
@@ -310,10 +310,10 @@ ipc open capture >/dev/null
 check "capture: a reopened idle menu resets the label" "$(field 's.labels[2]')" 'Screen recording'
 ipc close >/dev/null
 
-# About dispatch uses the fake uwsm; no Foot window is started by the fixture.
+# About dispatch uses the fake mirroros-launch; no Foot window is started by the fixture.
 ipc open system.about >/dev/null
-about_argv=$'app\n--\nfoot\n--app-id=mirroros-about\n-e\n/usr/share/mirroros/utilities/about'
-check "dispatch: About uses fixed Foot argv" "$(expected="$about_argv" wait_for cat "$fake/uwsm-app.log" 2>/dev/null)" "$about_argv"
+about_argv=$'--\nfoot\n--app-id=mirroros-about\n-e\n/usr/share/mirroros/utilities/about'
+check "dispatch: About uses fixed Foot argv" "$(expected="$about_argv" wait_for cat "$fake/launch.log" 2>/dev/null)" "$about_argv"
 
 # Dispatch (dry-run): only available session actions are recorded.
 dispatched() { node -e 'const fs=require("fs");console.log(fs.readFileSync(process.argv[1],"utf8").trim().split("\n").filter(Boolean).map(l=>{const o=JSON.parse(l);return o.action+":"+o.argv.join(" ")}).join("|"))' "$dry"; }

@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-# fprintd command-line tools and uwsm for the fingerprint commands; enrolled prints live in a fixture file.
+# fprintd command-line tools and mirroros-launch for the fingerprint commands; enrolled prints live in a fixture file.
 set -Eeuo pipefail
 name=${0##*/}
 printf '%s %s\n' "$name" "$*" >> "$CFG_TEST_CALLS"
@@ -25,6 +25,6 @@ case "$name" in
     [[ "${HW_DELETE_FAIL:-0}" == 0 ]] || exit 1
     rm -f -- "$prints"
     printf 'Fingerprints of user %s deleted on Synaptics Sensors.\n' "$1" ;;
-  uwsm) ;;
+  mirroros-launch) ;;
   *) exit 97 ;;
 esac

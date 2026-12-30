@@ -1,0 +1,14 @@
+# managed by MirrorOS configure
+[Unit]
+Description=MirrorOS memory kill and crash notices
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Slice=session.slice
+ExecStart=/usr/share/mirroros/hardware/crash-watch
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

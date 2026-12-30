@@ -617,7 +617,7 @@ Panel {
   Process {
     id: portalProc
     // Fixed HTTP URL: let the browser handle the redirect without trusting portal input.
-    command: ["uwsm", "app", "--", "xdg-open", Model.captivePortalUrl]
+    command: ["mirroros-launch", "--", "xdg-open", Model.captivePortalUrl]
     onExited: function(exitCode) {
       if (exitCode === 0) root.close()
       else root.portalError = "Could not open a web browser"
@@ -627,7 +627,7 @@ Panel {
   // MirrorOS: enterprise networks and anything beyond the panel go through
   // nmtui in the terminal.
   function openAdvanced() {
-    Quickshell.execDetached(["uwsm", "app", "--", "foot", "-e", "nmtui"])
+    Quickshell.execDetached(["mirroros-launch", "--", "foot", "-e", "nmtui"])
     close()
   }
 
@@ -854,7 +854,7 @@ Panel {
 
     if (provider === "Custom") {
       dismissDnsConfirmation()
-      Quickshell.execDetached(["uwsm", "app", "--", "foot", "-e", "bash", "-c", root.customDnsScript,
+      Quickshell.execDetached(["mirroros-launch", "--", "foot", "-e", "bash", "-c", root.customDnsScript,
         "network-dns", root.dnsTool, root.dnsTargetUuid])
       root.close()
       return
@@ -923,7 +923,7 @@ Panel {
   // closes the panel; the wrapper reports Connected, Cancelled or Failed.
   function connectVpn(uuid) {
     if (vpnActionFor(vpnProfileFor(uuid)) !== "connect") return
-    Quickshell.execDetached(["uwsm", "app", "--", "foot", "-e", "bash", "-c", Model.vpnConnectScript, "vpn-connect", "/usr/share/mirroros/hardware/vpn-connect", uuid])
+    Quickshell.execDetached(["mirroros-launch", "--", "foot", "-e", "bash", "-c", Model.vpnConnectScript, "vpn-connect", "/usr/share/mirroros/hardware/vpn-connect", uuid])
     root.close()
   }
 

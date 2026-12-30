@@ -146,7 +146,7 @@ test('builds argv for every action and never starts a shell or invokes sudo or p
   for (const [action, expected] of Object.entries(commands))
     assert.deepEqual(plain(model.command(action, 'tester', '100.64.0.10')), expected);
   assert.deepEqual(plain(model.command('allow', '../invalid')), []);
-  assert.deepEqual(plain(model.browserCommand('  https://login.example.test/a?x=1&y=2')), ['uwsm', 'app', '-t', 'service', '-p', 'Type=exec', '--', 'xdg-open', 'https://login.example.test/a?x=1&y=2']);
+  assert.deepEqual(plain(model.browserCommand('  https://login.example.test/a?x=1&y=2')), ['mirroros-launch', '-t', 'service', '-p', 'Type=exec', '--', 'xdg-open', 'https://login.example.test/a?x=1&y=2']);
   assert.deepEqual(plain(model.browserCommand('file:///etc/passwd')), []);
   assert.doesNotMatch(widget + read('panels/tailscale/Model.js'), /\b(pkexec|sudo|bash)\b|--accept-routes/);
   assert.match(widget, /interval: 15000[\s\S]*Could not get a Tailscale login link/);

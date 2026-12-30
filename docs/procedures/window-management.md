@@ -79,7 +79,7 @@ Scrolling width and bracket shortcuts do nothing outside scrolling.
 ## Dropdown console and distraction-free desktop
 
 The console opens over the current workspace as a dimmed, top-anchored overlay spanning the full usable
-width and 65% of the usable height, even with one window. On first creation it launches `uwsm app -- foot tmux new-session -A -s qconsole`. It refits when the monitor
+width and 65% of the usable height, even with one window. On first creation it launches `mirroros-launch -- foot tmux new-session -A -s qconsole`. It refits when the monitor
 changes, is separate from the scratchpad, and has no bar integration.
 
 Hiding the bar releases its exclusive zone. A shell-owned runtime flag keyed to the Wayland socket

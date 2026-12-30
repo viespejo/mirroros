@@ -6,7 +6,7 @@ chrome_session_fixture() {
   export PATH="$CHROME_TEST_DIR/bin:$PATH"
   mkdir "$CHROME_TEST_DIR/bin"
   install -m 0755 "$fixtures/session-command" "$CHROME_TEST_DIR/bin/session-command"
-  for command in pacman sudo nm-online busctl notify-send mirroros-notification-send uwsm chrome-channel build-chrome; do
+  for command in pacman sudo nm-online busctl notify-send mirroros-notification-send mirroros-launch chrome-channel build-chrome; do
     ln -s session-command "$CHROME_TEST_DIR/bin/$command"
   done
   cp "$BATS_TEST_DIRNAME/../../../../capabilities/desktop/browser/"{chrome-update,chrome-update-check} "$CHROME_TEST_DIR/bin/"

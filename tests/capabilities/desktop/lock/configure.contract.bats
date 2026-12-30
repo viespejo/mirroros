@@ -166,9 +166,9 @@ lock_packaged_unit() {
   cmp "$BATS_TEST_DIRNAME/hyprlock-legacy.conf" "$CFG_TEST_DIR/personal-lock"
 }
 
-@test "the drop-in only adds ignorable marker cleanup and a shell reread before the packaged command" {
+@test "the drop-in only adds the session slice, OOM score, ignorable marker cleanup and a shell reread before the packaged command" {
   local dropin="$BATS_TEST_DIRNAME/../../../../capabilities/desktop/lock/systemd/10-mirroros.conf"
-  [ "$(grep -vE '^(#|$)' "$dropin")" = $'[Service]\nExecStartPre=-/usr/bin/rm -f %t/mirroros-shell-locked\nExecStartPre=-/usr/bin/qs ipc -p /usr/share/mirroros/shell call notifications lockChanged' ]
+  [ "$(grep -vE '^(#|$)' "$dropin")" = $'[Service]\nSlice=session.slice\nOOMScoreAdjust=100\nExecStartPre=-/usr/bin/rm -f %t/mirroros-shell-locked\nExecStartPre=-/usr/bin/qs ipc -p /usr/share/mirroros/shell call notifications lockChanged' ]
   command -v systemd-analyze > /dev/null || skip 'systemd-analyze is not installed'
   mkdir -p "$CFG_TEST_DIR/units/hypridle.service.d"
   printf '[Unit]\nPartOf=graphical-session.target\nAfter=graphical-session.target\n[Service]\nExecStart=/usr/bin/true\n' \

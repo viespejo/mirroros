@@ -68,6 +68,14 @@ A successful file/package postcondition does
 not establish graphical, clipboard or Tmux/Pi key-path acceptance on a new guest;
 those checks remain attended runtime verification.
 
+## Application launcher
+
+`mirroros-launch` is independently written and delivered to `/usr/bin/mirroros-launch`; an unknown file at that path is a
+conflict. It takes the arguments of `uwsm app`, raises its OOM score adjustment to 200 when it is lower, and runs
+`uwsm app`. This step delivers it because it runs before the steps whose shortcuts, panels and commands use it. The
+reason is in [ADR 0057](../../../docs/adr/0057-memory-policy-by-installed-ram.md) and the
+[memory sources](../../system/memory/sources.md#session-protection).
+
 ## Terminal preference for desktop entries
 
 Configure manages `~/.config/xdg-terminals.list` with the single entry

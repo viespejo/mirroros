@@ -17,6 +17,8 @@ readonly BS_MKINITCPIO=/etc/mkinitcpio.conf
 readonly BS_DROPINS=/etc/mkinitcpio.conf.d
 readonly BS_HOOKS_DROPIN=/etc/mkinitcpio.conf.d/90-mirroros-plymouth.conf
 readonly BS_STATE=/var/lib/mirroros/configure/boot-splash.state
+# Delivered or withdrawn by system/memory, which runs earlier; the modconf hook copies it into the images.
+readonly BS_GPU_LIMIT=/usr/lib/modprobe.d/60-mirroros-gpu-memory.conf
 # systemd-boot structures written by the installation engine (contracts/installation-engine.md, "Boot").
 readonly BS_LOADER=/boot/loader/loader.conf
 readonly BS_ENTRY=/boot/loader/entries/mirroros.conf
@@ -222,7 +224,8 @@ bs_cmdline_apply() {
   cfg_changed
 }
 
-# The identity of every managed regeneration input, as delivered.
+# The identity of every managed regeneration input, as delivered. Without a GPU memory limit there is no line for it, so
+# its delivery and its withdrawal both change the identity, and systems that never had one keep theirs.
 bs_identity() {
   local path
   {
@@ -230,6 +233,7 @@ bs_identity() {
     for path in "$BS_THEME/mirroros.plymouth" "$BS_THEME/mirroros.script" "$BS_DAEMON" "$BS_HOOKS_DROPIN" "$BS_IMAGE"; do
       printf '%s %s\n' "$path" "$(bs_digest "$path")"
     done
+    if bs_regular "$BS_GPU_LIMIT"; then printf '%s %s\n' "$BS_GPU_LIMIT" "$(bs_digest "$BS_GPU_LIMIT")"; fi
     printf 'cmdline %s\n' "$BS_NEW_CMDLINE"
   } | sha256sum | cut -d' ' -f1
 }

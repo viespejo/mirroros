@@ -5,8 +5,11 @@
 -- Find registered ids and shortcuts in /usr/share/mirroros/hypr/shell-bindings.lua and
 -- /usr/share/mirroros/hypr/window-bindings.lua. Reload Hyprland and check hyprctl configerrors.
 --
+-- Open applications with "mirroros-launch -- <command>": without it an application runs as part of the session, and
+-- low memory can close the session instead of the application.
+--
 -- Add a shortcut (choose a free chord):
--- MirrorOSKeys.bind("personal.open-editor", "SUPER + E", "Open editor", hl.dsp.exec_cmd("foot -e nvim"))
+-- MirrorOSKeys.bind("personal.open-editor", "SUPER + E", "Open editor", hl.dsp.exec_cmd("mirroros-launch -- foot -e nvim"))
 --
 -- Replace an existing action (the original shortcut and options remain unchanged):
 -- MirrorOSKeys.replace("menu.apps", "Open my launcher", hl.dsp.exec_cmd("my-launcher"))

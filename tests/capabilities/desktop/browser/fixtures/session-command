@@ -7,7 +7,7 @@ case "$command" in
   nm-online) [[ ${CHROME_OFFLINE:-0} == 0 ]] ;;
   busctl) printf 'b true\n' ;;
   notify-send) printf '%s\n' "${CHROME_ACTION:-}" ;;
-  mirroros-notification-send|uwsm) ;;
+  mirroros-notification-send|mirroros-launch) ;;
   chrome-channel)
     case "${CHROME_CHANNEL_STATUS:-0}" in
       10|11) printf '%s\n' "${CHROME_CAUSE:-channel unavailable}" >&2; exit "$CHROME_CHANNEL_STATUS" ;;

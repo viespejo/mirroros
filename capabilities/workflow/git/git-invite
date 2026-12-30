@@ -28,4 +28,4 @@ if email=$(git config --global --get user.email 2>/dev/null) && [[ -n "$email" ]
 action=$(notify-send --wait -u critical -A setup="Set up" "Git identity" \
   "Set your name and email for Git commits.") || exit 0
 [[ $action == setup ]] || exit 0
-exec uwsm app -- foot -e /usr/share/mirroros/git/mirroros-setup-git
+exec mirroros-launch -- foot -e /usr/share/mirroros/git/mirroros-setup-git

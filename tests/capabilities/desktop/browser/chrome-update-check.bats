@@ -13,7 +13,7 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$(< "$OFFERED")" = "$CHROME_VERSION" ]
   grep -F "notify-send --wait -u critical -A default=Update Chrome $CHROME_VERSION available" "$CHROME_TEST_DIR/calls"
-  grep -Fx 'uwsm app -- foot -e /usr/share/mirroros/browser/chrome-update' "$CHROME_TEST_DIR/calls"
+  grep -Fx 'mirroros-launch -- foot -e /usr/share/mirroros/browser/chrome-update' "$CHROME_TEST_DIR/calls"
   run bash "$CHECK"
   [ "$status" -eq 0 ]
   [ "$(grep -c '^notify-send ' "$CHROME_TEST_DIR/calls")" -eq 1 ]

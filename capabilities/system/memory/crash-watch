@@ -1,0 +1,183 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Announces memory kills and crashes of this user's programs. Event selection and application names are adapted from
+# Omarchy's omarchy-crash-watch (MIT); see sources.md. Journal fields are data: they are only compared or displayed.
+set -Eeuo pipefail
+
+sender=/usr/share/mirroros/shell/notifications/mirroros-notification-send
+
+# Message IDs from systemd/sd-messages.h.
+readonly COREDUMP_ID=fc2e22bc6ee647b6b90729ab34a250b1
+readonly OOMD_KILL_ID=d989611b15e44c9dbf31e3c81256e4ed
+readonly KERNEL_KILL_ID=fe6faa94e7774663a0da52717891d8ef
+
+readonly REPEAT_SECONDS=60   # at most one notice per application in this time
+readonly HOLD_SECONDS=5      # a crash waits this long for a related memory kill or the end of the session
+readonly KILL_SECONDS=15     # crashes this soon after a memory kill belong to it
+readonly DELIVERY_SECONDS=60 # a crashed shell takes the notification server with it, so sending is retried
+
+declare -A last_sent=()
+crashes=() # <due> <crash time> <pid> <name>, separated by tabs
+notices=() # <deadline> <glyph> <name> <headline> <body>, separated by tabs
+last_kill=0
+
+crash_watch_now() { printf '%s\n' "$EPOCHSECONDS"; }
+
+# Emits <kind> <unit> <time> <pid> <executable> <command> for each event, with "-" for a missing or non-text field.
+# The trusted fields prove the origin: systemd-coredump runs in its own system slice, and only the user manager runs in
+# the user's init.scope. Other processes of the user cannot set them.
+crash_watch_events() {
+  journalctl --follow --lines=0 --output=json "_UID=$UID" \
+    "MESSAGE_ID=$COREDUMP_ID" "MESSAGE_ID=$OOMD_KILL_ID" "MESSAGE_ID=$KERNEL_KILL_ID" | crash_watch_fields
+}
+
+crash_watch_fields() {
+  jq --unbuffered -r --arg uid "$UID" --arg core "$COREDUMP_ID" --arg oomd "$OOMD_KILL_ID" --arg kernel "$KERNEL_KILL_ID" '
+    def field: if type == "string" then gsub("[[:cntrl:]]"; "") | .[0:512] else "" end | if . == "" then "-" else . end;
+    select(._UID == $uid)
+    | (if .MESSAGE_ID == $core and ._SYSTEMD_SLICE == "system-systemd\\x2dcoredump.slice" then "crash"
+       elif ._SYSTEMD_USER_UNIT != "init.scope" then empty
+       elif .MESSAGE_ID == $oomd then "oomd"
+       elif .MESSAGE_ID == $kernel then "kernel"
+       else empty end) as $kind
+    | [$kind, (.USER_UNIT | field), (.COREDUMP_TIMESTAMP // .__REALTIME_TIMESTAMP | field), (.COREDUMP_PID | field),
+       (.COREDUMP_EXE | field), (.COREDUMP_COMM | field)]
+    | join("\t")'
+}
+
+# Notice bodies are markup and link URLs, so a name keeps neither markup characters nor slashes.
+crash_watch_clean() {
+  local name=${1//[[:cntrl:]<>&\/]/}
+  name=${name:0:60}
+  if [[ -z "${name//[[:space:].-]/}" ]]; then name='Unknown program'; fi
+  printf '%s\n' "$name"
+}
+
+# The Name of the desktop entry behind a unit, or the most readable part of the unit name. Launchers name units
+# app-[<launcher>-]<id>-<random>.scope or app-[<launcher>-]<id>@<random>.service and escape hyphens inside <id>.
+crash_watch_unit_name() {
+  local id=${1%.*} dir candidate name
+  local -a dirs
+  id=${id%%@*}
+  case "$id" in
+    tmux-spawn-*) printf 'tmux\n'; return 0 ;;
+    app-*)
+      if [[ "$id" =~ ^(.+)-([0-9a-f]{8}|[0-9]+)$ ]]; then id=${BASH_REMATCH[1]}; fi
+      id=${id##*-}
+      id=$(systemd-escape --unescape -- "$id" 2>/dev/null) || id=''
+      ;;
+  esac
+  if [[ -n "$id" && "$id" != */* ]]; then
+    IFS=: read -ra dirs <<< "${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    for dir in "${dirs[@]}"; do
+      for candidate in "$id" "${id%-stable}"; do
+        [[ -f "$dir/applications/$candidate.desktop" ]] || continue
+        name=$(awk '/^\[/ { entry = ($0 == "[Desktop Entry]") } entry && sub(/^Name[ \t]*=[ \t]*/, "") { print; exit }' \
+          "$dir/applications/$candidate.desktop") || name=''
+        if [[ -n "$name" ]]; then crash_watch_clean "$name"; return 0; fi
+      done
+    done
+    if [[ "$id" == *.*.* ]]; then id=${id##*.}; fi
+  fi
+  crash_watch_clean "$id"
+}
+
+# True when the kernel killed one process and the unit keeps running, as terminals and tmux panes do.
+crash_watch_unit_survived() {
+  local state
+  state=$(systemctl --user show --property=OOMPolicy --property=ActiveState -- "$1" 2>/dev/null) || return 1
+  [[ $'\n'"$state"$'\n' == *$'\nOOMPolicy=continue\n'* && $'\n'"$state"$'\n' == *$'\nActiveState=active\n'* ]]
+}
+
+crash_watch_session_active() {
+  [[ "$(systemctl --user show --property=ActiveState --value graphical-session.target 2>/dev/null)" == active ]]
+}
+
+# <crash time>: the record of a kill can arrive after the crash that it caused, so earlier crashes count too.
+crash_watch_after_kill() { (( last_kill && $1 >= last_kill - HOLD_SECONDS && $1 <= last_kill + KILL_SECONDS )); }
+
+# <glyph> <name> <headline> <body>
+crash_watch_queue() {
+  notices+=("$(( $(crash_watch_now) + DELIVERY_SECONDS ))"$'\t'"$1"$'\t'"$2"$'\t'"$3"$'\t'"$4")
+}
+
+# <line from crash_watch_events>
+crash_watch_handle() {
+  local kind unit at pid exe comm name
+  IFS=$'\t' read -r kind unit at pid exe comm <<< "$1"
+  if [[ "$at" =~ ^[1-9][0-9]{6,17}$ ]]; then at=$(( at / 1000000 )); else at=$(crash_watch_now); fi
+  case "$kind" in
+    crash)
+      [[ "$pid" =~ ^[1-9][0-9]{0,9}$ ]] || return 0
+      exe=${exe% (deleted)}
+      # The command name holds at most 15 characters, so the executable is preferred.
+      if [[ "$exe" == /* ]]; then name=${exe##*/}; else name=$comm; fi
+      crashes+=("$(( $(crash_watch_now) + HOLD_SECONDS ))"$'\t'"$at"$'\t'"$pid"$'\t'"$(crash_watch_clean "$name")")
+      ;;
+    oomd | kernel)
+      # A kill is also recorded for the parent slices; only the unit itself is announced.
+      if [[ "$unit" == - || "$unit" == *.slice ]]; then return 0; fi
+      last_kill=$at
+      name=$(crash_watch_unit_name "$unit")
+      if [[ "$kind" == kernel ]] && crash_watch_unit_survived "$unit"; then
+        crash_watch_queue $'\U000F035B' "$name" 'Out of memory' "A process in $name was stopped. $name is still open."
+      else
+        crash_watch_queue $'\U000F035B' "$name" 'Out of memory' "$name was closed."
+      fi
+      ;;
+  esac
+}
+
+# Queues the crashes whose wait is over and sends the queued notices.
+crash_watch_flush() {
+  local now item due at pid name deadline glyph headline body sent
+  local -a pending
+  now=$(crash_watch_now)
+  pending=("${crashes[@]}")
+  crashes=()
+  for item in "${pending[@]}"; do
+    IFS=$'\t' read -r due at pid name <<< "$item"
+    if crash_watch_after_kill "$at"; then continue; fi
+    if (( now < due )); then crashes+=("$item"); continue; fi
+    if ! crash_watch_session_active; then continue; fi
+    crash_watch_queue $'\U000F16A1' "$name" "$name crashed" "Details: coredumpctl info $pid"
+  done
+  pending=("${notices[@]}")
+  notices=()
+  for item in "${pending[@]}"; do
+    IFS=$'\t' read -r deadline glyph name headline body <<< "$item"
+    sent=${last_sent["$name"]:-0}
+    if (( now - sent < REPEAT_SECONDS )); then continue; fi
+    # Only a delivered notice starts the repeat limit.
+    if timeout 5 "$sender" -u critical -g "$glyph" -- "$headline" "$body" 2>/dev/null; then
+      last_sent["$name"]=$now
+    elif (( now < deadline )); then
+      notices+=("$item")
+    else
+      printf 'Notice not delivered: %s: %s\n' "$headline" "$body" >&2
+    fi
+  done
+}
+
+# Reads events from standard input. It wakes up every second only while something is pending.
+crash_watch_main() {
+  local line='' part status
+  local -a wait
+  while true; do
+    wait=()
+    if (( ${#crashes[@]} + ${#notices[@]} )); then wait=(-t 1); fi
+    status=0
+    IFS= read -r "${wait[@]}" part || status=$?
+    line+=$part
+    if (( status == 0 )); then
+      crash_watch_handle "$line"
+      line=''
+    elif (( status <= 128 )); then
+      printf 'The journal stream ended.\n' >&2
+      return 1
+    fi
+    crash_watch_flush
+  done
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then crash_watch_events | crash_watch_main; fi

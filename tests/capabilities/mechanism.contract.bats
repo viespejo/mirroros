@@ -3,11 +3,11 @@ load support
 setup() { cfg_test_setup; }
 teardown() { cfg_test_teardown; }
 
-@test "Music, recording and monitoring follow browser; Git and SSH follow editor; runtime tools follow utilities; Camera follows audio; Tailscale follows VPN; clipboard is step 40 of 46" {
+@test "Music, recording and monitoring follow browser; Git and SSH follow editor; runtime tools follow utilities; Camera follows audio; Tailscale follows VPN; clipboard is step 40 of 47" {
   run bash -c 'source "$1"; printf "%s\n" "${#CFG_STEPS[@]}" "${CFG_STEPS[@]:7:4}" "${CFG_STEPS[@]:14:3}" "${CFG_STEPS[@]:17:2}" "${CFG_STEPS[@]:22:5}" "${CFG_STEPS[@]:27:2}" "${CFG_STEPS[@]:33:2}" "${CFG_STEPS[@]:36:5}"' \
     bash "$CFG_SOURCE_ROOT/capabilities/configure-steps"
   [ "$status" -eq 0 ]
-  [ "$output" = $'46\ndesktop/browser\ndesktop/music\ndesktop/recording\ndesktop/monitoring\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/audio\nsystem/camera\nsystem/vpn\nsystem/tailscale\nsystem/maintenance\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
+  [ "$output" = $'47\ndesktop/browser\ndesktop/music\ndesktop/recording\ndesktop/monitoring\nworkflow/editor\nworkflow/git\nworkflow/ssh\nworkflow/shared-skills\nworkflow/pi\nworkflow/utilities\nworkflow/toolchains\nworkflow/cloud-tools\nworkflow/database-client\nworkflow/agent-tools\nsystem/audio\nsystem/camera\nsystem/vpn\nsystem/tailscale\nsystem/maintenance\ndesktop/compositor/providers/hyprland\ndesktop/screenshot\ndesktop/clipboard\ndesktop/shell' ]
   local apply="$CFG_SOURCE_ROOT/capabilities/desktop/clipboard/apply"
   grep -q 'cfg_user_unit_enable.*graphical-session.target' "$apply"
   ! grep -qE 'cfg_exec|cfg_unit_start|cfg_session_agent_unique|systemctl' "$apply"

@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Opens an application in app-graphical.slice. Takes the arguments of `uwsm app`: [options] -- <command or desktop entry>.
+# Hyprland and the shell run with an OOM score adjustment of 100 and a uwsm scope inherits it from its caller, so an
+# application goes back to 200, the user manager's default: the kernel then closes it before the session (ADR 0057).
+set -Eeuo pipefail
+if (( $(< /proc/self/oom_score_adj) < 200 )); then
+  # A failure must not prevent the launch.
+  { printf '200\n' > /proc/self/oom_score_adj; } 2> /dev/null || :
+fi
+exec uwsm app "$@"

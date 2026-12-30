@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# The monitor-open command with hyprctl, uwsm and notification sender doubles; no window or notice is opened.
+# The monitor-open command with hyprctl, mirroros-launch and notification sender doubles; no window or notice is opened.
 bats_require_minimum_version 1.5.0
 
 setup() {
@@ -24,9 +24,9 @@ case "$1" in
 esac
 STUB
   # As a uwsm scope, the double stays in the foreground while its window is open.
-  cat > "$BATS_TEST_TMPDIR/bin/uwsm" <<'STUB'
+  cat > "$BATS_TEST_TMPDIR/bin/mirroros-launch" <<'STUB'
 #!/usr/bin/bash
-printf 'uwsm %s\n' "$*" >> "$CALLS"
+printf 'mirroros-launch %s\n' "$*" >> "$CALLS"
 [[ -z ${LAUNCH_FAILS:-} ]] || exit 1
 [[ -z ${NO_WINDOW:-} ]] || exit 0
 printf '%s\n' "$$" > "$LAUNCHED"
@@ -57,8 +57,8 @@ open_btop() {
 @test "a closed btop opens once in Foot with its own app id" {
   open_btop
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^uwsm ' "$CALLS")" -eq 1 ]
-  grep -Fxq 'uwsm app -- foot --app-id=mirroros-btop -e btop' "$CALLS"
+  [ "$(grep -c '^mirroros-launch ' "$CALLS")" -eq 1 ]
+  grep -Fxq 'mirroros-launch -- foot --app-id=mirroros-btop -e btop' "$CALLS"
   run ! grep -qE '^hyprctl dispatch|^notice ' "$CALLS"
 }
 
@@ -70,7 +70,7 @@ open_btop() {
   open_btop
   [ "$status" -eq 0 ]
   grep -Fxq 'hyprctl dispatch hl.dsp.focus({ window = "address:0xb70" })' "$CALLS"
-  run ! grep -q '^uwsm ' "$CALLS"
+  run ! grep -q '^mirroros-launch ' "$CALLS"
 }
 
 @test "a request during startup does nothing" {
@@ -94,7 +94,7 @@ open_btop() {
     [ "$status" -eq 1 ]
     [[ "$output" == *'Cannot read the Hyprland client list.'* ]]
   done
-  run ! grep -qE '^uwsm |^hyprctl dispatch' "$CALLS"
+  run ! grep -qE '^mirroros-launch |^hyprctl dispatch' "$CALLS"
 }
 
 @test "a rejected focus is reported without opening another window" {
@@ -103,7 +103,7 @@ open_btop() {
   open_btop
   [ "$status" -eq 1 ]
   [[ "$output" == *'Cannot focus btop: window not found'* ]]
-  run ! grep -q '^uwsm ' "$CALLS"
+  run ! grep -q '^mirroros-launch ' "$CALLS"
 }
 
 @test "a failed launch and a window that never appears are reported" {

@@ -5,7 +5,7 @@ load hardware-support
 # The commands run from an installed copy (0755, side by side) as in /usr/share/mirroros/hardware.
 setup() {
   hardware_setup
-  for tool in fprintd-list fprintd-enroll fprintd-verify fprintd-delete uwsm; do
+  for tool in fprintd-list fprintd-enroll fprintd-verify fprintd-delete mirroros-launch; do
     cp "$CFG_TEST_DIR/bin/fingerprint-tool" "$CFG_TEST_DIR/bin/$tool"
   done
   # Sentinels: the commands must never escalate or change packages or services.
@@ -210,7 +210,7 @@ fp_no_escalation() { ! grep -Eq '^(sudo|pacman|systemctl) ' "$CFG_TEST_CALLS"; }
   [ -e "$XDG_STATE_HOME/mirroros/fingerprint-invited" ]
   grep -qxF 'systemctl --user disable mirroros-fingerprint-invite.service' "$CFG_TEST_CALLS"
   grep -qxF 'notify-send --wait -u critical -h string:mirroros-glyph:󰈷 -A setup=Set up Fingerprint reader Use your fingerprint for sudo and authorization prompts.' "$CFG_TEST_CALLS"
-  grep -qxF 'uwsm app -- foot -e /usr/share/mirroros/hardware/fingerprint-setup' "$CFG_TEST_CALLS"
+  grep -qxF 'mirroros-launch -- foot -e /usr/share/mirroros/hardware/fingerprint-setup' "$CFG_TEST_CALLS"
   : > "$CFG_TEST_CALLS"
   HW_NOTIFY_ACTION=setup run "$FP_DIR/fingerprint-invite"
   [ "$status" -eq 0 ]
@@ -222,7 +222,7 @@ fp_no_escalation() { ! grep -Eq '^(sudo|pacman|systemctl) ' "$CFG_TEST_CALLS"; }
   run "$FP_DIR/fingerprint-invite"
   [ "$status" -eq 0 ]
   grep -q '^notify-send ' "$CFG_TEST_CALLS"
-  ! grep -q '^uwsm ' "$CFG_TEST_CALLS"
+  ! grep -q '^mirroros-launch ' "$CFG_TEST_CALLS"
   [ -e "$XDG_STATE_HOME/mirroros/fingerprint-invited" ]
 }
 
@@ -236,7 +236,7 @@ fp_no_escalation() { ! grep -Eq '^(sudo|pacman|systemctl) ' "$CFG_TEST_CALLS"; }
   rm "$CFG_TEST_DIR/fingerprint-prints"
   HW_FPRINT_LIST_FAIL=1 run "$FP_DIR/fingerprint-invite"
   [ "$status" -eq 0 ]
-  ! grep -Eq '^(notify-send|busctl|uwsm|systemctl) ' "$CFG_TEST_CALLS"
+  ! grep -Eq '^(notify-send|busctl|mirroros-launch|systemctl) ' "$CFG_TEST_CALLS"
   [ ! -e "$XDG_STATE_HOME/mirroros/fingerprint-invited" ]
 }
 

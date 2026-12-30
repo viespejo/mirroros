@@ -179,5 +179,5 @@ provider, is adapted from Omarchy `bin/omarchy-cmd-terminal-cwd` at `origin/quat
 child of the focused window, the session-leader-on-a-pty rule and the `/etc/shells` check. Changes: tmux support, read
 from the terminal's foreground process group so it covers Foot running tmux directly, through the provider's
 `bash -c 'tmux attach || tmux new'` binding, or from the shell (the client's tty selects
-`#{pane_current_path}`); no kitty or Strata/Folio source; it opens Strata with `uwsm app` and has a `--print` mode
+`#{pane_current_path}`); no kitty or Strata/Folio source; it opens Strata with `mirroros-launch` and has a `--print` mode
 for tests. Missing or deleted directories open `$HOME`.

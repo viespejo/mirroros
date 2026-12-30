@@ -33,6 +33,7 @@ test('native wallpaper IPC uses links, fresh scans, outside files and integrated
   mkdirSync(bin)
   writeFileSync(join(bin, 'vipsthumbnail'), '#!/usr/bin/bash\nsleep 0.1\nprintf thumbnail > "${6%[[]*}"\n', { mode: 0o755 })
   writeFileSync(join(bin, 'xdg-open'), '#!/usr/bin/bash\nprintf "%s" "$1" > "$FILE_MANAGER_LOG"\n', { mode: 0o755 })
+  writeFileSync(join(bin, 'mirroros-launch'), '#!/usr/bin/bash\n[[ "$1" == "--" ]] || exit 99\nshift\nexec "$@"\n', { mode: 0o755 })
   const probe = join(dir, 'probe.qml')
   const log = join(dir, 'shell.log')
   writeFileSync(probe, `import QtQuick

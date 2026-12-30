@@ -31,8 +31,8 @@ if [[ -n $address ]]; then
   exit 0
 fi
 
-# uwsm app stays in the foreground for the life of a scope, so it must not hold the script or its lock.
-uwsm app -- foot --app-id=mirroros-btop -e btop 9>&- &
+# mirroros-launch stays in the foreground for the life of a scope, so it must not hold the script or its lock.
+mirroros-launch -- foot --app-id=mirroros-btop -e btop 9>&- &
 launcher=$!
 for ((i = 0; i < 25; i++)); do
   address=$(find_window) || fail 'Cannot read the Hyprland client list.'

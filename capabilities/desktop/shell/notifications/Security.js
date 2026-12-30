@@ -42,10 +42,6 @@ function hostOf(raw) {
   var u=safeHttpUrl(raw), m=u.match(/^https?:\/\/([^/:?#]+)/)
   return m ? m[1] : ''
 }
-function openExternalUrl(raw) {
-  var safe=safeExternalUrl(raw)
-  return safe ? Qt.openUrlExternally(safe) : false
-}
 
 // The omarchy-glyph hint: a few code points for the icon slot.
 function safeGlyph(value) {

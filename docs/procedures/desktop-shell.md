@@ -96,9 +96,9 @@ Later panels follow the same convention. Panel actions run
 owned commands in `/usr/share/mirroros/hardware/` as the session user; see the
 [hardware procedure](hardware.md).
 
-The Bluetooth panel's "Advanced…" action opens `uwsm app -- foot -e bluetoothctl --agent KeyboardDisplay` and closes
+The Bluetooth panel's "Advanced…" action opens `mirroros-launch -- foot -e bluetoothctl --agent KeyboardDisplay` and closes
 the panel; any mouse button on its icon toggles the panel and there is no right-click radio action.
-The network panel's "Advanced…" action opens `uwsm app -- foot -e nmtui` and closes the panel. Enterprise setup
+The network panel's "Advanced…" action opens `mirroros-launch -- foot -e nmtui` and closes the panel. Enterprise setup
 stays in that terminal path; PSKs use the native API. See the hardware procedure for DNS confirmation/trade-offs,
 band states, diagnostics and the browser requirement for captive portals. The plan 02-26 network prototype
 `053e7c3` was a design reference, not promoted code or copied tests; production was re-reviewed against Omarchy
@@ -475,7 +475,7 @@ the notification service for two seconds. The picker deduplicates by basename, f
 does not, reproducing Omarchy's distinction. Links to individual personal images can still differ from their
 saved resolved targets, as in Omarchy.
 
-Install > Style > Background creates the personal directory with `mkdir -p` and opens it with `xdg-open` and fixed
+Install > Style > Background creates the personal directory with `mkdir -p` and opens it with `mirroros-launch -- xdg-open` and fixed
 argv; xdg-utils resolves `inode/directory` through desktop/portal's `/etc/xdg/mimeapps.list` to the file manager
 delivered by `desktop/files` (Strata), and a user association takes precedence. The shell names no file manager
 binary, and no preferences or optional integrations are set by this action. Plan 02-35 confirmed in the reference VM
@@ -603,6 +603,12 @@ migration: move the setting by hand into `bar.widgets.<id>` and delete the `bar.
   caller's session bus; `mirroros-action` bypasses DND by default, while `--app-name` selects ordinary
   named delivery. Put options before `--` to send literal headline and body text. The sender has no
   executable options or wait mode.
+- **Memory kill and crash notices:** `mirroros-crash-watch.service` announces when `systemd-oomd` or the kernel closes
+  something of this user for lack of memory, and when a program crashes. Notices bypass DND and appear at most once per
+  minute and application. A crash notice arrives about 5 seconds later and shows `coredumpctl info <PID>` as text, to
+  run in a terminal. Crashes around a memory kill or at the end of the session show no notice. To check the service, run
+  `journalctl --user -u mirroros-crash-watch.service`. See
+  [memory sources](../../capabilities/system/memory/sources.md#memory-kill-and-crash-notices).
 - **Notification actions:** only live D-Bus notices have sender actions. A live `default` action appears
   as a button with the sender's label. Clicking either that button or the card body invokes the same action
   and closes the card. There is no window or URL fallback. A direct click on a validated inline link opens

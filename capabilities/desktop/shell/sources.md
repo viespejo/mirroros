@@ -331,7 +331,7 @@ serializes theme switches, not independent wallpaper operations.
 personal images come from `$XDG_CONFIG_HOME/mirroros/backgrounds/<resolved-theme-name>/` (fallback `~/.config`).
 The scanner resolves directories before enumeration so catalog paths match the saved real path. `next` scans
 every time and retains all entries; the picker deduplicates by basename, first sorted path wins, as Omarchy does.
-Only Install > Style > Background creates the personal folder and opens it with `xdg-open` (xdg-utils), which
+Only Install > Style > Background creates the personal folder and opens it with `mirroros-launch -- xdg-open` (xdg-utils), which
 resolves `inode/directory` through the `mimeapps.list` owned by `desktop/portal`; the file manager is owned by
 `desktop/files`.
 
@@ -469,6 +469,9 @@ runtime with `install-runtime` and enables the user unit. `apply`, `packages`,
   owner (DEC-023): bounded `on-failure` restarts, journal logging, no Hyprland
   autostart and no supervision script. It does not depend on hypridle or
   hyprlock.
+- The unit runs in `session.slice`, where `systemd-oomd` does not act
+  ([ADR 0057](../../../docs/adr/0057-memory-policy-by-installed-ram.md)). Programs that the user opens from the shell
+  must therefore start through `mirroros-launch`, which places them in `app-graphical.slice`.
 - `polkit-check/polkit-check` (`0755`) and `polkit-check/agents` (`0644`) are
   delivered to `/usr/share/mirroros/polkit/`; `cfg_session_agent_unique` reads
   the source list during configure.

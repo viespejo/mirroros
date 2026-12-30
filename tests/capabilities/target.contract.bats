@@ -376,7 +376,7 @@ target_containers_fixture() {
   local index=0 step
   local -a CFG_STEPS
   source "$CFG_SOURCE_ROOT/capabilities/configure-steps"
-  [ "${#CFG_STEPS[@]}" -eq 46 ]
+  [ "${#CFG_STEPS[@]}" -eq 47 ]
   for step in "${CFG_STEPS[@]}"; do
     index=$((index + 1))
     [[ "$output" == *"== $index/${#CFG_STEPS[@]} $step =="* ]]

@@ -40,11 +40,11 @@ Item {
   property bool settled: false
   onEntryCountChanged: settleTimer.restart()
 
-  // Every entry is launched through uwsm; without it nothing can start.
+  // Every entry is launched through mirroros-launch and uwsm; without them nothing can start.
   property bool uwsmAvailable: true
 
   readonly property string unavailableReason: !root.uwsmAvailable
-    ? "uwsm not found. Install the uwsm package; the launcher starts applications with `uwsm app`."
+    ? "uwsm or mirroros-launch not found. Run configure to install both; the launcher starts applications with them."
     : root.settled && root.entryCount === 0
     ? "No desktop entries found. Install applications that ship .desktop files and check that XDG_DATA_DIRS lists their share directories."
     : ""
@@ -92,14 +92,14 @@ Item {
     else iconIndexScan.running = true
   }
 
-  // Launch through uwsm so each app gets its own systemd scope under
+  // Launch through mirroros-launch (uwsm) so each app gets its own systemd scope under
   // app-graphical.slice. uwsm resolves the entry itself, including
   // Terminal=true entries, which it wraps in the preferred terminal.
   // Keep the .desktop suffix or ids like org.telegram.desktop won't resolve.
   function launch(desktopId) {
     var id = String(desktopId || "")
     if (!id || !root.uwsmAvailable) return
-    Quickshell.execDetached(["uwsm", "app", "--", id + ".desktop"])
+    Quickshell.execDetached(["mirroros-launch", "--", id + ".desktop"])
   }
 
   function normalizeDesktopId(id) {
@@ -170,7 +170,7 @@ Item {
 
   Process {
     id: uwsmCheck
-    command: ["sh", "-c", "command -v uwsm"]
+    command: ["sh", "-c", "command -v uwsm && command -v mirroros-launch"]
     onExited: function(exitCode) { root.uwsmAvailable = exitCode === 0 }
   }
 

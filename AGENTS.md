@@ -15,6 +15,8 @@
 - Create temporary Git worktrees under `${XDG_CACHE_HOME:-~/.cache}/mirroros/worktrees/`, never beside the checkout.
   Tell the user when you create one. When finished, copy any results worth keeping and remove it with
   `git worktree remove`.
+- Open applications from MirrorOS-owned shortcuts, panels and scripts with `mirroros-launch`, never with `uwsm app`
+  directly (ADR 0057). When adding or changing a launch, run `tests/capabilities/desktop/terminal/launch.bats`.
 - Route notifications from MirrorOS-owned processes through the shared MirrorOS notification sender unless
   the caller needs to wait for a user action or dismissal. In that case, use `notify-send --wait` directly
   (for example, the fingerprint invitation service). The shared sender's default application name,

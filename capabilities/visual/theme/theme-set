@@ -94,7 +94,7 @@ apply_chrome() {
     "${command[@]}"
   else
     # A scope waits for Foot, which returns its child command's status.
-    uwsm app -t scope -- foot -e "${command[@]}"
+    mirroros-launch -t scope -- foot -e "${command[@]}"
   fi
 }
 
