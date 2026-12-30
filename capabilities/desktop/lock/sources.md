@@ -104,6 +104,8 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
 - Release `0.9.7-2.6` adds patch 0007. Built on the T14s on 2026-12-30 without privileges, with the same library versions
   as `0.9.7-2.5`; its file list, modes and PAM file match that release. The binary was tried on the Framework 13 Pro
   without installing it, with outputs at scales 2.13 and 1.25, and the maintainer reported that the size looks right.
+  Installed on both laptops on 2026-12-31: password and fingerprint unlock passed, also with the screen off, and the
+  size is right on the T14s with outputs at scales 1.33 and 1.25.
 - `desktop/lock` relies on [system/fingerprint](../../system/fingerprint/sources.md) for `fprintd` and `libfprint`;
   that step precedes it in [configure-steps](../../configure-steps). Configure provides `cmake`,
   `hyprwayland-scanner`, and `patchutils` for the build and `pango` as a runtime dependency, alongside hypridle.

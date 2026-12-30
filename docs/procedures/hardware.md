@@ -332,7 +332,8 @@ uncommitted changes over `09616e1` and Linux 7.3.11. They do not qualify either 
 Attended checks of plan 01-10 on both laptops on 2026-12-30, with Linux 7.3.11, systemd 263-1, hypridle 0.1.8-2 and
 UPower 1.91.6-1. They do not qualify either laptop. The first rows ran on `c0fd2a7`, delivered with maintenance; the
 idle and lock checks on `81e31ac` and the external monitor checks up to `14ce225`, both delivered with configure from
-the checkout. "Maintainer" marks an observation without a journal check.
+the checkout. The last two rows ran on `83d14bc` on 2026-12-31, delivered in the same way, with
+`hyprlock-mirroros 0.9.7-2.6`. "Maintainer" marks an observation without a journal check.
 
 | Check | T14s | Framework |
 | --- | --- | --- |
@@ -351,6 +352,8 @@ the checkout. "Maintainer" marks an observation without a journal check.
 | Open SSH session on battery | Not run | Prevented for 3 minutes; suspended 10 s after it closed |
 | Sleep record on battery | One entry per suspend | One entry per suspend, from a `charge_*` battery |
 | Lid opened with every screen off, external monitor | Screens turn on (maintainer) | Same |
+| Installed `0.9.7-2.6`: password, fingerprint, and fingerprint with the screen off | Passed | Passed |
+| Second configure run | 47 of 47 steps unchanged | Same |
 
 - **Shorter times:** most idle checks used a temporary hypridle configuration with only the times changed (locked screen
   off 10 s, lock 20 s, screen off 40 s, suspend 60 s, retry 15 s). No idle suspend ran at the real 900 seconds, and on
@@ -362,8 +365,10 @@ the checkout. "Maintainer" marks an observation without a journal check.
 - **Limits:** the laptops were woken with the power button, which counts as activity, so a wake without any input is not
   proven. Suspends on battery lasted at most 112 s, too short to measure battery use. A real critical battery level was
   not reached.
-- **Pending:** the installed `hyprlock-mirroros 0.9.7-2.6` on both laptops, a second configure run without changes, and
-  battery use of the Framework during a full night.
+- **Lock size with two outputs:** right on the T14s with the installed `0.9.7-2.6`, at scales 1.33 and 1.25
+  (maintainer). On the Framework it was checked only with the same patch before installing it, at scales 2.13 and 1.25.
+- **Pending:** battery use of the Framework during a full night. The active maintenance revision on both laptops is
+  still `c0fd2a7`, so `mirroros-configure` would undo the later changes until the next maintenance delivery.
 
 ## Keyboard and terminal action paths
 

@@ -208,7 +208,8 @@ The patch changes only presentation: no authentication, unlock or failure-accoun
 queries the outputs or writes a geometry file before locking. Generating one field per output from `lock-screen` was
 rejected by the maintainer in favor of the patch. The cost is one more patch to review in each recipe update. It ships
 in `0.9.7-2.6`. Before adoption, the installed package must show the right size on two outputs with different scales, and
-password and fingerprint unlock, also with the screen off, must still work on both laptops.
+password and fingerprint unlock, also with the screen off, must still work on both laptops. These checks passed on
+2026-12-31, with the two outputs on the T14s.
 
 ## Replacement or reversal boundary
 
