@@ -13,7 +13,8 @@ The maintainer accepted this ADR on 2026-11-16 at the plan 02-39 checkpoint imme
 review (DEC-008). At the Task 8 DEC-007 checkpoint on the same date, the maintainer explicitly authorized extending
 this accepted ADR to patch 0005 and package `0.9.7-2.2` after the cross-client match finding below. Acceptance of the
 architecture decision and its amendment does not establish that the package and laboratory gates have passed;
-residual contention-risk acceptance remains conditional on the corrected candidate's attended tests.
+residual contention-risk acceptance remains conditional on the corrected candidate's attended tests. On 2026-12-30 the
+maintainer authorized patch 0006 after the [screen-off finding](#amendment-of-2026-12-30-unlock-with-the-screen-off).
 
 ## Date
 
@@ -114,9 +115,9 @@ those packages twice. The lock step declares its build dependencies and records 
 
 **Bounded exceptions.** This ADR extends ADR 0030 and grants an exception to
 [ADR 0012](0012-owned-quickshell-desktop-shell.md)'s prohibition on owned authentication surfaces, limited to patches
-0001–0005 inside the provider: no new credential handling, no fake PAM success, no faillock reset, and each patch
-removable independently. It also grants an exception to "PAM owns authentication": fprintd verifies fingerprints
-outside PAM; passwords still use the packaged `hyprlock` PAM service. The lock is never project-owned QML. Other
+0001–0005 inside the provider and patch 0006 in the unlock step after it: no new credential handling, no fake PAM
+success, no faillock reset, and each patch removable independently. It also grants an exception to "PAM
+owns authentication": fprintd verifies fingerprints outside PAM; passwords still use the packaged `hyprlock` PAM service. The lock is never project-owned QML. Other
 ADR 0012 and ADR 0030 boundaries, including polkit-agent isolation, remain unchanged.
 
 **Activation and presentation.** Enable native fingerprint statically on every target, without a lock-time probe.
@@ -174,6 +175,23 @@ run is a blocking finding, not a passed gate. Rebuild and rerun the affected VM 
 The isolated `fingerprint-state.bats` suite compiles the patched provider with test-only D-Bus doubles. It exercises
 busy-reader signals, own verification, early results, obsolete replies, retries, exhaustion, sleep and termination;
 it is not hardware qualification.
+
+## Amendment of 2026-12-30: unlock with the screen off
+
+The idle policy of plan 01-10 turns the screen of a locked session off. On the T14s and the Framework 13 Pro, a
+fingerprint accepted while the screen was off did not unlock the session: the unlock came 2 to 5 seconds later, with
+the next key or pointer input. hyprlock ends its fade out only when a frame is drawn, and none is drawn while the
+outputs are off (upstream [#823](https://github.com/hyprwm/hyprlock/issues/823), open). The user sees a black screen
+and may leave, and then anyone who touches the laptop unlocks the session. No configuration avoids it.
+
+- **0006 — unlock without a frame:** when `animations:enabled` is false, as MirrorOS ships it, release the session
+  lock at once. With animations enabled, upstream behavior is preserved. The existing check that the session is locked
+  still comes first.
+
+The patch runs only after hyprlock has accepted an authentication, and changes neither how a fingerprint or password is
+verified nor the failure accounting. Documenting the delay as a limit was rejected because of the unattended unlock. It
+ships in `0.9.7-2.5`. Before adoption, a fingerprint must unlock both laptops with the screen off and turn it on without
+any other input, and password and fingerprint unlock with the screen on must still work.
 
 ## Replacement or reversal boundary
 

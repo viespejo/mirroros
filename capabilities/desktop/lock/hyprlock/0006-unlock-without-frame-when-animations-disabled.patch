@@ -1,0 +1,21 @@
+Unlock without waiting for a frame when animations are disabled.
+The fade out only ends when a frame is drawn. While the outputs are off no frame is drawn, so an accepted fingerprint
+left the session locked until the next key or pointer input, which then unlocked it.
+https://github.com/hyprwm/hyprlock/issues/823
+
+--- a/src/core/hyprlock.cpp
++++ b/src/core/hyprlock.cpp
+@@ -528,6 +528,13 @@
+         return;
+     }
+ 
++    // Nothing to fade: do not depend on a frame, which never comes while the outputs are off.
++    static const auto ANIMATIONSENABLED = g_pConfigManager->getValue<Hyprlang::INT>("animations:enabled");
++    if (!*ANIMATIONSENABLED) {
++        releaseSessionLock();
++        return;
++    }
++
+     g_pRenderer->startFadeOut(true);
+ 
+     renderAllOutputs();

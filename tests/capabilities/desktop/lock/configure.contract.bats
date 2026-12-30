@@ -11,7 +11,7 @@ setup() {
 set -Eeuo pipefail
 printf 'makepkg %s\n' "$*" >> "$CFG_TEST_CALLS"
 [[ "$PWD" == "$CFG_TEST_HOME/.cache/mirroros/hyprlock/.build."* ]] || exit 97
-[[ -f PKGBUILD && $(find . -maxdepth 1 -name '*.patch' | wc -l) -eq 5 ]] || exit 97
+[[ -f PKGBUILD && $(find . -maxdepth 1 -name '*.patch' | wc -l) -eq 6 ]] || exit 97
 version="$(awk -F= '$1 == "pkgver" { v = $2 } $1 == "pkgrel" { r = $2 } END { print v "-" r }' PKGBUILD)"
 package="$PKGDEST/hyprlock-mirroros-$version-x86_64.pkg.tar.zst"
 case "$*" in
@@ -35,7 +35,7 @@ lock_packaged_unit() {
   [ "$status" -eq 0 ]
   [[ "$output" == *'desktop/lock: changed'* ]]
   [ ! -e "$CFG_TEST_INSTALLED/hyprlock" ]
-  [ "$(< "$CFG_TEST_INSTALLED/hyprlock-mirroros")" = 0.9.7-2.4 ]
+  [ "$(< "$CFG_TEST_INSTALLED/hyprlock-mirroros")" = 0.9.7-2.5 ]
   [ -e "$CFG_TEST_INSTALLED/hypridle" ]
   cmp "$LOCK_CODE/hypridle.conf" "$CFG_TEST_HOME/.config/hypr/hypridle.conf"
   cmp "$LOCK_CODE/hyprlock.conf" "$CFG_TEST_HOME/.config/hypr/hyprlock.conf"
@@ -46,8 +46,8 @@ lock_packaged_unit() {
   [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/fingerprint-prompt")" = 755 ]
   cmp "$LOCK_CODE/idle-suspend-allowed" "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/idle-suspend-allowed"
   [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/idle-suspend-allowed")" = 755 ]
-  grep -q $'^hyprlock-mirroros\t0.9.7-2.4\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
-  grep -q $'^hyprlock\thttps://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz\tv0.9.7\t01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88\t0.9.7-2.4$' "$CFG_TEST_DIR/first/sources.tsv"
+  grep -q $'^hyprlock-mirroros\t0.9.7-2.5\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
+  grep -q $'^hyprlock\thttps://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz\tv0.9.7\t01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88\t0.9.7-2.5$' "$CFG_TEST_DIR/first/sources.tsv"
   [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/graphical-session.target.wants/hypridle.service")" = \
     /usr/lib/systemd/user/hypridle.service ]
   run grep -qE '^(systemctl|sudo|qs|hyprctl|hyprlock|hypridle|loginctl) ' "$CFG_TEST_CALLS"
@@ -126,6 +126,8 @@ EOF
   grep -qxF '    fail_text = <i>$PAMFAIL$FPRINTFAIL</i>' "$lock"
   # DEC-012: the field geometry comes from lock-screen's file, with the DEC-009 values as fallbacks.
   grep -qxF '    size = $field_size' "$lock"
+  # Patch 0006 unlocks with the screen off only while animations are disabled.
+  [ "$(sed -n '/^animations {/,/^}/p' "$lock")" = $'animations {\n    enabled = false\n}' ]
   grep -qxF '    outline_thickness = $field_border' "$lock"
   grep -qxF '$field_size = 31.5%, 8.4%' "$lock"
   grep -qxF '$field_border = 5' "$lock"
@@ -157,7 +159,8 @@ EOF
   grep -qxF 'backup=(etc/pam.d/hyprlock)' "$recipe"
   for patch in 0001-pam-defer-start-until-input.patch 0002-fprint-release-on-match.patch \
     0003-fprint-retry-claim-when-in-use.patch 0004-fprint-clear-prompt-when-disabled.patch \
-    0005-fprint-ignore-unowned-verification-signals.patch; do
+    0005-fprint-ignore-unowned-verification-signals.patch \
+    0006-unlock-without-frame-when-animations-disabled.patch; do
     [ -f "${recipe%/*}/$patch" ]
     awk '/^source=/{inside=1} inside {print} inside && /\)$/ {exit}' "$recipe" | grep -qF "'$patch'"
   done
@@ -244,8 +247,8 @@ EOF
 
 @test "an installation uses the embedded locker, and a damaged one stops before changing packages" {
   cfg_test_target_context
-  local root="$CFG_TEST_TARGET_ROOT" file=hyprlock-mirroros-0.9.7-2.4-x86_64.pkg.tar.zst
-  cfg_test_embed_prebuilt hyprlock-mirroros 0.9.7-2.4 desktop/lock/hyprlock hyprutils=1.0-1
+  local root="$CFG_TEST_TARGET_ROOT" file=hyprlock-mirroros-0.9.7-2.5-x86_64.pkg.tar.zst
+  cfg_test_embed_prebuilt hyprlock-mirroros 0.9.7-2.5 desktop/lock/hyprlock hyprutils=1.0-1
   : > "$CFG_TEST_INSTALLED/hyprutils"
   cp "$CFG_TEST_DIR/code/packages/$file" "$CFG_TEST_DIR/intact"
   printf 'altered\n' >> "$CFG_TEST_DIR/code/packages/$file"

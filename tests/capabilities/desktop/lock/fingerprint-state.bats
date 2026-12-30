@@ -13,7 +13,7 @@ setup_file() {
   [ "$(sha256sum "$archive" | cut -d ' ' -f 1)" = 01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88 ] || return 1
   tar -xzf "$archive" -C "$BATS_FILE_TMPDIR" || return 1
   local source="$BATS_FILE_TMPDIR/hyprlock-0.9.7" patch
-  for patch in "$root"/capabilities/desktop/lock/hyprlock/000[1-5]-*.patch; do
+  for patch in "$root"/capabilities/desktop/lock/hyprlock/000[1-6]-*.patch; do
     patch --batch --fuzz=0 -d "$source" -Np1 -i "$patch" || return 1
   done
   # Expose private state only in the test translation unit. All provider methods are compiled unchanged.

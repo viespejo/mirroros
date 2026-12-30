@@ -22,8 +22,8 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   `evidence/lock/lab-02-39/`.
 - Source: `https://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz`, SHA-256
   `01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88`.
-- Owned derivation: [hyprlock/PKGBUILD](hyprlock/PKGBUILD), `hyprlock-mirroros 0.9.7-2.4` (initial four-patch
-  candidate `0.9.7-2.1`; fifth authentication patch in `0.9.7-2.2`), provides and
+- Owned derivation: [hyprlock/PKGBUILD](hyprlock/PKGBUILD), `hyprlock-mirroros 0.9.7-2.5` (initial four-patch
+  candidate `0.9.7-2.1`; fifth authentication patch in `0.9.7-2.2`; unlock patch 0006 in `0.9.7-2.5`), provides and
   conflicts with `hyprlock`, retains Arch dependencies and generated soname dependencies, names the PAM backup
   `etc/pam.d/hyprlock` explicitly and installs the upstream BSD-3-Clause license under
   `/usr/share/licenses/hyprlock-mirroros/LICENSE`. No MirrorOS license headers are added to the derivation or patches.
@@ -42,6 +42,12 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   Evidence: ignored `evidence/lock/lab-02-39/t14s/step-6-pending-*.log`; the original Fingerprint.cpp/.hpp match
   the verified source archive above. Patches 0002–0005 are upstream contribution follow-ups, not merged fixes.
 - Contention policy: no fingerprint line while Claim is busy; password remains available. Retry may restore the
+- `0006-unlock-without-frame-when-animations-disabled.patch`: with `animations:enabled = false`, unlock at once instead
+  of waiting for a drawn frame. Upstream `0.9.7` ends its fade out only when a frame is drawn, and none is while the
+  outputs are off, so an accepted fingerprint left the session locked until the next key or pointer input, which then
+  unlocked it ([#823](https://github.com/hyprwm/hyprlock/issues/823), open on 2026-12-30). Seen on the T14s and the
+  Framework 13 Pro on 2026-12-30. It depends on the `animations` block of `hyprlock.conf`. Contract:
+  `tests/capabilities/desktop/lock/unlock-without-frame.bats`, with the same source archive as the provider-state tests.
   line only after claiming the reader and starting an own verification. This does not prevent a touch authorizing
   a hidden polkit/sudo request (RISK-002); corrected-candidate acceptance remains gated on attended tests.
   Global locker exclusivity was considered but not adopted: the
@@ -51,7 +57,7 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   `libfprint 1.94.100-1`; no daemon changes or restarts were performed for this investigation.
 - Provider-state tests: `HYPRLOCK_SOURCE_ARCHIVE=/path/to/hyprlock-0.9.7.tar.gz bats
   tests/capabilities/desktop/lock/fingerprint-state.bats` with g++ available. The test verifies the archive SHA-256,
-  applies the five patches with zero fuzz and compiles actual provider methods against isolated test-only D-Bus
+  applies the six patches with zero fuzz and compiles actual provider methods against isolated test-only D-Bus
   doubles. It treats signals as authentic fprintd broadcasts, not sender spoofing. No test downloads or privilege
   changes; missing source/compiler is a skip, which is not sufficient for adoption.
 - [build-hyprlock](build-hyprlock) stages the reviewed recipe and patches in the selected user's cache and runs
@@ -83,10 +89,12 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   `sha256:bd371c09f3bdac91bf47ce7dc375fd5fb4e58e6805dc00f535412ad15ae09d9b`, with `hyprutils 0.14.5-1`,
   `hyprlang 0.6.8-5` and `sdbus-cpp 2.4.0-1`. The archive SHA-256 is
   `6a1188bd8c23cc17a042989a7141d563afafc5d0bfd73282ebc93f05286de5ca`; its file list, modes and PAM file match
-  `0.9.7-2.3`. Arch already ships hyprlock `0.9.8`; moving to it needs a separate review of the five patches.
+  `0.9.7-2.3`. Arch already ships hyprlock `0.9.8`; moving to it needs a separate review of the patches.
   Password and fingerprint unlock passed with this archive on the T14s and the Framework 13 Pro, and again after
   maintenance rebuilt the package from the same recipe and the graphical session restarted.
 - `desktop/lock` relies on [system/fingerprint](../../system/fingerprint/sources.md) for `fprintd` and `libfprint`;
+- Release `0.9.7-2.5` adds patch 0006. Built on the T14s on 2026-12-30 without privileges, with `hyprgraphics 0.9.0-1`,
+  `hyprutils 0.14.5-1`, `hyprlang 0.6.8-5` and `sdbus-cpp 2.4.0-1`; its file list and PAM file match `0.9.7-2.4`.
   that step precedes it in [configure-steps](../../configure-steps). Configure provides `cmake`,
   `hyprwayland-scanner`, and `patchutils` for the build and `pango` as a runtime dependency, alongside hypridle.
   The Arch `0.9.7-5` recipe declares `patchutils` and `pango`; the verified Arch build used `patchutils 0.4.5-1`

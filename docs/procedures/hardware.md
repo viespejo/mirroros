@@ -745,7 +745,7 @@ password-only authentication. Only USB readers are detected; platform readers an
 - **Lock package updates.** Arch updates do not automatically update `hyprlock-mirroros`. Review the current Arch
   recipe from the reference VM or Arch repositories, bump `pkgver` and the source checksum in
   [`hyprlock/PKGBUILD`](../../capabilities/desktop/lock/hyprlock/PKGBUILD), adjust `pkgrel` and patch checksums as
-  needed, and confirm patches 0001–0005 still apply cleanly. Record the source and version in the
+  needed, and confirm patches 0001–0006 still apply cleanly. Record the source and version in the
   [lock sources](../../capabilities/desktop/lock/sources.md). Rerun the minimal ADR 0031 gates: reference-VM build
   and package inspection, mechanism/lock/theme contracts, the isolated provider-state suite with its verified source
   archive and g++, and shell syntax checks, two configure runs with unchanged
