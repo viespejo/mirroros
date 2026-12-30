@@ -14,7 +14,8 @@ review (DEC-008). At the Task 8 DEC-007 checkpoint on the same date, the maintai
 this accepted ADR to patch 0005 and package `0.9.7-2.2` after the cross-client match finding below. Acceptance of the
 architecture decision and its amendment does not establish that the package and laboratory gates have passed;
 residual contention-risk acceptance remains conditional on the corrected candidate's attended tests. On 2026-12-30 the
-maintainer authorized patch 0006 after the [screen-off finding](#amendment-of-2026-12-30-unlock-with-the-screen-off).
+maintainer authorized patch 0006 after the [screen-off finding](#amendment-of-2026-12-30-unlock-with-the-screen-off)
+and patch 0007 after the [size finding](#amendment-of-2026-12-30-sizes-that-follow-each-output).
 
 ## Date
 
@@ -115,9 +116,9 @@ those packages twice. The lock step declares its build dependencies and records 
 
 **Bounded exceptions.** This ADR extends ADR 0030 and grants an exception to
 [ADR 0012](0012-owned-quickshell-desktop-shell.md)'s prohibition on owned authentication surfaces, limited to patches
-0001–0005 inside the provider and patch 0006 in the unlock step after it: no new credential handling, no fake PAM
-success, no faillock reset, and each patch removable independently. It also grants an exception to "PAM
-owns authentication": fprintd verifies fingerprints outside PAM; passwords still use the packaged `hyprlock` PAM service. The lock is never project-owned QML. Other
+0001–0005 inside the provider and patch 0006 in the unlock step after it (patch 0007 changes only sizes): no new
+credential handling, no fake PAM success, no faillock reset, and each patch removable independently. It also grants an
+exception to "PAM owns authentication": fprintd verifies fingerprints outside PAM; passwords still use the packaged `hyprlock` PAM service. The lock is never project-owned QML. Other
 ADR 0012 and ADR 0030 boundaries, including polkit-agent isolation, remain unchanged.
 
 **Activation and presentation.** Enable native fingerprint statically on every target, without a lock-time probe.
@@ -129,8 +130,8 @@ Amend ADR 0021 only for one label below the password field. It runs
 an empty argument, otherwise a Nerd Font fingerprint glyph (U+F0237) followed by two spaces and the prompt. It receives
 no credentials, makes no D-Bus query and starts no other process. Configure delivers it as root:root 0755. The label
 uses the theme foreground, 14 pt text and an absolute larger glyph size (18 pt at the base scale): hyprgraphics
-`0.6.0` cancels relative Pango sizes. Sizes and position follow the focused monitor's scale through `lock-screen`'s
-generated geometry. Missing geometry or theme data must never prevent locking. Other ADR 0021 decisions stay in force.
+`0.6.0` cancels relative Pango sizes. Sizes and position follow the scale of each output through patch 0007.
+Missing theme data must never prevent locking. Other ADR 0021 decisions stay in force.
 
 **Out of scope:** SDDM fingerprint, PAM stack changes, polkit-agent changes, fprintd unit/drop-in changes, Omarchy's
 resume hook or stop-timeout drop-in, upstream pull requests and recipe-update automation. No resume mitigation ships.
@@ -193,6 +194,22 @@ verified nor the failure accounting. Documenting the delay as a limit was reject
 ships in `0.9.7-2.5`. Before adoption, a fingerprint must unlock both laptops with the screen off and turn it on without
 any other input, and password and fingerprint unlock with the screen on must still work.
 
+## Amendment of 2026-12-30: sizes that follow each output
+
+hyprlock sizes are physical pixels. `lock-screen` wrote one set of sizes, for the scale of the focused output, and
+hyprlock used it on every output. With an external monitor at another scale, the password field and the fingerprint line
+were too small or too large on one of them (scales 2.13 and 1.25 on the Framework 13 Pro).
+
+- **0007 — logical sizes per output:** a new option, `general:logical_sizes`, off by default. When it is on, hyprlock
+  multiplies the sizes of input fields and labels by the scale of their output and gives that scale to labels as
+  `$SCALE`. The identifier of a rendered text also includes its whole font size, so two sizes never share a texture.
+
+The patch changes only presentation: no authentication, unlock or failure-accounting code. `lock-screen` no longer
+queries the outputs or writes a geometry file before locking. Generating one field per output from `lock-screen` was
+rejected by the maintainer in favor of the patch. The cost is one more patch to review in each recipe update. It ships
+in `0.9.7-2.6`. Before adoption, the installed package must show the right size on two outputs with different scales, and
+password and fingerprint unlock, also with the screen off, must still work on both laptops.
+
 ## Replacement or reversal boundary
 
 Reconsider this decision if upstream fixes #1074, any patch no longer applies to a new release, a blocking gate fails,
@@ -212,7 +229,7 @@ plan 02-39 adoption:
   backup path, binary and explicit license path.
 - Mechanism contracts: unchanged current package, fresh install, replacement, build failure without system writes,
   modified protected file refusal (exit 4), and official-package recovery attempt after installation failure.
-- Lock/theme contracts, prompt-script cases, scaled geometry at 1, 1.25 and 1.6, shell syntax and relative links.
+- Lock/theme contracts, prompt-script cases, logical sizes at several output scales, shell syntax and relative links.
 - Isolated provider-state tests with the verified source archive and g++; no skipped ownership-state tests for adoption.
 - No-reader VM: configure exits 0 twice, second run unchanged, all PAM hashes identical; no fingerprint line or
   perceptible delay, password unlock and wrong-password message confirmed by the maintainer.

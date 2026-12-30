@@ -1,0 +1,143 @@
+Optionally size the input field and labels in logical pixels.
+Sizes in the configuration are physical pixels, so one configuration cannot fit outputs with different scales, and
+nothing outside hyprlock can size an output that appears while the session is locked. With general:logical_sizes, off
+by default, multiply the size, position, outline, rounding and font size of input fields and labels by the scale of
+their output. Percentages stay relative to the output. $SCALE in a label is that scale in percent.
+Include the whole font size in the text resource ID: close sizes of the same text could share one texture.
+
+--- a/src/config/ConfigDataValues.hpp
++++ b/src/config/ConfigDataValues.hpp
+@@ -45,10 +45,10 @@ class CLayoutValueData : public ICustomConfigValueData {
+         return P;
+     }
+ 
+-    Hyprutils::Math::Vector2D getAbsolute(const Hyprutils::Math::Vector2D& viewport) {
++    Hyprutils::Math::Vector2D getAbsolute(const Hyprutils::Math::Vector2D& viewport, double scale = 1.0) {
+         return {
+-            (m_sIsRelative.x ? (m_vValues.x / 100) * viewport.x : m_vValues.x),
+-            (m_sIsRelative.y ? (m_vValues.y / 100) * viewport.y : m_vValues.y),
++            (m_sIsRelative.x ? (m_vValues.x / 100) * viewport.x : m_vValues.x * scale),
++            (m_sIsRelative.y ? (m_vValues.y / 100) * viewport.y : m_vValues.y * scale),
+         };
+     }
+ 
+--- a/src/config/ConfigManager.cpp
++++ b/src/config/ConfigManager.cpp
+@@ -245,6 +245,7 @@ void CConfigManager::init() {
+     m_config.addConfigValue("general:ignore_empty_input", Hyprlang::INT{0});
+     m_config.addConfigValue("general:immediate_render", Hyprlang::INT{0});
+     m_config.addConfigValue("general:fractional_scaling", Hyprlang::INT{2});
++    m_config.addConfigValue("general:logical_sizes", Hyprlang::INT{0});
+     m_config.addConfigValue("general:screencopy_mode", Hyprlang::INT{0});
+     m_config.addConfigValue("general:fail_timeout", Hyprlang::INT{2000});
+     m_config.addConfigValue("general:disable_screencopy", Hyprlang::INT{0});
+--- a/src/core/Output.cpp
++++ b/src/core/Output.cpp
+@@ -1,6 +1,7 @@
+ #include "Output.hpp"
+ #include "../helpers/Log.hpp"
+ #include "hyprlock.hpp"
++#include "../config/ConfigManager.hpp"
+ 
+ void COutput::create(WP<COutput> pSelf, SP<CCWlOutput> pWlOutput, uint32_t _name) {
+     m_ID       = _name;
+@@ -62,3 +63,8 @@ void COutput::createSessionLockSurface() {
+ Vector2D COutput::getViewport() const {
+     return (m_sessionLockSurface) ? m_sessionLockSurface->size : size;
+ }
++
++double COutput::getWidgetScale() const {
++    static const auto LOGICALSIZES = g_pConfigManager->getValue<Hyprlang::INT>("general:logical_sizes");
++    return *LOGICALSIZES && m_sessionLockSurface ? m_sessionLockSurface->fractionalScale : 1.0;
++}
+--- a/src/core/Output.hpp
++++ b/src/core/Output.hpp
+@@ -30,4 +30,7 @@ class COutput {
+     void                    createSessionLockSurface();
+ 
+     Vector2D                getViewport() const;
++
++    // Factor from the sizes in the configuration to the pixels of this output.
++    double                  getWidgetScale() const;
+ };
+--- a/src/renderer/AsyncResourceManager.cpp
++++ b/src/renderer/AsyncResourceManager.cpp
+@@ -22,7 +22,7 @@ static inline ResourceID scopeResourceID(uint8_t scope, size_t in) {
+ 
+ ResourceID CAsyncResourceManager::resourceIDForTextRequest(const CTextResource::STextResourceData& s) {
+     // TODO: Currently ignores the font string and resulting distribution is probably not perfect.
+-    const auto H1 = std::hash<std::string>{}(s.text);
++    const auto H1 = std::hash<std::string>{}(s.text + std::to_string(s.fontSize));
+     const auto H2 = std::hash<double>{}(s.color.asRgb().r);
+     const auto H3 = std::hash<double>{}(s.color.asRgb().g) + s.fontSize;
+     const auto H4 = std::hash<double>{}(s.color.asRgb().b) + s.align;
+--- a/src/renderer/widgets/Label.cpp
++++ b/src/renderer/widgets/Label.cpp
+@@ -7,7 +7,9 @@
+ #include "../../helpers/MiscFunctions.hpp"
+ #include "../../config/ConfigDataValues.hpp"
+ #include "src/defines.hpp"
++#include <cmath>
+ #include <hyprlang.hpp>
++#include <hyprutils/string/String.hpp>
+ #include <stdexcept>
+ 
+ CLabel::~CLabel() {
+@@ -66,11 +68,12 @@ void CLabel::configure(const std::unordered_map<std::string, std::any>& props, c
+ 
+     outputStringPort = pOutput->stringPort;
+     viewport         = pOutput->getViewport();
++    const auto SCALE = pOutput->getWidgetScale();
+ 
+     shadow.configure(m_self, props, viewport);
+ 
+     try {
+-        configPos      = CLayoutValueData::fromAnyPv(props.at("position"))->getAbsolute(viewport);
++        configPos      = CLayoutValueData::fromAnyPv(props.at("position"))->getAbsolute(viewport, SCALE);
+         labelPreFormat = std::any_cast<Hyprlang::STRING>(props.at("text"));
+         halign         = std::any_cast<Hyprlang::STRING>(props.at("halign"));
+         valign         = std::any_cast<Hyprlang::STRING>(props.at("valign"));
+@@ -81,7 +84,10 @@ void CLabel::configure(const std::unordered_map<std::string, std::any>& props, c
+         std::string textAlign  = std::any_cast<Hyprlang::STRING>(props.at("text_align"));
+         std::string fontFamily = std::any_cast<Hyprlang::STRING>(props.at("font_family"));
+         CHyprColor  labelColor = std::any_cast<Hyprlang::INT>(props.at("color"));
+-        int         fontSize   = std::any_cast<Hyprlang::INT>(props.at("font_size"));
++        int         fontSize   = std::lround(std::any_cast<Hyprlang::INT>(props.at("font_size")) * SCALE);
++
++        // In percent, for commands that write absolute sizes in their markup.
++        replaceInString(labelPreFormat, "$SCALE", std::to_string(std::lround(SCALE * 100)));
+ 
+         label = formatString(labelPreFormat);
+ 
+--- a/src/renderer/widgets/PasswordInputField.cpp
++++ b/src/renderer/widgets/PasswordInputField.cpp
+@@ -30,15 +30,16 @@ void CPasswordInputField::configure(const std::unordered_map<std::string, std::a
+ 
+     outputStringPort = pOutput->stringPort;
+     viewport         = pOutput->getViewport();
++    const auto SCALE = pOutput->getWidgetScale();
+ 
+     shadow.configure(m_self, props, viewport);
+ 
+     try {
+-        pos                      = CLayoutValueData::fromAnyPv(props.at("position"))->getAbsolute(viewport);
+-        configSize               = CLayoutValueData::fromAnyPv(props.at("size"))->getAbsolute(viewport);
++        pos                      = CLayoutValueData::fromAnyPv(props.at("position"))->getAbsolute(viewport, SCALE);
++        configSize               = CLayoutValueData::fromAnyPv(props.at("size"))->getAbsolute(viewport, SCALE);
+         halign                   = std::any_cast<Hyprlang::STRING>(props.at("halign"));
+         valign                   = std::any_cast<Hyprlang::STRING>(props.at("valign"));
+-        outThick                 = std::any_cast<Hyprlang::INT>(props.at("outline_thickness"));
++        outThick                 = std::lround(std::any_cast<Hyprlang::INT>(props.at("outline_thickness")) * SCALE);
+         dots.size                = std::any_cast<Hyprlang::FLOAT>(props.at("dots_size"));
+         dots.spacing             = std::any_cast<Hyprlang::FLOAT>(props.at("dots_spacing"));
+         dots.center              = std::any_cast<Hyprlang::INT>(props.at("dots_center"));
+@@ -69,6 +70,9 @@ void CPasswordInputField::configure(const std::unordered_map<std::string, std::a
+         RASSERT(false, "Missing property for CPasswordInputField: {}", e.what()); //
+     }
+ 
++    if (rounding > 0)
++        rounding = std::lround(rounding * SCALE);
++
+     configPos       = pos;
+     colorState.font = colorConfig.font;
+ 

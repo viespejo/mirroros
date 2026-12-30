@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 # Runs as the target user through cfg_user_script (never as root): bash -s -- build <base64 recipe> <base64 sources>.
-# build: writes the reviewed PKGBUILD and six patches from a tar.gz source payload into an owned staging directory,
+# build: writes the reviewed PKGBUILD and seven patches from a tar.gz source payload into an owned staging directory,
 #   builds with makepkg without installing anything, and leaves the package in ~/.cache/mirroros/hyprlock.
 # Source archive members use ./<patch filename>; cfg_local_package_replace supplies the recipe directory archive.
 # Output: "built <package path>".
@@ -36,7 +36,8 @@ printf '%s' "$sources" | base64 -d | tar -xz --no-same-owner --no-same-permissio
   ./0003-fprint-retry-claim-when-in-use.patch \
   ./0004-fprint-clear-prompt-when-disabled.patch \
   ./0005-fprint-ignore-unowned-verification-signals.patch \
-  ./0006-unlock-without-frame-when-animations-disabled.patch || fail 'the source archive must contain the six reviewed patches'
+  ./0006-unlock-without-frame-when-animations-disabled.patch \
+  ./0007-logical-sizes-per-output.patch || fail 'the source archive must contain the seven reviewed patches'
 
 export PKGDEST="$packages" SRCDEST="$staging/sources" BUILDDIR="$staging/build"
 cd "$staging"

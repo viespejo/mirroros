@@ -11,7 +11,7 @@ setup() {
 set -Eeuo pipefail
 printf 'makepkg %s\n' "$*" >> "$CFG_TEST_CALLS"
 [[ "$PWD" == "$CFG_TEST_HOME/.cache/mirroros/hyprlock/.build."* ]] || exit 97
-[[ -f PKGBUILD && $(find . -maxdepth 1 -name '*.patch' | wc -l) -eq 6 ]] || exit 97
+[[ -f PKGBUILD && $(find . -maxdepth 1 -name '*.patch' | wc -l) -eq 7 ]] || exit 97
 version="$(awk -F= '$1 == "pkgver" { v = $2 } $1 == "pkgrel" { r = $2 } END { print v "-" r }' PKGBUILD)"
 package="$PKGDEST/hyprlock-mirroros-$version-x86_64.pkg.tar.zst"
 case "$*" in
@@ -35,7 +35,7 @@ lock_packaged_unit() {
   [ "$status" -eq 0 ]
   [[ "$output" == *'desktop/lock: changed'* ]]
   [ ! -e "$CFG_TEST_INSTALLED/hyprlock" ]
-  [ "$(< "$CFG_TEST_INSTALLED/hyprlock-mirroros")" = 0.9.7-2.5 ]
+  [ "$(< "$CFG_TEST_INSTALLED/hyprlock-mirroros")" = 0.9.7-2.6 ]
   [ -e "$CFG_TEST_INSTALLED/hypridle" ]
   cmp "$LOCK_CODE/hypridle.conf" "$CFG_TEST_HOME/.config/hypr/hypridle.conf"
   cmp "$LOCK_CODE/hyprlock.conf" "$CFG_TEST_HOME/.config/hypr/hyprlock.conf"
@@ -46,8 +46,8 @@ lock_packaged_unit() {
   [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/fingerprint-prompt")" = 755 ]
   cmp "$LOCK_CODE/idle-suspend-allowed" "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/idle-suspend-allowed"
   [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/idle-suspend-allowed")" = 755 ]
-  grep -q $'^hyprlock-mirroros\t0.9.7-2.5\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
-  grep -q $'^hyprlock\thttps://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz\tv0.9.7\t01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88\t0.9.7-2.5$' "$CFG_TEST_DIR/first/sources.tsv"
+  grep -q $'^hyprlock-mirroros\t0.9.7-2.6\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
+  grep -q $'^hyprlock\thttps://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz\tv0.9.7\t01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88\t0.9.7-2.6$' "$CFG_TEST_DIR/first/sources.tsv"
   [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/graphical-session.target.wants/hypridle.service")" = \
     /usr/lib/systemd/user/hypridle.service ]
   run grep -qE '^(systemctl|sudo|qs|hyprctl|hyprlock|hypridle|loginctl) ' "$CFG_TEST_CALLS"
@@ -110,12 +110,12 @@ EOF
 @test "the lock shows the field and fingerprint line with theme colors after literal fallbacks" {
   local lock="$BATS_TEST_DIRNAME/../../../../capabilities/desktop/lock/hyprlock.conf"
   local theme="$BATS_TEST_DIRNAME/../../../../capabilities/visual/theme/default/hyprlock.conf"
-  local source_lines=$'source = ~/.local/state/mirroros/current/theme/hyprlock.conf\nsource = ~/.cache/mirroros/lock/geometry.conf'
+  local source_line='source = ~/.local/state/mirroros/current/theme/hyprlock.conf'
   # ADR 0031 amends ADR 0021 for one fingerprint label; no clock or layout labels.
   [ "$(grep -c '^label {' "$lock")" -eq 1 ]
-  grep -qxF '    text = cmd[update:0] /usr/share/mirroros/lock/fingerprint-prompt "$FPRINTPROMPT" "$fprint_glyph_size"' "$lock"
-  grep -qxF '    font_size = $fprint_font_size' "$lock"
-  grep -qxF '    position = 0, $fprint_offset' "$lock"
+  grep -qxF '    text = cmd[update:0] /usr/share/mirroros/lock/fingerprint-prompt "$FPRINTPROMPT" "$SCALE"' "$lock"
+  grep -qxF '    font_size = 14' "$lock"
+  grep -qxF '    position = 0, -62.5' "$lock"
   grep -qxF '    color = $foreground' "$lock"
   grep -qxF 'auth {' "$lock"
   grep -qxF '    fingerprint:enabled = true' "$lock"
@@ -129,25 +129,20 @@ EOF
   # Patch 0006 unlocks with the screen off only while animations are disabled.
   [ "$(sed -n '/^animations {/,/^}/p' "$lock")" = $'animations {\n    enabled = false\n}' ]
   grep -qxF '    fail_text = <i>$PAMFAIL$FPRINTFAIL</i>' "$lock"
-  # DEC-012: the field geometry comes from lock-screen's file, with the DEC-009 values as fallbacks.
-  grep -qxF '    size = $field_size' "$lock"
-  grep -qxF '    outline_thickness = $field_border' "$lock"
-  grep -qxF '$field_size = 31.5%, 8.4%' "$lock"
-  grep -qxF '$field_border = 5' "$lock"
-  grep -qxF '$fprint_font_size = 22' "$lock"
-  grep -qxF '$fprint_glyph_size = 29491' "$lock"
-  grep -qxF '$fprint_offset = -100' "$lock"
-  # The theme, then the geometry, are sourced after every fallback variable and before every section.
-  [ "$(grep '^source' "$lock")" = "$source_lines" ]
+  # Patch 0007 scales these logical sizes for each output.
+  [ "$(sed -n '/^general {/,/^}/p' "$lock" | grep -cxF '    logical_sizes = true')" -eq 1 ]
+  grep -qxF '    size = 378, 57' "$lock"
+  grep -qxF '    outline_thickness = 3' "$lock"
+  # The theme is sourced after every fallback variable and before every section.
+  [ "$(grep '^source' "$lock")" = "$source_line" ]
   local source_at last_variable first_section
-  source_at="$(grep -n '^source' "$lock" | head -1 | cut -d: -f1)"
+  source_at="$(grep -n '^source' "$lock" | cut -d: -f1)"
   last_variable="$(grep -n '^\$' "$lock" | tail -1 | cut -d: -f1)"
   first_section="$(grep -n '{$' "$lock" | head -1 | cut -d: -f1)"
-  [ "$last_variable" -lt "$source_at" ] && [ "$((source_at + 1))" -lt "$first_section" ]
-  [ "$(sed -n "$((source_at + 1))p" "$lock")" = 'source = ~/.cache/mirroros/lock/geometry.conf' ]
+  [ "$last_variable" -lt "$source_at" ] && [ "$source_at" -lt "$first_section" ]
   # The theme file only defines variables, exactly the color fallbacks of the lock.
   [ -z "$(grep -vE '^(#.*|\$[a-z_]+ = rgba?\([0-9., ]+\))$' "$theme")" ]
-  [ "$(grep -o '^\$[a-z_]*' "$theme" | sort)" = "$(grep -o '^\$[a-z_]*' "$lock" | grep -vxE '\$(font|field_size|field_border|fprint_font_size|fprint_glyph_size|fprint_offset)' | sort)" ]
+  [ "$(grep -o '^\$[a-z_]*' "$theme" | sort)" = "$(grep -o '^\$[a-z_]*' "$lock" | grep -vxF '$font' | sort)" ]
 }
 
 @test "lock owns its local package and build dependencies after system fingerprint" {
@@ -163,7 +158,7 @@ EOF
   for patch in 0001-pam-defer-start-until-input.patch 0002-fprint-release-on-match.patch \
     0003-fprint-retry-claim-when-in-use.patch 0004-fprint-clear-prompt-when-disabled.patch \
     0005-fprint-ignore-unowned-verification-signals.patch \
-    0006-unlock-without-frame-when-animations-disabled.patch; do
+    0006-unlock-without-frame-when-animations-disabled.patch 0007-logical-sizes-per-output.patch; do
     [ -f "${recipe%/*}/$patch" ]
     awk '/^source=/{inside=1} inside {print} inside && /\)$/ {exit}' "$recipe" | grep -qF "'$patch'"
   done
@@ -250,8 +245,8 @@ EOF
 
 @test "an installation uses the embedded locker, and a damaged one stops before changing packages" {
   cfg_test_target_context
-  local root="$CFG_TEST_TARGET_ROOT" file=hyprlock-mirroros-0.9.7-2.5-x86_64.pkg.tar.zst
-  cfg_test_embed_prebuilt hyprlock-mirroros 0.9.7-2.5 desktop/lock/hyprlock hyprutils=1.0-1
+  local root="$CFG_TEST_TARGET_ROOT" file=hyprlock-mirroros-0.9.7-2.6-x86_64.pkg.tar.zst
+  cfg_test_embed_prebuilt hyprlock-mirroros 0.9.7-2.6 desktop/lock/hyprlock hyprutils=1.0-1
   : > "$CFG_TEST_INSTALLED/hyprutils"
   cp "$CFG_TEST_DIR/code/packages/$file" "$CFG_TEST_DIR/intact"
   printf 'altered\n' >> "$CFG_TEST_DIR/code/packages/$file"

@@ -23,10 +23,10 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   `evidence/lock/lab-02-39/`.
 - Source: `https://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz`, SHA-256
   `01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88`.
-- Owned derivation: [hyprlock/PKGBUILD](hyprlock/PKGBUILD), `hyprlock-mirroros 0.9.7-2.5` (initial four-patch
-  candidate `0.9.7-2.1`; fifth authentication patch in `0.9.7-2.2`; unlock patch 0006 in `0.9.7-2.5`), provides and
-  conflicts with `hyprlock`, retains Arch dependencies and generated soname dependencies, names the PAM backup
-  `etc/pam.d/hyprlock` explicitly and installs the upstream BSD-3-Clause license under
+- Owned derivation: [hyprlock/PKGBUILD](hyprlock/PKGBUILD), `hyprlock-mirroros 0.9.7-2.6` (initial four-patch
+  candidate `0.9.7-2.1`; fifth authentication patch in `0.9.7-2.2`; unlock patch 0006 in `0.9.7-2.5`; size patch 0007
+  in `0.9.7-2.6`), provides and conflicts with `hyprlock`, retains Arch dependencies and generated soname
+  dependencies, names the PAM backup `etc/pam.d/hyprlock` explicitly and installs the upstream BSD-3-Clause license under
   `/usr/share/licenses/hyprlock-mirroros/LICENSE`. No MirrorOS license headers are added to the derivation or patches.
 - `0001-pam-defer-start-until-input.patch`: defer PAM until submitted input when native fingerprint is enabled,
   avoiding fingerprint unlock failures in [#1074](https://github.com/hyprwm/hyprlock/issues/1074) and
@@ -48,6 +48,12 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   unlocked it ([#823](https://github.com/hyprwm/hyprlock/issues/823), open on 2026-12-30). Seen on the T14s and the
   Framework 13 Pro on 2026-12-30. It depends on the `animations` block of `hyprlock.conf`. Contract:
   `tests/capabilities/desktop/lock/unlock-without-frame.bats`, with the same source archive as the provider-state tests.
+- `0007-logical-sizes-per-output.patch`: add the option `general:logical_sizes`, off by default. When it is on, the size,
+  position, outline, rounding and font size of input fields and labels are multiplied by the scale of their output, and
+  `$SCALE` in a label is that scale in percent. Percentage sizes stay relative to the output. Upstream `0.9.7` uses
+  physical pixels, so one configuration cannot fit outputs with different scales. The text resource ID also includes the
+  whole font size, because the same text at two close sizes could share one texture. It does not touch authentication.
+  Contract: `tests/capabilities/desktop/lock/logical-sizes.bats`, with the same source archive.
 - Contention policy: no fingerprint line while Claim is busy; password remains available. Retry may restore the
   line only after claiming the reader and starting an own verification. This does not prevent a touch authorizing
   a hidden polkit/sudo request (RISK-002); corrected-candidate acceptance remains gated on attended tests.
@@ -58,7 +64,7 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   `libfprint 1.94.100-1`; no daemon changes or restarts were performed for this investigation.
 - Provider-state tests: `HYPRLOCK_SOURCE_ARCHIVE=/path/to/hyprlock-0.9.7.tar.gz bats
   tests/capabilities/desktop/lock/fingerprint-state.bats` with g++ available. The test verifies the archive SHA-256,
-  applies the six patches with zero fuzz and compiles actual provider methods against isolated test-only D-Bus
+  applies the seven patches with zero fuzz and compiles actual provider methods against isolated test-only D-Bus
   doubles. It treats signals as authentic fprintd broadcasts, not sender spoofing. No test downloads or privilege
   changes; missing source/compiler is a skip, which is not sufficient for adoption.
 - [build-hyprlock](build-hyprlock) stages the reviewed recipe and patches in the selected user's cache and runs
@@ -95,6 +101,9 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   maintenance rebuilt the package from the same recipe and the graphical session restarted.
 - Release `0.9.7-2.5` adds patch 0006. Built on the T14s on 2026-12-30 without privileges, with `hyprgraphics 0.9.0-1`,
   `hyprutils 0.14.5-1`, `hyprlang 0.6.8-5` and `sdbus-cpp 2.4.0-1`; its file list and PAM file match `0.9.7-2.4`.
+- Release `0.9.7-2.6` adds patch 0007. Built on the T14s on 2026-12-30 without privileges, with the same library versions
+  as `0.9.7-2.5`; its file list, modes and PAM file match that release. The binary was tried on the Framework 13 Pro
+  without installing it, with outputs at scales 2.13 and 1.25, and the maintainer reported that the size looks right.
 - `desktop/lock` relies on [system/fingerprint](../../system/fingerprint/sources.md) for `fprintd` and `libfprint`;
   that step precedes it in [configure-steps](../../configure-steps). Configure provides `cmake`,
   `hyprwayland-scanner`, and `patchutils` for the build and `pango` as a runtime dependency, alongside hypridle.
@@ -113,7 +122,6 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
 | Lock colors | `~/.local/state/mirroros/current/theme/hyprlock.conf` | Selected theme ([theme sources](../../visual/theme/sources.md)) |
 | Fingerprint prompt renderer | `/usr/share/mirroros/lock/fingerprint-prompt` | MirrorOS, system file, root:root 0755 |
 | Idle suspend condition | `/usr/share/mirroros/lock/idle-suspend-allowed` | MirrorOS, system file, root:root 0755 |
-| Lock field and fingerprint geometry | `~/.cache/mirroros/lock/geometry.conf` | Generated by `lock-screen` on every lock |
 | Service | packaged `/usr/lib/systemd/user/hypridle.service` | Package |
 | MirrorOS addition | `/etc/systemd/user/hypridle.service.d/10-mirroros.conf` | MirrorOS, tracked delivery |
 | Enablement | `~/.config/systemd/user/graphical-session.target.wants/hypridle.service` | Selected user only |
@@ -139,17 +147,11 @@ lock in place. Configure never starts, restarts or reloads hypridle.
   screen's indicator. Keeping the active layout when locking and switching while locked were therefore rejected,
   so the lock always uses the configured layout. Known cosmetic limitation: when another layout is active, the
   shell bar briefly shows the configured layout before the lock surface covers it.
-- Before switching the layout, `lock-screen` reads the focused monitor's scale (the first monitor when none is
-  focused) from `hyprctl monitors -j` and atomically replaces `~/.cache/mirroros/lock/geometry.conf` with
-  `$field_size` and `$field_border` for a 378x57 logical-pixel field and a 3 logical-pixel border, plus fingerprint
-  text size, absolute glyph size and vertical offset, rounded to
-  physical pixels (DEC-012 of the greeter and lock interview log). hyprlock `0.9.6` lays out widgets in the lock
-  surface's physical pixels and derives the text size from the field height, so no hyprlock value follows the
-  Hyprland scale by itself. When the scale cannot be read or is invalid, the file is removed and the fallbacks
-  apply; a failure here never prevents locking. If the focused monitor is Hyprland's `FALLBACK` placeholder or the
-  kernel reports it disconnected, the last scale reported for the disabled laptop panel is used instead: unplugging
-  the external monitor with the lid closed locks before any real output is enabled. Seen on the Framework 13 Pro on
-  2026-12-28 (Hyprland `FALLBACK` at scale 1, panel at 2.13).
+- `hyprlock.conf` sets `general:logical_sizes = true` (patch 0007), so the 378x57 field, its border of 3 and the
+  fingerprint line are logical sizes that follow the scale of each output (DEC-012 of the greeter and lock interview
+  log). Until `0.9.7-2.5`, `lock-screen` wrote physical sizes for the focused output to
+  `~/.cache/mirroros/lock/geometry.conf`, which were wrong on an output with another scale. Nothing reads that file now,
+  and configure does not remove an existing one.
 - With Ferris mode active ([ADR 0033](../../../docs/adr/0033-session-bound-keyboard-remapping-with-kanata.md)),
   `lock-screen` runs `/usr/share/mirroros/keyboard/keyboard-mode lock-stop` before reading and switching the layout,
   which stops the session's Kanata instance without waiting, so hyprlock receives native input in the configured
@@ -186,19 +188,17 @@ lock in place. Configure never starts, restarts or reloads hypridle.
   background (`~/.local/state/mirroros/current/background`, ADR 0020), amended by ADR 0031 for one fingerprint
   line below the field, with `blur_passes = 3`, `blur_size = 8` and
   `brightness = 0.9`, or the theme background color when the image is missing; no clock, keyboard layout,
-  screenshot, window or notification content. The field size and border are `$field_size` and `$field_border`,
-  sourced after the theme from `lock-screen`'s geometry file; their fallbacks are `31.5%, 8.4%` of the output and
-  5 pixels, the values accepted at 1920x1080 and scale 1.6. The field has an accent border, no rounding, the theme background at 80% and an `Enter Password` placeholder at 60%
-  opacity. A failure shows `<i>$PAMFAIL$FPRINTFAIL</i>` (including faillock's remaining time and fingerprint
-  errors) for five seconds (`general:fail_timeout = 5000`); the faillock policy is unchanged.
+  screenshot, window or notification content. The field has an accent border, no rounding, the theme
+  background at 80% and an `Enter Password` placeholder at 60% opacity. A failure shows
+  `<i>$PAMFAIL$FPRINTFAIL</i>` (including faillock's remaining time and fingerprint errors) for five seconds (`general:fail_timeout = 5000`); the faillock policy is unchanged.
 - Native fingerprint is statically enabled on every target, without a reader probe. The ready message is
   `Use your fingerprint or password`; the present message is `Reading fingerprint…`. The prompt renderer prints
   nothing for an empty `$FPRINTPROMPT` and otherwise prints the UTF-8 U+F0237 glyph, two spaces and the prompt.
   It uses Bash builtins only, with no D-Bus query or child process, and receives no credentials. Its optional second
-  argument is `$fprint_glyph_size`, an absolute Pango size generated by `lock-screen`: hyprgraphics `0.6.0` resets
+  argument is the scale of the output in percent (`$SCALE`, patch 0007; 100 when missing or invalid), from which it
+  computes an absolute Pango size for the glyph: hyprgraphics `0.6.0` resets
   relative sizes with `pango_attr_scale_new(1)`. Text is 14 logical points, the glyph 18 logical points (1024 Pango
   units per physical point), and the centered line is offset by -62.5 logical pixels (-100 physical at scale 1.6).
-  All three values follow the focused monitor's scale; fallbacks are 22 points, 29491 Pango units and -100 pixels.
   The label uses the theme foreground. Empty prompts after reader absence, no prints or disabled verification hide
   the line; a busy reader also leaves the line empty, with status and presentation from other clients ignored.
   VM and hardware gates must confirm those cases on the amended candidate. No suspend/resume mitigation ships.
@@ -222,11 +222,12 @@ lock in place. Configure never starts, restarts or reloads hypridle.
   laptop that wakes without any activity can run the idle steps again; this is also untested. From the hypridle source,
   an inhibitor released while the screen is off recreates the idle notifications, so the next activity may not turn the
   screen on until the session is unlocked.
-- Multi-output lock, idle inhibition by applications and lock after resume remain unqualified. With outputs at
-  different scales, the focused output's scale sizes the field on all of them; a scale change while locked applies
-  at the next lock. The background `blur_size` stays in physical pixels.
+- Multi-output lock, idle inhibition by applications and lock after resume remain unqualified. From the
+  hyprlock `0.9.7` source, a scale change while locked recreates the field and the fingerprint line of that output at the
+  new scale; this is untested. The background `blur_size` stays in physical pixels.
 - The ADR 0021 behavior (theme sourcing through `~` and the link, missing theme file, missing background, blur,
   percentage sizes and the failure display) was first observed with temporary configurations on hyprlock `0.9.6`;
-  the delivered file and the scale-following geometry are VM-qualified on the existing reference installation
+  the file delivered then and its focused-output geometry, since replaced by patch 0007, are VM-qualified on the
+  existing reference installation
   ([record](../../../docs/procedures/greeter-plymouth.md#adr-0021-greeter-and-lock)), not on a clean installation
   or physical hardware.

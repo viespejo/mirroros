@@ -125,7 +125,7 @@ service, bounds the ADR 0012 exception to five provider patches delivered as `hy
 ADR 0021 for one fingerprint prompt line. The maintainer accepted it on 2026-11-16 immediately after drafting and
 explicitly authorized the fifth patch at Task 8's DEC-007 checkpoint; amended-package and laboratory gates remain
 required before plan 02-39 adoption. On 2026-12-30 the maintainer authorized patch 0006, which unlocks without waiting
-for a frame while the screen is off.
+for a frame while the screen is off, and patch 0007, which sizes the lock for the scale of each output.
 
 [ADR 0056: Remote tmux Gate for sudo Fingerprint](0056-remote-tmux-gate-for-sudo-fingerprint.md) is Accepted. It
 extends ADR 0030 with a second owned PAM gate, so `sudo` skips fingerprint in a tmux session used from a remote login.
