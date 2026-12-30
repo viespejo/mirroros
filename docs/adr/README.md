@@ -47,6 +47,11 @@ remain related and unchanged; none is superseded.
 supersedes ADR 0023 by moving target-specific settings from the installer to `operations/configure`, and adds common
 screen and text defaults. Screen rules follow the screen, not the target.
 
+## Sleep record extension
+
+[ADR 0058: Sleep Record Hook](0058-sleep-record-hook.md) is Accepted. It permits one bounded root hook that
+records the battery use of each suspend, without a resident service.
+
 ## Installed DNS integration extension
 
 [ADR 0024: NetworkManager and systemd-resolved DNS Integration](0024-networkmanager-resolved-dns-integration.md)
