@@ -1,0 +1,46 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Run by hypridle as the condition of the idle suspend. Succeeds only when a system battery is discharging, by its own
+# reported state, and no open logind session is remote. Anything that cannot be read means "do not suspend".
+# hypridle waits for this command before it handles anything else, including lock requests, so every query is bounded.
+set -uo pipefail
+export LC_ALL=C
+
+# The override exists for tests only.
+power_supply_path="${MIRROROS_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
+
+# Peripheral batteries (mice, keyboards) report the scope "Device"; a system battery reports "System" or no scope.
+discharging() {
+  local supply type scope status
+  for supply in "$power_supply_path"/*; do
+    { type=$(< "$supply/type"); } 2> /dev/null || continue
+    [[ "$type" == Battery ]] || continue
+    if [[ -e "$supply/scope" ]]; then
+      { scope=$(< "$supply/scope"); } 2> /dev/null || continue
+      [[ "$scope" == System ]] || continue
+    fi
+    { status=$(< "$supply/status"); } 2> /dev/null || continue
+    [[ "$status" != Discharging ]] || return 0
+  done
+  return 1
+}
+
+# A closing session has already logged out and only waits for its remaining processes. The user's own session is always
+# listed, so an empty list is a failed query.
+no_remote_session() {
+  local list id sessions=() properties remote state
+  list=$(timeout 2 loginctl list-sessions --no-legend --no-pager 2> /dev/null) || return 1
+  while read -r id _; do
+    [[ -z "$id" ]] || sessions+=("$id")
+  done <<< "$list"
+  (( ${#sessions[@]} > 0 )) || return 1
+  for id in "${sessions[@]}"; do
+    properties=$(timeout 2 loginctl show-session --property=Remote --property=State -- "$id" 2> /dev/null) || return 1
+    remote=$(sed -n 's/^Remote=//p' <<< "$properties")
+    state=$(sed -n 's/^State=//p' <<< "$properties")
+    [[ -n "$state" ]] || return 1
+    [[ "$remote" == no || "$state" == closing ]] || return 1
+  done
+}
+
+discharging && no_remote_session

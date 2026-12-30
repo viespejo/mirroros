@@ -447,7 +447,9 @@ Managed destinations are:
   names the starter, its package and the next action. Configure never removes, hides or disables a competitor:
   disable the unit, hide or remove the entry, or uninstall the package as named, then rerun. After a new login,
   `/usr/share/mirroros/polkit/polkit-check` exits 0 when `mirroros-shell.service` is active and no listed agent runs.
-- `~/.config/hypr/hypridle.conf`, `~/.config/hypr/hyprlock.conf`: lock after 300 seconds idle and before sleep, the
+- `~/.config/hypr/hypridle.conf`, `~/.config/hypr/hyprlock.conf`: lock after 300 seconds idle and before sleep,
+  screen off after 330 seconds idle or 30 seconds idle while locked, suspend after 900 seconds idle when
+  `/usr/share/mirroros/lock/idle-suspend-allowed` finds a discharging battery and no remote session, the
   `us` layout before every lock, the while-away lock marker hooks, and one password field over the blurred selected
   background with the selected theme's colors (ADR 0021) and system PAM authentication; `/etc/systemd/user/hypridle.service.d/10-mirroros.conf`: stale-marker cleanup before hypridle
   starts; `~/.config/systemd/user/graphical-session.target.wants/hypridle.service`: enablement of the packaged unit

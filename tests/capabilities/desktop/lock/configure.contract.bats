@@ -44,6 +44,8 @@ lock_packaged_unit() {
   [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/lock-screen")" = 755 ]
   cmp "$LOCK_CODE/fingerprint-prompt" "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/fingerprint-prompt"
   [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/fingerprint-prompt")" = 755 ]
+  cmp "$LOCK_CODE/idle-suspend-allowed" "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/idle-suspend-allowed"
+  [ "$(stat -c %a "$MIRROROS_CONFIGURE_ROOT/usr/share/mirroros/lock/idle-suspend-allowed")" = 755 ]
   grep -q $'^hyprlock-mirroros\t0.9.7-2.4\tlocal$' "$CFG_TEST_DIR/first/packages.tsv"
   grep -q $'^hyprlock\thttps://github.com/hyprwm/hyprlock/archive/v0.9.7/hyprlock-0.9.7.tar.gz\tv0.9.7\t01145790570ffabd31e9b528c517bdccae76f36e72d733f00c2696d9c3bf2c88\t0.9.7-2.4$' "$CFG_TEST_DIR/first/sources.tsv"
   [ "$(readlink "$CFG_TEST_HOME/.config/systemd/user/graphical-session.target.wants/hypridle.service")" = \
@@ -63,12 +65,38 @@ lock_packaged_unit() {
   local lock="$BATS_TEST_DIRNAME/../../../../capabilities/desktop/lock/hyprlock.conf"
   grep -qxF '    lock_cmd = pidof hyprlock || /usr/share/mirroros/lock/lock-screen' "$idle"
   grep -qxF '    before_sleep_cmd = loginctl lock-session' "$idle"
-  grep -qxF '    timeout = 300' "$idle"
-  grep -qxF '    on-timeout = loginctl lock-session' "$idle"
   grep -qE '^    on_lock_cmd = touch "\$\{XDG_RUNTIME_DIR:\?\}/mirroros-shell-locked"; qs ipc .* call notifications lockChanged$' "$idle"
-  grep -qE '^    on_unlock_cmd = rm -f "\$\{XDG_RUNTIME_DIR:\?\}/mirroros-shell-locked"; qs ipc .* call notifications lockChanged$' "$idle"
-  [ "$(grep -c '^listener {' "$idle")" -eq 1 ]
-  run grep -qiE 'dpms|suspend|systemctl|brightness' <<< "$(grep -viE '^[[:space:]]*#' "$idle")"
+  grep -qE '^    on_unlock_cmd = hyprctl dispatch .*; rm -f "\$\{XDG_RUNTIME_DIR:\?\}/mirroros-shell-locked"; qs ipc .* call notifications lockChanged$' "$idle"
+  # Resuming and unlocking turn the screen on; the listeners below do it on activity.
+  grep -qxF "    after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'" "$idle"
+  grep -qF "on_unlock_cmd = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'; " "$idle"
+  # The four steps, in full: lock, screen off, screen off while locked, and suspend with its condition and retry.
+  [ "$(sed -n '/^listener {/,/^}/p' "$idle")" = "$(cat <<'EOF'
+listener {
+    timeout = 300
+    on-timeout = loginctl lock-session
+}
+listener {
+    timeout = 330
+    on-timeout = hyprctl dispatch 'hl.dsp.dpms({action = "off"})'
+    on-resume = hyprctl dispatch 'hl.dsp.dpms({action = "on"})'
+}
+listener {
+    timeout = 30
+    condition_cmd = test -e "${XDG_RUNTIME_DIR:?}/mirroros-shell-locked"
+    on-timeout = hyprctl dispatch 'hl.dsp.dpms({action = "off"})'
+    on-resume = hyprctl dispatch 'hl.dsp.dpms({action = "on"})'
+}
+listener {
+    timeout = 900
+    condition_cmd = /usr/share/mirroros/lock/idle-suspend-allowed
+    condition_retry = 60
+    on-timeout = systemctl suspend
+}
+EOF
+)" ]
+  # No step ignores inhibitors, so Stay Awake prevents all of them.
+  run grep -qiE 'ignore_|brightness' <<< "$(grep -viE '^[[:space:]]*#' "$idle")"
   [ "$status" -eq 1 ]
   run grep -q 'qs ' <<< "$(grep -E '^[[:space:]]*lock_cmd' "$idle")"
   [ "$status" -eq 1 ]
