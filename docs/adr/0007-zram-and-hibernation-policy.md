@@ -190,4 +190,4 @@ Pending for Story 2.5 and later qualification, not claimed here:
 
 ## Superseded by
 
-`None`
+Partially superseded by [ADR 0057](0057-memory-policy-by-installed-ram.md), which selects the zram and sysctl values by installed RAM, moves their ownership from the installer to `operations/configure`, advances installation plans to format 8 and limits the swapfile to hibernation. Optional hibernation, swapfile sizing and `zswap.enabled=0` are unchanged.
