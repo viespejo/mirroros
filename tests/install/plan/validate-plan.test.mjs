@@ -22,7 +22,7 @@ import {
   STORAGE_OPTION_NAMES,
 } from './build-fixtures.mjs';
 import { discover } from '../discovery/helpers.mjs';
-import { assets, generate, unqualifiedFacts } from './helpers.mjs';
+import { generate, unqualifiedFacts } from './helpers.mjs';
 
 const facts = fixtureFacts();
 const codes = reasons => reasons.map(item => item.code);
@@ -51,11 +51,11 @@ test('a valid plan is accepted for every storage option and root account mode', 
       const text = readFileSync(join(planFixturesRoot, 'valid', `${storageOption}--${rootAccount}.json`), 'utf8');
       const { plan, reasons } = parsePlanText(text);
       assert.deepEqual(reasons, []);
-      assert.deepEqual(validatePlan(plan, { facts, assets }), [], `${storageOption} ${rootAccount}`);
+      assert.deepEqual(validatePlan(plan, { facts }), [], `${storageOption} ${rootAccount}`);
       assert.deepEqual(validatePlan(plan), [], `${storageOption} ${rootAccount} without facts`);
     }
     const disabled = JSON.parse(readFileSync(join(planFixturesRoot, 'valid', `${storageOption}--hibernation-disabled.json`), 'utf8'));
-    assert.deepEqual(validatePlan(disabled, { facts, assets }), [], `${storageOption} hibernation disabled`);
+    assert.deepEqual(validatePlan(disabled, { facts }), [], `${storageOption} hibernation disabled`);
     assert.deepEqual(validatePlan(disabled), [], `${storageOption} hibernation disabled without facts`);
   }
 });
@@ -65,7 +65,7 @@ test('every invalid fixture is rejected with its own code', () => {
   for (const name of readdirSync(join(planFixturesRoot, 'invalid'))) {
     const expected = name.split('--')[0];
     const plan = JSON.parse(readFileSync(join(planFixturesRoot, 'invalid', name), 'utf8'));
-    const reasons = validatePlan(plan, { facts, assets });
+    const reasons = validatePlan(plan, { facts });
     assert.ok(codes(reasons).includes(expected), `${name}: expected ${expected}, got ${codes(reasons).join(', ')}`);
   }
 });
@@ -84,6 +84,7 @@ test('single-rule fixtures raise only their rule', () => {
     'plan_format_unsupported--version-4': ['plan_format_unsupported'],
     'plan_format_unsupported--version-5': ['plan_format_unsupported'],
     'plan_format_unsupported--version-6': ['plan_format_unsupported'],
+    'plan_format_unsupported--version-7': ['plan_format_unsupported'],
     'hardware_rules_mismatch--outcome': ['hardware_rules_mismatch'],
     'hardware_rules_mismatch--package-added': ['hardware_rules_mismatch'],
     'hardware_rules_mismatch--package-editable': ['hardware_rules_mismatch'],
@@ -101,12 +102,8 @@ test('single-rule fixtures raise only their rule', () => {
     'hibernation_plan_mismatch--size-above-memory-range': ['hibernation_plan_mismatch'],
     'hibernation_plan_mismatch--enabled-without-priority': ['hibernation_plan_mismatch'],
     'hibernation_plan_mismatch--enabled-without-swap-subvolume': ['hibernation_plan_mismatch'],
-    'configuration_asset_mismatch--zram-priority': ['configuration_asset_mismatch'],
-    'configuration_asset_mismatch--sysctl-value': ['configuration_asset_mismatch'],
-    'configuration_asset_mismatch--missing-zram-operation': ['operations_storage_mismatch', 'configuration_asset_mismatch'],
     'configuration_asset_mismatch--missing-package': ['configuration_asset_mismatch'],
     'configuration_asset_mismatch--missing-zswap': ['configuration_asset_mismatch'],
-    'configuration_asset_mismatch--source-hash': ['configuration_asset_mismatch'],
     'machine_identity_mismatch--dmi-availability': ['machine_identity_mismatch'],
     'profile_binding_mismatch--matched-without-hash': ['profile_binding_mismatch'],
     'profile_binding_mismatch--unqualified-with-id': ['profile_binding_mismatch'],
@@ -121,7 +118,7 @@ test('single-rule fixtures raise only their rule', () => {
   };
   for (const [name, expected] of Object.entries(only)) {
     const plan = JSON.parse(readFileSync(join(planFixturesRoot, 'invalid', `${name}.json`), 'utf8'));
-    assert.deepEqual([...new Set(codes(validatePlan(plan, { facts, assets })))], expected, name);
+    assert.deepEqual([...new Set(codes(validatePlan(plan, { facts })))], expected, name);
   }
 });
 
@@ -154,7 +151,8 @@ test('non-objects, bad JSON, and unsupported versions are rejected', () => {
   assert.deepEqual(codes(validatePlan({ format_version: 3 })), ['plan_format_unsupported']);
   assert.deepEqual(codes(validatePlan({ format_version: 4 })), ['plan_format_unsupported']);
   assert.deepEqual(codes(validatePlan({ format_version: 5 })), ['plan_format_unsupported']);
-  const legacy = validatePlan({ format_version: 6 });
+  assert.deepEqual(codes(validatePlan({ format_version: 6 })), ['plan_format_unsupported']);
+  const legacy = validatePlan({ format_version: 7 });
   assert.deepEqual(codes(legacy), ['plan_format_unsupported']);
   assert.match(legacy[0].next_step, /regenerate/);
   assert.deepEqual(codes(validatePlan({})), ['plan_format_unsupported']);
@@ -337,11 +335,27 @@ test('exactly one account_password requirement names its consumers from the root
   assert.ok(codes(validatePlan(channel)).includes('plan_invalid_type'));
 });
 
+test('the retired memory operations and policy keys are rejected', () => {
+  for (const kind of ['configure_zram', 'configure_memory_reclaim']) {
+    const plan = resigned(candidate => {
+      const index = candidate.operations.findIndex(item => item.kind === 'install_packages');
+      candidate.operations.splice(index + 1, 0, { id: kind, kind, destructive: false, parameters: {}, description: 'Retired.' });
+    });
+    assert.ok(codes(validatePlan(plan)).includes('operation_kind_unknown'), kind);
+  }
+  for (const key of ['zram', 'memory_reclaim']) {
+    const plan = resigned(candidate => {
+      candidate.choices[key] = { value: {}, provenance: 'personal_preference', source: 'policy', editable: false };
+    });
+    assert.deepEqual(codes(validatePlan(plan)), ['plan_unknown_field'], key);
+  }
+});
+
 test('operation sequences match the contract for each storage option', () => {
-  assert.equal(operationSequence('ext4-systemd-boot').length, 20);
-  assert.equal(operationSequence('ext4-systemd-boot', false).length, 19);
-  assert.deepEqual(operationSequence('ext4-systemd-boot').slice(7, 12), [
-    'install_packages', 'configure_zram', 'configure_memory_reclaim', 'generate_fstab', 'create_swapfile',
+  assert.equal(operationSequence('ext4-systemd-boot').length, 18);
+  assert.equal(operationSequence('ext4-systemd-boot', false).length, 17);
+  assert.deepEqual(operationSequence('ext4-systemd-boot').slice(7, 10), [
+    'install_packages', 'generate_fstab', 'create_swapfile',
   ]);
   for (const option of STORAGE_OPTION_NAMES) {
     const enabled = operationSequence(option);

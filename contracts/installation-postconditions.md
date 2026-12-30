@@ -3,7 +3,7 @@
 `POSTCONDITIONS_FORMAT_VERSION: 1`. `install/postconditions/check` verifies, read-only, that the target
 configuration written by the [installation engine](installation-engine.md) is complete and internally
 consistent. It is invoked by the engine after the last operation of the approved
-[installation plan](installation-plan.md) (format 7) and before the engine's terminal cleanup, while the target
+[installation plan](installation-plan.md) (format 8) and before the engine's terminal cleanup, while the target
 is still mounted at `/run/mirroros/target`. It is an internal boundary like the engine: it is not a public
 command and `operations/install` exposes no subcommand for it
 ([ADR 0008](../docs/adr/0008-installation-engine-execution-boundary.md)).
@@ -30,7 +30,7 @@ install/postconditions/check --plan <file> --digest <hex> --target-root <dir> [-
 
 | Input | Description |
 | --- | --- |
-| `--plan <file>` | The approved `installation-plan.json` the engine applied. The checker validates it (format 7, digest recomputed and equal to `--digest`) before reading the target. |
+| `--plan <file>` | The approved `installation-plan.json` the engine applied. The checker validates it (format 8, digest recomputed and equal to `--digest`) before reading the target. |
 | `--digest <hex>` | The confirmed digest. Integrity binding, not authorization. |
 | `--target-root <dir>` | The mounted target root. The engine passes `/run/mirroros/target`. |
 | `--untouched-partitions-before <file>` | Required evidence in replacement mode: the engine's `untouched-partitions-before.json`, captured before destruction. Missing, unreadable or invalid evidence fails `untouched_partitions`; whole-disk mode does not consume it. |
@@ -88,8 +88,7 @@ the result rather than reported as passed, except where the table states that it
 | `boot_resume_parameters` | all | With hibernation: every normal boot entry carries `resume=UUID=<root UUID>` and `resume_offset=<n>`, and `<n>` equals the offset computed again from the swapfile (`filefrag` for ext4, `btrfs inspect-internal map-swapfile -r` for Btrfs). Without hibernation: no boot entry carries `resume=` or `resume_offset=`. |
 | `swapfile` | hibernation enabled | The swapfile exists (`/swapfile` for ext4; `/swap/swapfile` in `@swap` for Btrfs), is a regular file with mode `0600` and size `swapfile_size` MiB, and, for Btrfs, carries the NOCOW attribute and lies on the `@swap` subvolume; `resume_offset` is a positive integer. |
 | `swap_absent` | hibernation disabled | No swapfile exists beneath the target root, no `@swap` subvolume is mounted, and no swap entry is present in `/etc/fstab`. |
-| `zram_configuration` | all | `zram-generator` is installed in the target database; the plan's zram `destination` exists and its SHA-256 equals `source_sha256`; the file contains the planned `zram-size`, `compression-algorithm`, and `swap-priority`. |
-| `memory_sysctl_configuration` | all | The plan's memory-reclaim `destination` exists, its SHA-256 equals `source_sha256`, and it contains the four planned `vm.*` values. |
+| `zram_configuration` | all | `zram-generator` is installed in the target database. The zram and sysctl files are not checked here: configure delivers them later ([ADR 0057](../docs/adr/0057-memory-policy-by-installed-ram.md)). |
 | `network_manager_enabled` | all | `networkmanager` is installed in the target database and `systemctl --root=<target> is-enabled NetworkManager.service` reports enabled; `/etc/NetworkManager/system-connections` holds no predefined connection; `/etc/hostname` holds the planned hostname. |
 | `microcode_selection` | all | The set of microcode packages installed in the target equals the plan's rule packages that are microcode packages (`amd-ucode` or `intel-ucode`, or none). When one is planned, the early archive of `/boot/initramfs-linux.img` contains `kernel/x86/microcode/AuthenticAMD.bin` or `kernel/x86/microcode/GenuineIntel.bin` accordingly, and the fallback initramfs too when it exists. When none is planned, the early archive contains no microcode image. |
 
@@ -144,7 +143,7 @@ plan is missing.
 
 `detail` is diagnostic text for the maintainer and is shown on screen. It may contain: a path relative to the
 target root, a check-specific expected and observed value of a non-secret kind (a UUID, a kernel command-line
-fragment, a `resume_offset`, a file size or mode, a SHA-256 of a project-owned asset, a package name, a boolean),
+fragment, a `resume_offset`, a file size or mode, a package name, a boolean),
 and a short cause. It never contains the content of `shadow`-class files, a password, a hash or length derived
 from one, an environment dump, or a Wi-Fi credential. A boot command line is allowed because MirrorOS builds it
 from the plan and it holds no secret. A `detail` is a single line of at most 512 characters; longer text is cut

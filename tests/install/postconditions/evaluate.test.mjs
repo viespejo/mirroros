@@ -237,23 +237,11 @@ test('swapfile checks mode, size, NOCOW, the @swap subvolume, and the offset', (
   assert.ok(failedIds(btrfs, changed(base, { mounts })).includes('swapfile'));
 });
 
-test('zram and memory settings compare the asset hash and every planned setting', () => {
+test('zram_configuration requires the zram-generator package', () => {
   const plan = planFixture('ext4-systemd-boot--password');
   const good = goodObservations(plan);
-  const zram = operationOf(plan, 'configure_zram').parameters.destination;
-  const memory = operationOf(plan, 'configure_memory_reclaim').parameters.destination;
-  assert.deepEqual(failedIds(plan, changed(good, { [`sha256:${zram}`]: 'f'.repeat(64) })), ['zram_configuration']);
-  assert.deepEqual(failedIds(plan, changed(good, { [`text:${zram}`]: good.get(`text:${zram}`).replace('zstd', 'lz4') })), ['zram_configuration']);
-  assert.deepEqual(failedIds(plan, changed(good, { [`text:${zram}`]: undefined })), ['zram_configuration']);
-  assert.ok(failedIds(plan, changed(good, { packages: good.get('packages').replace('zram-generator 1-1\n', '') })).includes('zram_configuration'));
-  assert.deepEqual(failedIds(plan, changed(good, { [`sha256:${memory}`]: 'f'.repeat(64) })), ['memory_sysctl_configuration']);
-  assert.deepEqual(failedIds(plan, changed(good, { [`text:${memory}`]: good.get(`text:${memory}`).replace('vm.swappiness = 180', 'vm.swappiness = 60') })), ['memory_sysctl_configuration']);
-  assert.match(detailOf(plan, changed(good, { [`text:${memory}`]: '' }), 'memory_sysctl_configuration'), /vm\.page-cluster = 0/);
+  assert.deepEqual(failedIds(plan, changed(good, { packages: good.get('packages').replace('zram-generator 1-1\n', '') })), ['zram_configuration']);
 });
-
-function operationOf(plan, kind) {
-  return plan.operations.find(item => item.kind === kind);
-}
 
 test('network prerequisites: package, enabled service, no predefined connection, and hostname', () => {
   const plan = planFixture('ext4-systemd-boot--password');

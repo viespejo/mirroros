@@ -24,8 +24,8 @@ Each document keeps its own constant; no constant is shared between unrelated do
 
 | Document | Constant | Value |
 | --- | --- | --- |
-| Installation plan (this contract) | `PLAN_FORMAT_VERSION` | `7` |
-| Installation policy (`install/plan/policy.json`) | `PLAN_POLICY_FORMAT_VERSION` | `5` |
+| Installation plan (this contract) | `PLAN_FORMAT_VERSION` | `8` |
+| Installation policy (`install/plan/policy.json`) | `PLAN_POLICY_FORMAT_VERSION` | `6` |
 | Choices file (`--choices`) | `CHOICES_FORMAT_VERSION` | `3` |
 | Target facts | `FACTS_FORMAT_VERSION` | `2`, see [`target-facts.md`](target-facts.md) |
 | Plan override (`targets/<id>/overrides/plan.json`) | none: a flat object, unchanged | |
@@ -43,11 +43,13 @@ full root PARTUUID. The format-2 facts extension supplies candidates; absent rep
 
 Version `6` followed [ADR 0023](../docs/adr/0023-recognized-unqualified-targets-and-target-hibernate-mode.md):
 it added a target hibernate mode while preserving format `5` coexistence semantics, and policy advanced to `4`.
-Version `7` follows [ADR 0055](../docs/adr/0055-per-target-configure-settings.md): it removes that
-value and its operation, because `operations/configure` now delivers target settings. Policy advances to `5`;
-choices remain `3`.
+Version `7` followed [ADR 0055](../docs/adr/0055-per-target-configure-settings.md): it removed that
+value and its operation, because `operations/configure` now delivers target settings, and policy advanced to `5`.
+Version `8` follows [ADR 0057](../docs/adr/0057-memory-policy-by-installed-ram.md): it removes the zram and memory
+reclaim values, their operations, and their source assets, because `operations/configure` now resolves them from the
+installed RAM. Policy advances to `6`; choices remain `3`.
 
-A plan of format `1`, `2`, `3`, `4`, `5`, or `6` is rejected with `plan_format_unsupported` and the instruction to regenerate it from
+A plan of format `1`, `2`, `3`, `4`, `5`, `6`, or `7` is rejected with `plan_format_unsupported` and the instruction to regenerate it from
 new target facts. Plans, policy snapshots, choices files, and evidence of earlier versions are never migrated or
 reinterpreted; the generator reads facts of format `2` only, and the facts format is unchanged.
 
@@ -144,7 +146,7 @@ Each entry is `{ "value", "provenance", "source", "editable" }`. The keys are th
 | `hostname` | yes | RFC 1123 hostname of at most 64 characters. |
 | `user_name` | yes | A `useradd` name: `[a-z_][a-z0-9_-]*` with an optional trailing `$`, at most 32 characters, not `root`. |
 | `root_account` | yes | `locked` or `password`. |
-| `firmware_mode`, `partition_table`, `esp`, `root_minimum_bytes`, `kernel`, `initramfs`, `kernel_cmdline`, `bootloader_options`, `zram`, `memory_reclaim`, `packages`, `mirrorlist`, `hardware_clock`, `time_sync`, `network`, `user_groups`, `user_shell`, `sudoers`, `sysrq`, `pacman_options`, `fstrim` | no | Fixed by policy. |
+| `firmware_mode`, `partition_table`, `esp`, `root_minimum_bytes`, `kernel`, `initramfs`, `kernel_cmdline`, `bootloader_options`, `packages`, `mirrorlist`, `hardware_clock`, `time_sync`, `network`, `user_groups`, `user_shell`, `sudoers`, `sysrq`, `pacman_options`, `fstrim` | no | Fixed by policy. |
 
 The tier table of the policy reflects [ADR 0052](../docs/adr/0052-btrfs-systemd-boot-default-and-limine-retirement.md):
 `btrfs-systemd-boot` is `default` and is the default `storage_option`, while `ext4-systemd-boot` is `supported`.
@@ -155,8 +157,9 @@ current policy.
 ### Hibernation and swapfile
 
 Hibernation remains an essential capability that MirrorOS must support and qualify, enabled by default and
-disableable per installation. The swapfile is hibernation-sized storage that also serves as lower-priority
-fallback swap; it is not exclusively used for hibernation, and fallback use consumes free hibernation capacity.
+disableable per installation. The swapfile is hibernation-sized storage. The engine lists it in fstab as active swap;
+configure then limits it to hibernation from the next boot
+([ADR 0057](../docs/adr/0057-memory-policy-by-installed-ram.md)).
 
 When `hibernation` is `true`:
 
@@ -174,8 +177,8 @@ When `hibernation` is `true`:
 When `hibernation` is `false`, the plan has no `swapfile_size` choice, no `create_swapfile`, no `resume=` or
 `resume_offset=` kernel parameters, no `resume_offset` entry in any `resolved_at_apply`, and, for both Btrfs
 options, no `@swap` subvolume and no `@swap` mount. Root UUID resolution, the other subvolumes, Snapper policy,
-bootloader selection, tiers, and the relative order of the other operations are unchanged. Zram is still
-planned. A disabled plan never implies swapfile creation.
+bootloader selection, tiers, and the relative order of the other operations are unchanged. The
+`zram-generator` package is still installed. A disabled plan never implies swapfile creation.
 
 No custom hibernation image-size setting exists. The warning and the sizing screen state that success depends on
 used memory and free swapfile space and never claim that the default guarantees a successful resume.
@@ -189,36 +192,24 @@ that matches a target declaring `hibernate_mode` in `targets/<id>/configure.json
 ### Memory prerequisite
 
 Planning requires `memory_total_bytes` in the facts' effective view, as a positive safe integer, even when
-`hibernation` is `false`, because zram sizing also depends on memory. A missing, zero, negative, fractional, or
+`hibernation` is `false`, because the plan binds the detected memory of the machine. A missing, zero, negative, fractional, or
 unsafe value fails generation with `memory_unavailable`, whose `next_step` asks for repeated discovery. No memory
 value or swap size is assumed. The facts format is unchanged.
 
-### Zram, zswap, and memory reclaim
+### Zram package and zswap
 
 These values are fixed by policy, not editable, and apply to every storage option. Nothing here changes the live
 ISO.
 
 | Policy key | Value |
 | --- | --- |
-| `zram` | The official Arch package `zram-generator`; destination `/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf`; one `[zram0]` section with `zram-size = ram`, `compression-algorithm = zstd`, and `swap-priority = 100`. No resident-memory limit, recompression, writeback device, or algorithm fallback. |
-| `memory_reclaim` | Destination `/usr/lib/sysctl.d/60-mirroros-memory.conf` with `vm.swappiness = 180`, `vm.page-cluster = 0`, `vm.watermark_scale_factor = 125`, and `vm.watermark_boost_factor = 0`. |
 | `kernel_cmdline` | Always includes `zswap.enabled=0`. Includes `resume=UUID=<root>` and `resume_offset=<resume_offset>` only when `hibernation` is `true`. |
 | `packages` | The installed package list explicitly includes `zram-generator`, with official-repository provenance. It is never added to the live package list. |
 
-Zram logical capacity is not an immediate reservation of that much memory and does not guarantee doubled usable
-memory. The settings are global rather than per device, are an initial baseline and not a claim of optimality, and
-remain modifiable by the administrator through native overrides in `/etc`. No adaptive tuning, daemon, or
-project-owned service exists. Installed activation, effective values, and pressure behavior are not asserted by a
-plan; they are verified by later qualification.
-
-### Configuration assets
-
-The two drop-ins are owned under `install/plan/assets/`, mirroring their destinations:
-`usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf` and `usr/lib/sysctl.d/60-mirroros-memory.conf`. The
-generator reads only these fixed allowlisted source paths, computes the SHA-256 of the raw bytes of each, and
-refuses a missing or damaged asset (exit `6`). The settings declared in the policy and in the operation
-parameters must agree with the source content; a mismatch is a contract failure. Source assets are embedded with
-the installer code and are never installed into the live system's configuration locations.
+The plan holds no zram or memory reclaim values. `operations/configure` resolves them from the installed RAM, on new
+and installed systems, and is the only owner of both files
+([ADR 0057](../docs/adr/0057-memory-policy-by-installed-ram.md)). Installed activation, effective values, and pressure
+behavior are not asserted by a plan; they are verified by later qualification.
 
 ### Localization
 
@@ -278,8 +269,6 @@ is defined in [`installation-engine.md`](installation-engine.md).
 | `mount_target` | no | Mount the root (with the subvolumes for Btrfs, and `@swap` only when `hibernation` is `true`) and the ESP under the target root. |
 | `install_packages` | no | Install `packages` (including `zram-generator`), the network package, and the option's additional packages, then the `rule_packages` selected by the hardware rules. Parameters: `packages` (the personal, network, and option packages, in that order) and `rule_packages` (the package names of `hardware_selections.rule_packages`, in plan order, possibly empty). The engine installs both lists in one transaction and reads no policy or rule. |
 | `generate_fstab` | no | Generate `/etc/fstab` by UUID. For Btrfs only subvolume paths are kept, never `subvolid=`. |
-| `configure_zram` | no | Deliver the zram-generator drop-in. Parameters: `destination`, `source_sha256`, `zram_size` (`ram`), `compression_algorithm` (`zstd`), and `swap_priority` (`100`). |
-| `configure_memory_reclaim` | no | Deliver the sysctl drop-in. Parameters: `destination`, `source_sha256`, and the four `vm.*` values. |
 | `create_swapfile` | no | Only when `hibernation` is `true`: create `/swapfile` of `swapfile_size` MiB with swap priority `0` (`priority`) and list it in fstab. Resolves `resume_offset`. |
 | `configure_locale_time_console` | no | Locales, `lang`, the regional category values, keymap, time zone, UTC hardware clock, and time sync. |
 | `configure_hostname_network` | no | Hostname and NetworkManager without predefined connections. |
@@ -293,7 +282,7 @@ is defined in [`installation-engine.md`](installation-engine.md).
 
 #### Order per storage option
 
-The sequence is fixed; the validator rejects a different set or a different order. Operation 10 exists only when
+The sequence is fixed; the validator rejects a different set or a different order. Operation 8 exists only when
 `hibernation` is `true`; omitting it does not change the relative order of the others.
 
 `ext4-systemd-boot`:
@@ -304,17 +293,15 @@ The sequence is fixed; the validator rejects a different set or a different orde
 4. `format_filesystems`
 5. `mount_target`
 6. `install_packages`
-7. `configure_zram`
-8. `configure_memory_reclaim`
-9. `generate_fstab`
-10. `create_swapfile` (only with hibernation)
-11. `configure_locale_time_console`
-12. `configure_hostname_network`
-13. `create_user`
-14. `configure_root_account`
-15. `configure_sudo_sysrq_pacman`
-16. `install_bootloader`
-17. `enable_services`
+7. `generate_fstab`
+8. `create_swapfile` (only with hibernation)
+9. `configure_locale_time_console`
+10. `configure_hostname_network`
+11. `create_user`
+12. `configure_root_account`
+13. `configure_sudo_sysrq_pacman`
+14. `install_bootloader`
+15. `enable_services`
 
 `btrfs-systemd-boot`: the same sequence with `create_btrfs_subvolumes` inserted after `format_filesystems`,
 `configure_snapper` after `install_bootloader`, and `create_baseline_snapshot` after `enable_services`.
@@ -504,7 +491,7 @@ disk identity and eligibility against the bound facts. Each reason and warning h
 | Code | Condition |
 | --- | --- |
 | `plan_not_json`, `plan_invalid_type`, `plan_non_integer_number` | Malformed document. |
-| `plan_format_unsupported` | `format_version` is not `7`, including legacy formats `1`–`6`. The `next_step` states that installation plans of earlier versions are not migrated and must be regenerated from new target facts with `operations/install plan`. |
+| `plan_format_unsupported` | `format_version` is not `8`, including legacy formats `1`–`7`. The `next_step` states that installation plans of earlier versions are not migrated and must be regenerated from new target facts with `operations/install plan`. |
 | `plan_field_missing`, `plan_label_missing` | A required field, or a `provenance`, `source`, or `editable` label, is missing. |
 | `plan_unknown_field` | A field outside this contract, including `approved` and `approval`. |
 | `plan_secret_value_present` | A secret-named key outside `secret_requirements`, or an extra field in a secret entry. |
@@ -524,7 +511,7 @@ disk identity and eligibility against the bound facts. Each reason and warning h
 | `facts_binding_mismatch` | `facts_binding` contradicts `target`, or does not match the supplied facts document. |
 | `hibernation_plan_mismatch` | The hibernation choice and the plan contradict each other: a `swapfile_size`, `create_swapfile`, `@swap` subvolume or mount, `resume` kernel parameter, or `resume_offset` resolution with hibernation disabled, or any of them missing or inconsistent with hibernation enabled, or a swapfile size outside the RAM-derived range. |
 | `hardware_rules_mismatch` | `rule_outcomes` do not list the four rules in order, an outcome is not valid for its `value`, `rule_packages` is not exactly the set the outcomes name, a rule package lacks its labels or is `editable`, the `install_packages` `rule_packages` parameter differs from `hardware_selections.rule_packages`, or a rule warning is missing from or added to `warnings` against the outcomes. The validator re-derives these from the plan's own `value` fields with the shared rule module and reads no facts. |
-| `configuration_asset_mismatch` | A configuration operation's destination, `source_sha256`, or declared settings differ from the policy or the allowlisted source asset, or the zram package or `zswap.enabled=0` is missing. |
+| `configuration_asset_mismatch` | `install_packages` lacks `zram-generator`, or the kernel command line lacks `zswap.enabled=0`. |
 | `plan_size_does_not_fit` | ESP, `root_minimum_bytes`, and `swapfile_size` (when present) exceed the disk size. |
 | `digest_mismatch` | The digest does not match the content. |
 

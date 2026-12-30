@@ -235,7 +235,7 @@ hibernation_form() {
   while true; do
     current=$(flow_choice hibernation) || return 6
     if [[ $current == true ]]; then selected=Enabled; else selected=Disabled; fi
-    gum style --foreground 8 --padding "$PADDING" 'Hibernation lets the machine power off and resume where it left off.' 'Enabled keeps a swapfile on disk; it also serves as fallback swap when zram is full.'
+    gum style --foreground 8 --padding "$PADDING" 'Hibernation lets the machine power off and resume where it left off.' 'Enabled keeps a swapfile on disk, used only to hibernate.'
     echo
     choice=$(ui_choose --show-help --height 3 --selected "$selected" Enabled Disabled) || return $?
     if [[ $choice != "$selected" ]]; then
@@ -260,7 +260,7 @@ swapfile_size_form() {
   minimum=$(flow_assistant get "$FLOW_PREVIEW" options.swapfile_size.minimum) || return 6
   maximum=$(flow_assistant get "$FLOW_PREVIEW" options.swapfile_size.maximum) || return 6
   while true; do
-    gum style --foreground 8 --padding "$PADDING" 'The swapfile holds the hibernation image and also serves as fallback swap after zram.' 'The default does not guarantee hibernation for every workload.'
+    gum style --foreground 8 --padding "$PADDING" 'The swapfile holds the hibernation image and is used only to hibernate.' 'The default does not guarantee hibernation for every workload.'
     echo
     gum style --foreground 8 --padding "$PADDING" "Enter an integer from $minimum to $maximum MiB." 'A real plan checks that the complete layout fits the selected disk.'
     if [[ -n $error ]]; then

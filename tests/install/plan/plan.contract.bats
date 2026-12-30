@@ -139,7 +139,7 @@ assert_private_permissions() {
     [ -f "${WORK_DIR}/out/${name}" ]
   done
   assert_private_permissions "${WORK_DIR}/out"
-  json_assert "${WORK_DIR}/out/installation-plan.json" "d.format_version === 7 && !('hibernate_mode' in d.choices)"
+  json_assert "${WORK_DIR}/out/installation-plan.json" "d.format_version === 8 && !('hibernate_mode' in d.choices)"
   json_assert "${WORK_DIR}/out/installation-plan.json" "d.target.disk.by_id === 'virtio-SYNTH-VDA-0001'"
   json_assert "${WORK_DIR}/out/installation-plan.json" "d.choices.hostname.value === 'mirroros-ref' && d.choices.hostname.source === 'override'"
   json_assert "${WORK_DIR}/out/installation-plan.json" "d.choices.target_disk.provenance === 'hardware_detection'"
@@ -195,12 +195,12 @@ assert_private_permissions() {
   [ "$first_sum" == "$(sha256sum "${WORK_DIR}"/first/*)" ]
 }
 
-@test "disabled hibernation plans zram without a swapfile, @swap, or resume parameters" {
+@test "disabled hibernation installs zram-generator without a swapfile, @swap, or resume parameters" {
   write_choices '{"format_version":3,"hibernation":false}'
   run_plan --facts "$FACTS" --choices "${WORK_DIR}/choices.json" --output "${WORK_DIR}/out"
   [ "$PLAN_STATUS" -eq 0 ]
   json_assert "${WORK_DIR}/out/installation-plan.json" "d.choices.hibernation.value === false && !('swapfile_size' in d.choices)"
-  json_assert "${WORK_DIR}/out/installation-plan.json" "!d.operations.some(o => o.kind === 'create_swapfile') && d.operations.some(o => o.kind === 'configure_zram')"
+  json_assert "${WORK_DIR}/out/installation-plan.json" "!d.operations.some(o => o.kind === 'create_swapfile') && d.operations.some(o => o.kind === 'install_packages' && o.parameters.packages.includes('zram-generator'))"
   json_assert "${WORK_DIR}/out/installation-plan.json" "!JSON.stringify(d).includes('resume=') && !JSON.stringify(d).includes('@swap') && !d.operations.some(o => JSON.stringify(o.resolved_at_apply ?? []).includes('resume_offset'))"
   json_assert "${WORK_DIR}/out/installation-plan.json" "d.choices.kernel_cmdline.value.includes('zswap.enabled=0')"
   grep -Fq 'no swapfile will be created' "${WORK_DIR}/out/installation-plan.txt"
@@ -559,13 +559,13 @@ EOF
   fi
 }
 
-@test "replacement CLI writes format 7 partition-scoped plans for all storage options" {
+@test "replacement CLI writes format 8 partition-scoped plans for all storage options" {
   for option in ext4-systemd-boot btrfs-systemd-boot; do
     make_facts "coexistence-${option}" "$FACTS"
     write_choices "{\"format_version\":3,\"target_mode\":\"replace_installation\",\"replace_root_partuuid\":\"10000000-0000-4000-8000-000000000002\",\"storage_option\":\"${option}\"}"
     run_plan --facts "$FACTS" --choices "${WORK_DIR}/choices.json" --output "${WORK_DIR}/${option}"
     [ "$PLAN_STATUS" -eq 0 ]
-    json_assert "${WORK_DIR}/${option}/installation-plan.json" 'd.format_version === 7 && d.target_mode === "replace_installation"'
+    json_assert "${WORK_DIR}/${option}/installation-plan.json" 'd.format_version === 8 && d.target_mode === "replace_installation"'
     json_assert "${WORK_DIR}/${option}/installation-plan.json" 'd.operations.filter(o => o.destructive).map(o => o.kind).join() === "wipe_partition_signatures,format_partitions"'
     json_assert "${WORK_DIR}/${option}/installation-plan.json" '!d.operations.some(o => ["wipe_disk_signatures", "create_partition_table", "create_partitions", "remove_stale_uefi_entries"].includes(o.kind))'
     json_assert "${WORK_DIR}/${option}/installation-plan.json" 'd.operations.at(-1).kind === "register_uefi_boot_entry"'

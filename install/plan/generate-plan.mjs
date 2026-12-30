@@ -43,10 +43,8 @@ export const OPERATION_DESCRIPTIONS = {
   create_btrfs_subvolumes: 'Create the flat Btrfs subvolumes on the new filesystem.',
   mount_target: 'Mount the root filesystem and the ESP under the target root.',
   install_packages: 'Install packages.',
-  configure_zram: 'Configure zram as preferred swap.',
-  configure_memory_reclaim: 'Deliver the sysctl drop-in with the memory reclaim settings.',
   generate_fstab: 'Generate /etc/fstab by UUID.',
-  create_swapfile: 'Create the fallback swapfile, which also holds the hibernation image.',
+  create_swapfile: 'Create the swapfile that holds the hibernation image.',
   configure_locale_time_console: 'Configure locale, time, and console keymap.',
   configure_hostname_network: 'Set the hostname and configure NetworkManager.',
   create_user: 'Create the user account and set its password from a protected prompt.',
@@ -110,7 +108,7 @@ export function detectedMemoryBytes(facts) {
 export function memoryUnavailableReason() {
   return reason(
     'memory_unavailable',
-    'The facts do not report the total memory as a positive integer, so zram and the hibernation swapfile cannot be sized; no value is assumed.',
+    'The facts do not report the total memory as a positive integer, so the plan cannot bind it or size the hibernation swapfile; no value is assumed.',
     'Rerun operations/install discover so the memory is detected, and pass the new target-facts.json.',
   );
 }
@@ -161,7 +159,7 @@ export function selectDisk(disks, requested) {
   )] };
 }
 
-function parametersFor(kind, { values, option, disk, assets, rulePackages, installation, partuuids }) {
+function parametersFor(kind, { values, option, disk, rulePackages, installation, partuuids }) {
   switch (kind) {
     case 'record_disk_partuuids':
       return { disk, partuuids };
@@ -194,20 +192,6 @@ function parametersFor(kind, { values, option, disk, assets, rulePackages, insta
       };
     case 'generate_fstab':
       return { identifier: 'uuid' };
-    case 'configure_zram':
-      return {
-        destination: assets.configure_zram.destination,
-        source_sha256: assets.configure_zram.sha256,
-        zram_size: values.zram.zram_size,
-        compression_algorithm: values.zram.compression_algorithm,
-        swap_priority: values.zram.swap_priority,
-      };
-    case 'configure_memory_reclaim':
-      return {
-        destination: assets.configure_memory_reclaim.destination,
-        source_sha256: assets.configure_memory_reclaim.sha256,
-        ...values.memory_reclaim.settings,
-      };
     case 'create_swapfile':
       return { path: '/swapfile', size_mib: values.swapfile_size, priority: SWAPFILE_PRIORITY };
     case 'configure_locale_time_console':
@@ -418,11 +402,9 @@ export function resolveSelection({ facts, policy, choices, override, allowPendin
 // facts: a valid target-facts document. policy: the result of loadPlanPolicy. choices and override:
 // `{ values }` results of loadChoices and loadPlanOverride (override may also carry `sha256`); the override
 // applies only to a matched profile. profileDefinition: `{ sha256 }` of the matched profile's definition.
-// assets: the result of loadConfigurationAssets, the destination and SHA-256 of each configuration asset.
 // Returns { plan, reasons }: reasons are input problems (exit 2). A plan that fails its own validator for
 // any other reason is an invariant violation and throws a PlanContractError (exit 6).
-export function generatePlan({ facts, policy, choices = { values: {} }, override = { values: {} }, profileDefinition, assets }) {
-  if (assets === undefined) throw new PlanContractError('the configuration assets were not provided to plan generation');
+export function generatePlan({ facts, policy, choices = { values: {} }, override = { values: {} }, profileDefinition }) {
   const selection = resolveSelection({ facts, policy, choices, override });
   if (selection.reasons.length > 0) return { plan: undefined, reasons: selection.reasons };
   const { matched, appliedOverride, disk, preselected, identifier, resolved, values, option, memoryTotalBytes, installation } = selection;
@@ -452,7 +434,7 @@ export function generatePlan({ facts, policy, choices = { values: {} }, override
     target: { machine: machineProjection(facts), profile: structuredClone(facts.profile), disk: targetDisk,
       ...(installation === undefined ? {} : { installation: structuredClone(installation) }) },
     choices: resolved,
-    operations: buildOperations(values.storage_option, { values, option, disk: identifier, assets, rulePackages: rules.rule_packages, installation,
+    operations: buildOperations(values.storage_option, { values, option, disk: identifier, rulePackages: rules.rule_packages, installation,
       partuuids: disk.layout.partitions.flatMap(partition => partition.partuuid === undefined ? [] : [partition.partuuid]) }),
     secret_requirements: buildSecrets(values.root_account),
     hardware_selections: buildHardwareSelections(facts, identifier, preselected, rules),
@@ -461,7 +443,7 @@ export function generatePlan({ facts, policy, choices = { values: {} }, override
     policy_binding: policyBinding,
   });
 
-  const problems = validatePlan(plan, { facts, assets });
+  const problems = validatePlan(plan, { facts });
   const inputProblems = problems.filter(item => INPUT_CAUSED_CODES.includes(item.code));
   const internalProblems = problems.filter(item => !INPUT_CAUSED_CODES.includes(item.code));
   if (internalProblems.length > 0) {

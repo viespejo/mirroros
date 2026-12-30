@@ -49,31 +49,6 @@ function machineDifferences(planned, observed) {
   return differences;
 }
 
-const ASSET_OPERATIONS = ['configure_zram', 'configure_memory_reclaim'];
-
-// The configuration operations of the plan against the current source assets: destination and SHA-256.
-function assetDifferences(plan, assets) {
-  if (assets === undefined) {
-    return [invalidation(
-      'configuration_assets_changed',
-      'A configuration asset is missing or damaged, so the reviewed configuration cannot be confirmed.',
-    )];
-  }
-  const reasons = [];
-  for (const kind of ASSET_OPERATIONS) {
-    const parameters = plan.operations.find(operation => operation.kind === kind)?.parameters;
-    const current = assets[kind];
-    if (parameters === undefined || current === undefined
-      || parameters.destination !== current.destination || parameters.source_sha256 !== current.sha256) {
-      reasons.push(invalidation(
-        'configuration_assets_changed',
-        `The configuration asset of ${kind} differs from the one the plan was generated with.`,
-      ));
-    }
-  }
-  return reasons;
-}
-
 function withoutMountpoints(layout) {
   if (layout === undefined || !Array.isArray(layout.partitions)) return layout;
   return {
@@ -137,10 +112,8 @@ export function diskDifferences(plan, disk, { ignoreMounts = false } = {}) {
 // `policy_sha256`, `profile_definition_sha256`, and `override_sha256` (each undefined when it does not
 // apply, that is, without a matched profile or without an override). `baselineFacts` is the facts document
 // of the first discovery of the run; the plan does not record Secure Boot, so that state is compared
-// between the two discoveries. `assets` holds the destination and SHA-256 recomputed from the current
-// configuration assets (loadConfigurationAssets), or is undefined when they are missing or damaged, which
-// invalidates the plan. Returns an empty list when nothing differs.
-export function compareSafety({ plan, facts, hashes, baselineFacts, assets }) {
+// between the two discoveries. Returns an empty list when nothing differs.
+export function compareSafety({ plan, facts, hashes, baselineFacts }) {
   const reasons = [];
 
   const machine = machineDifferences(plan.target.machine, machineProjection(facts));
@@ -191,6 +164,5 @@ export function compareSafety({ plan, facts, hashes, baselineFacts, assets }) {
   if (sameProfile && binding.override_sha256 !== hashes.override_sha256) {
     reasons.push(invalidation('policy_changed', 'The target override differs from the one the plan was generated with.'));
   }
-  reasons.push(...assetDifferences(plan, assets));
   return reasons;
 }

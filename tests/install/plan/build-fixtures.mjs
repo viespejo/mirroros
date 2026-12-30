@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +10,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const planFixturesRoot = resolve(here, '../../fixtures/plan');
 const policyPath = resolve(here, '../../../install/plan/policy.json');
 const profileDefinitionPath = resolve(here, '../../../targets/reference-vm/target.json');
-const assetsRoot = resolve(here, '../../../install/plan/assets');
 
 export const STORAGE_OPTION_NAMES = ['ext4-systemd-boot', 'btrfs-systemd-boot'];
 export const ROOT_ACCOUNT_MODES = ['locked', 'password'];
@@ -22,11 +20,6 @@ export function fixtureFacts() {
 
 function readPolicy() {
   return JSON.parse(readFileSync(policyPath, 'utf8'));
-}
-
-// Independent of the generator: the raw-byte SHA-256 of an asset under install/plan/assets.
-function assetSha256(source) {
-  return createHash('sha256').update(readFileSync(resolve(assetsRoot, source))).digest('hex');
 }
 
 function parametersFor(kind, context) {
@@ -63,23 +56,6 @@ function parametersFor(kind, context) {
       };
     case 'generate_fstab':
       return { identifier: 'uuid' };
-    case 'configure_zram':
-      return {
-        destination: '/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf',
-        source_sha256: assetSha256('usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf'),
-        zram_size: 'ram',
-        compression_algorithm: 'zstd',
-        swap_priority: 100,
-      };
-    case 'configure_memory_reclaim':
-      return {
-        destination: '/usr/lib/sysctl.d/60-mirroros-memory.conf',
-        source_sha256: assetSha256('usr/lib/sysctl.d/60-mirroros-memory.conf'),
-        'vm.swappiness': 180,
-        'vm.page-cluster': 0,
-        'vm.watermark_scale_factor': 125,
-        'vm.watermark_boost_factor': 0,
-      };
     case 'create_swapfile':
       return { path: '/swapfile', size_mib: values.swapfile_size, priority: 0 };
     case 'configure_locale_time_console':
@@ -226,7 +202,7 @@ export function buildValidPlan(storageOption, rootAccount, hibernation = true, t
   });
 
   const plan = {
-    format_version: 7,
+    format_version: 8,
     target_mode: targetMode,
     target: {
       ...(installation === undefined ? {} : { installation }),
@@ -329,6 +305,7 @@ export const INVALID_CASES = [
   ['plan_format_unsupported--version-4', ['ext4-systemd-boot', 'locked'], plan => { plan.format_version = 4; }],
   ['plan_format_unsupported--version-5', ['ext4-systemd-boot', 'locked'], plan => { plan.format_version = 5; }],
   ['plan_format_unsupported--version-6', ['ext4-systemd-boot', 'locked'], plan => { plan.format_version = 6; }],
+  ['plan_format_unsupported--version-7', ['ext4-systemd-boot', 'locked'], plan => { plan.format_version = 7; }],
   ['target_mode_mismatch--mode', ['ext4-systemd-boot', 'locked'], plan => { plan.target_mode = 'free_space'; }],
   ['target_mode_mismatch--cleanup-scope', ['ext4-systemd-boot', 'locked'], plan => { operationOf(plan, 'remove_stale_uefi_entries').parameters.partuuids.push('other-disk'); }],
   ['target_mode_mismatch--uefi-path', ['btrfs-systemd-boot', 'locked'], plan => { operationOf(plan, 'register_uefi_boot_entry').parameters.loader_path = '\\EFI\\other.efi'; }],
@@ -417,24 +394,12 @@ export const INVALID_CASES = [
   ['hibernation_plan_mismatch--enabled-without-swap-subvolume', ['btrfs-systemd-boot', 'locked'], plan => {
     operationOf(plan, 'mount_target').parameters.subvolumes = ['@', '@home', '@log', '@pkg', '@snapshots'];
   }],
-  ['configuration_asset_mismatch--zram-priority', ['ext4-systemd-boot', 'locked'], plan => {
-    operationOf(plan, 'configure_zram').parameters.swap_priority = 10;
-  }],
-  ['configuration_asset_mismatch--sysctl-value', ['ext4-systemd-boot', 'locked'], plan => {
-    operationOf(plan, 'configure_memory_reclaim').parameters['vm.swappiness'] = 60;
-  }],
-  ['configuration_asset_mismatch--missing-zram-operation', ['ext4-systemd-boot', 'locked'], plan => {
-    plan.operations = plan.operations.filter(operation => operation.kind !== 'configure_zram');
-  }],
   ['configuration_asset_mismatch--missing-package', ['ext4-systemd-boot', 'locked'], plan => {
     const packages = operationOf(plan, 'install_packages').parameters.packages;
     packages.splice(packages.indexOf('zram-generator'), 1);
   }],
   ['configuration_asset_mismatch--missing-zswap', ['ext4-systemd-boot', 'locked'], plan => {
     plan.choices.kernel_cmdline.value = plan.choices.kernel_cmdline.value.replace(' zswap.enabled=0', '');
-  }],
-  ['configuration_asset_mismatch--source-hash', ['ext4-systemd-boot', 'locked'], plan => {
-    operationOf(plan, 'configure_zram').parameters.source_sha256 = 'f'.repeat(64);
   }],
   ['hardware_rules_mismatch--outcome', ['ext4-systemd-boot', 'locked'], plan => {
     plan.hardware_selections.rule_outcomes[1].outcome = 'intel_microcode';

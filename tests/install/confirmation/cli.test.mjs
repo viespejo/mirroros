@@ -55,38 +55,6 @@ test('compare reports a machine that changed its identity', () => {
   assert.ok(JSON.parse(result.stdout).some(item => item.code === 'machine_identity_changed'));
 });
 
-// A copy of what compare reads from the code root: the policy, its configuration assets, and the targets.
-function codeRootCopy(name) {
-  const root = join(scratch, name);
-  mkdirSync(join(root, 'install/plan'), { recursive: true });
-  cpSync(join(repository, 'install/plan/policy.json'), join(root, 'install/plan/policy.json'));
-  cpSync(join(repository, 'install/plan/assets'), join(root, 'install/plan/assets'), { recursive: true });
-  cpSync(join(repository, 'targets'), join(root, 'targets'), { recursive: true });
-  return root;
-}
-
-const ZRAM_ASSET = 'install/plan/assets/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf';
-const SYSCTL_ASSET = 'install/plan/assets/usr/lib/sysctl.d/60-mirroros-memory.conf';
-
-test('compare passes with a copy of the code root and invalidates a changed, missing, or damaged asset', () => {
-  const root = codeRootCopy('assets-unchanged');
-  assert.equal(run('compare', root, planPath, factsPath).status, 0);
-  const changed = codeRootCopy('assets-changed');
-  writeFileSync(join(changed, ZRAM_ASSET), `${readFileSync(join(changed, ZRAM_ASSET), 'utf8')}# edited\n`);
-  const missing = codeRootCopy('assets-missing');
-  rmSync(join(missing, SYSCTL_ASSET));
-  const damaged = codeRootCopy('assets-damaged');
-  writeFileSync(join(damaged, ZRAM_ASSET), 'not a configuration\n');
-  const diverged = codeRootCopy('assets-diverged');
-  writeFileSync(join(diverged, ZRAM_ASSET), readFileSync(join(diverged, ZRAM_ASSET), 'utf8').replace('= 100', '= 10'));
-  for (const [name, directory] of Object.entries({ changed, missing, damaged, diverged })) {
-    const result = run('compare', directory, planPath, factsPath);
-    assert.equal(result.status, 2, `${name}: ${result.stderr}`);
-    assert.deepEqual(JSON.parse(result.stdout).map(item => item.code), ['configuration_assets_changed'], name);
-    assert.match(result.stderr, /Next step: Regenerate and review the installation plan\./, name);
-  }
-});
-
 test('compare invalidates changed or missing memory with and without hibernation', () => {
   for (const hibernation of [true, false]) {
     const subject = write(`memory-plan-${hibernation}.json`, generate({ choices: { hibernation } }).plan);
@@ -100,7 +68,7 @@ test('compare invalidates changed or missing memory with and without hibernation
 });
 
 test('compare and review reject a plan of an earlier version with regeneration guidance', () => {
-  for (const version of [1, 2, 6]) {
+  for (const version of [1, 2, 6, 7]) {
     const earlier = write(`earlier-plan-${version}.json`, { ...clone(plan), format_version: version });
     for (const result of [run('compare', repository, earlier, factsPath), run('review', 'compact', earlier)]) {
       assert.equal(result.status, 2);
@@ -156,7 +124,7 @@ test('review prints the fields the orchestrator needs', () => {
   assert.equal(compact.some(([label]) => label === 'Swapfile'), false);
   assert.deepEqual(compact.at(-1), ['Plan reference', plan.digest.value.slice(0, 12)]);
   assert.match(run('review', 'confirmation', planPath).stdout, /^Disk: \/dev\/vda 32\.0 GiB\n[\s\S]*Plan reference: [0-9a-f]{12}\n$/);
-  assert.match(run('review', 'complete', planPath).stdout, /^MirrorOS installation plan \(format 7\)\n[\s\S]*Plan reference: [0-9a-f]{12} /);
+  assert.match(run('review', 'complete', planPath).stdout, /^MirrorOS installation plan \(format 8\)\n[\s\S]*Plan reference: [0-9a-f]{12} /);
   assert.equal(run('review', 'machine', planPath).stdout, 'Recognized (reference-vm)\n');
   assert.equal(run('review', 'device-name', planPath).stdout, 'vda\n');
   assert.equal(run('review', 'digest-prefix', planPath).stdout, `${plan.digest.value.slice(0, 12)}\n`);
@@ -368,7 +336,7 @@ test('engine-result prints the reasons of a valid record and rejects a missing, 
   const record = {
     format_version: 3, started_at: '2026-10-12T12:00:00Z', finished_at: '2026-10-12T12:05:00Z', outcome: 'failed', exit_status: 5,
     reasons: [{ code: 'stage_failed', stage: 'engine', operation: 'install_packages', message: 'm', next_step: 'n', child_exit_status: 1 }],
-    completed: ['wipe_disk_signatures'], not_started: ['configure_zram'],
+    completed: ['wipe_disk_signatures'], not_started: ['generate_fstab'],
   };
   const path = write('engine-run.json', record);
   const result = run('engine-result', path, '5');

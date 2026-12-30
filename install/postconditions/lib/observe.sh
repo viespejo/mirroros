@@ -25,13 +25,6 @@ observe_text() {
   obs "text:$1" "$content"
 }
 
-observe_sha256() {
-  local sum
-  target_file "$1" || return 0
-  sum="$(sha256sum -- "${TARGET_ROOT}$1" 2> /dev/null)" || return 0
-  obs "sha256:$1" "${sum%% *}"
-}
-
 observe_list() {
   local directory="${TARGET_ROOT}$1" entry names=''
   [[ -d "$directory" && ! -L "$directory" ]] || return 0
@@ -119,10 +112,6 @@ observe_swapfile() {
   obs "attrs:${relative}" "${attributes%% *}"
 }
 
-# The fixed allowlisted destinations of the configuration drop-ins (install/plan/configuration-assets.mjs).
-readonly ZRAM_DESTINATION=/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf
-readonly SYSCTL_DESTINATION=/usr/lib/sysctl.d/60-mirroros-memory.conf
-
 observe_coexistence() {
   local listing disk dump storage link path
   if listing="$(efibootmgr -v 2> /dev/null)"; then obs uefi_entries "$listing"; fi
@@ -151,11 +140,9 @@ collect_observations() {
     observe_stat "$path"
   done
   for path in /etc/fstab /etc/hostname /boot/loader/loader.conf /boot/loader/entries/mirroros.conf \
-    /boot/loader/entries/mirroros-fallback.conf "$ZRAM_DESTINATION" "$SYSCTL_DESTINATION"; do
+    /boot/loader/entries/mirroros-fallback.conf; do
     observe_text "$path"
   done
-  observe_sha256 "$ZRAM_DESTINATION"
-  observe_sha256 "$SYSCTL_DESTINATION"
   observe_list /etc/NetworkManager/system-connections
   observe_enabled NetworkManager.service
   observe_microcode /boot/initramfs-linux.img

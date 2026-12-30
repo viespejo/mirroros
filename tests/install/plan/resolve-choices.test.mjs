@@ -38,27 +38,14 @@ const choose = (document, options = {}) => loadChoices(
 const codes = result => result.reasons.map(item => item.code);
 
 test('the shipped policy loads with its tier table and a stable hash', () => {
-  assert.equal(policy.document.format_version, 5);
+  assert.equal(policy.document.format_version, 6);
   assert.equal('hibernate_mode' in policy.policy, false);
   assert.equal(policy.policy.storage_option.value, 'btrfs-systemd-boot');
   assert.equal(policy.policy.regional_format.value, 'follow_language');
   assert.equal('locales' in policy.policy, false);
   assert.equal(policy.policy.hibernation.value, true);
   assert.equal('swapfile_size' in policy.policy, false);
-  assert.deepEqual(policy.policy.zram.value, {
-    package: 'zram-generator',
-    package_source: 'arch_official_repository',
-    destination: '/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf',
-    zram_size: 'ram',
-    compression_algorithm: 'zstd',
-    swap_priority: 100,
-  });
-  assert.deepEqual(policy.policy.memory_reclaim.value.settings, {
-    'vm.swappiness': 180,
-    'vm.page-cluster': 0,
-    'vm.watermark_scale_factor': 125,
-    'vm.watermark_boost_factor': 0,
-  });
+  assert.equal('zram' in policy.policy || 'memory_reclaim' in policy.policy, false);
   assert.ok(policy.policy.kernel_cmdline.value.split(' ').includes('zswap.enabled=0'));
   assert.ok(policy.policy.packages.value.includes('zram-generator'));
   assert.deepEqual(
@@ -88,12 +75,6 @@ test('a damaged policy is a contract error', () => {
   const noHibernation = structuredClone(policy.document);
   delete noHibernation.policy.hibernation;
   assert.throws(() => loadPlanPolicy(writeJson(scratch, 'policy-no-hibernation.json', noHibernation)), PlanContractError);
-  const badZram = structuredClone(policy.document);
-  badZram.policy.zram.value = false;
-  assert.throws(() => loadPlanPolicy(writeJson(scratch, 'policy-zram.json', badZram)), PlanContractError);
-  const badReclaim = structuredClone(policy.document);
-  badReclaim.policy.memory_reclaim.value.settings['vm.swappiness'] = '180';
-  assert.throws(() => loadPlanPolicy(writeJson(scratch, 'policy-reclaim.json', badReclaim)), PlanContractError);
   assert.throws(() => loadPlanPolicy(join(scratch, 'absent.json')), PlanContractError);
 });
 
@@ -107,6 +88,8 @@ test('a policy of an earlier format or with a derived key is a contract error', 
   assert.throws(() => loadPlanPolicy(writeJson(scratch, 'policy-v3.json', earlier)), PlanContractError);
   earlier.format_version = 4;
   assert.throws(() => loadPlanPolicy(writeJson(scratch, 'policy-v4.json', earlier)), PlanContractError);
+  earlier.format_version = 5;
+  assert.throws(() => loadPlanPolicy(writeJson(scratch, 'policy-v5.json', earlier)), PlanContractError);
   for (const key of ['locales', 'locale_categories']) {
     const derived = structuredClone(policy.document);
     derived.policy[key] = { value: ['en_US.UTF-8'], provenance: 'personal_preference', editable: true };

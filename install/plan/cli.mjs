@@ -1,7 +1,6 @@
 import { join } from 'node:path';
 import { reason } from '../discovery/validate-facts.mjs';
 import { PlanContractError } from './canonical-json.mjs';
-import { loadConfigurationAssets } from './configuration-assets.mjs';
 import { detectedMemoryBytes, generatePlan, loadFacts } from './generate-plan.mjs';
 import { previewChoices, validateChoice } from './preview-choices.mjs';
 import { renderSummary } from './render-plan.mjs';
@@ -26,12 +25,10 @@ function report(items, stream = process.stderr) {
   }
 }
 
-// Loads the inputs every mode shares: the policy, its configuration assets, the facts, the optional choices
-// file, and, for a matched profile, its override and definition hash. Returns { reasons } when an input is
-// invalid. A missing or damaged asset is a contract failure (exit 6), not an input problem.
+// Loads the inputs every mode shares: the policy, the facts, the optional choices file, and, for a matched
+// profile, its override and definition hash. Returns { reasons } when an input is invalid.
 function prepare() {
   const policy = loadPlanPolicy(join(codeRoot, 'install/plan/policy.json'));
-  const assets = loadConfigurationAssets(codeRoot, policy);
   const loaded = loadFacts(factsPath);
   if (loaded.facts === undefined) return { reasons: loaded.reasons };
   const { facts } = loaded;
@@ -54,7 +51,7 @@ function prepare() {
     reasons.push(...profileDefinition.reasons);
   }
   if (reasons.length > 0) return { reasons };
-  return { reasons, policy, assets, facts, choices, override, profileDefinition };
+  return { reasons, policy, facts, choices, override, profileDefinition };
 }
 
 function runPlan() {
@@ -77,9 +74,9 @@ function runPlan() {
 
   const prepared = prepare();
   if (prepared.reasons.length > 0) return rejected(prepared.reasons);
-  const { policy, assets, facts, choices, override, profileDefinition } = prepared;
+  const { policy, facts, choices, override, profileDefinition } = prepared;
 
-  const generated = generatePlan({ facts, policy, choices, override, profileDefinition, assets });
+  const generated = generatePlan({ facts, policy, choices, override, profileDefinition });
   if (generated.plan === undefined) return rejected(generated.reasons);
 
   const paths = writePlan({ plan: generated.plan, facts, directory, runId, timestamp, inputs });

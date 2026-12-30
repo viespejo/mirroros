@@ -174,13 +174,6 @@ stage_fail() {
     "$LAST_STATUS"
 }
 
-asset_fail() {
-  LAST_ARGV=(asset "$CURRENT_OP")
-  LAST_STATUS=6
-  finish failed 6 engine_asset_mismatch "$CURRENT_OP" "$1" \
-    'Rebuild or re-clone the installation medium; nothing was written from the mismatching asset.' ''
-}
-
 # Non-destructive best-effort cleanup: deactivate a swapfile and unmount what the engine mounted. It never
 # wipes again and never touches a mount outside its own mount point.
 cleanup_target() {

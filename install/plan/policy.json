@@ -1,5 +1,5 @@
 {
-  "format_version": 5,
+  "format_version": 6,
   "policy": {
     "target_mode": {
       "value": "whole_disk",
@@ -63,31 +63,6 @@
       "value": true,
       "provenance": "personal_preference",
       "editable": true
-    },
-    "zram": {
-      "value": {
-        "package": "zram-generator",
-        "package_source": "arch_official_repository",
-        "destination": "/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf",
-        "zram_size": "ram",
-        "compression_algorithm": "zstd",
-        "swap_priority": 100
-      },
-      "provenance": "personal_preference",
-      "editable": false
-    },
-    "memory_reclaim": {
-      "value": {
-        "destination": "/usr/lib/sysctl.d/60-mirroros-memory.conf",
-        "settings": {
-          "vm.swappiness": 180,
-          "vm.page-cluster": 0,
-          "vm.watermark_scale_factor": 125,
-          "vm.watermark_boost_factor": 0
-        }
-      },
-      "provenance": "personal_preference",
-      "editable": false
     },
     "packages": {
       "value": ["base", "linux", "linux-firmware", "zram-generator", "efibootmgr", "sudo", "neovim", "man-db", "man-pages", "xkeyboard-config"],

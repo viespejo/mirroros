@@ -8,7 +8,7 @@ import { loadChoices } from '../../../install/plan/resolve-choices.mjs';
 import { previewChoices } from '../../../install/plan/preview-choices.mjs';
 import { validatePlan } from '../../../install/plan/validate-plan.mjs';
 import { discover } from '../discovery/helpers.mjs';
-import { assets, facts, generate, policy, referenceOverride, repository, targetsRoot } from './helpers.mjs';
+import { facts, generate, policy, referenceOverride, repository, targetsRoot } from './helpers.mjs';
 
 const operation = (plan, kind) => plan.operations.find(item => item.kind === kind);
 const outcome = (plan, rule) => plan.hardware_selections.rule_outcomes.find(entry => entry.rule === rule);
@@ -21,13 +21,13 @@ function planFor(mutate, options = {}) {
   const factsDocument = factsWith(mutate);
   const result = generate({ factsDocument, ...options });
   assert.deepEqual(result.reasons, []);
-  assert.deepEqual(validatePlan(result.plan, { facts: factsDocument, assets }), []);
+  assert.deepEqual(validatePlan(result.plan, { facts: factsDocument }), []);
   return result.plan;
 }
 
 test('the reference VM plan lists the four rule outcomes, in order, instead of unevaluated capabilities', () => {
   const { plan } = generate();
-  assert.equal(plan.format_version, 7);
+  assert.equal(plan.format_version, 8);
   assert.equal(plan.hardware_selections.detected_capabilities, undefined);
   assert.deepEqual(plan.hardware_selections.rule_outcomes.map(entry => [entry.rule, entry.outcome]), [
     ['graphics', 'kernel_driver_only'],

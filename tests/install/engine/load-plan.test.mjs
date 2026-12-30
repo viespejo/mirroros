@@ -13,9 +13,9 @@ test('a valid plan yields its header and the operations in plan order with flatt
   const { fields, status } = verify(planText('valid', EXT4));
   assert.equal(status, 0);
   assert.deepEqual(fields.slice(0, 7).slice(0, 4), ['ok', JSON.parse(planText('valid', EXT4)).digest.value, 'ext4-systemd-boot', 'true']);
-  assert.deepEqual(fields.slice(4, 7), ['/dev/vda', 'virtio-SYNTH-VDA-0001', '20']);
+  assert.deepEqual(fields.slice(4, 7), ['/dev/vda', 'virtio-SYNTH-VDA-0001', '18']);
   const operations = streamOperations(fields);
-  assert.equal(operations.length, 20);
+  assert.equal(operations.length, 18);
   assert.equal(fields[7], 'whole_disk');
   assert.equal(operations[0].id, 'record_disk_partuuids');
   assert.equal(operations[0].parameters.disk, 'virtio-SYNTH-VDA-0001');

@@ -1,8 +1,8 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assets, generate, facts, policy, referenceOverride, referenceProfileDefinition, unqualifiedFacts, withMemory } from '../plan/helpers.mjs';
+import { generate, facts, policy, referenceOverride, referenceProfileDefinition, unqualifiedFacts, withMemory } from '../plan/helpers.mjs';
 
-export { assets, facts, generate, policy, referenceOverride, referenceProfileDefinition, unqualifiedFacts, withMemory };
+export { facts, generate, policy, referenceOverride, referenceProfileDefinition, unqualifiedFacts, withMemory };
 export { removeDirectory, repository, temporaryDirectory } from '../plan/helpers.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));

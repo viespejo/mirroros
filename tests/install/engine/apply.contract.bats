@@ -137,7 +137,7 @@ teardown() {
   [ "$(engine_json outcome)" = installed ]
   [ "$(engine_json exit_status)" = 0 ]
   [ "$(engine_json not_started)" = '[]' ]
-  [ "$(engine_json completed | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).length))')" = 20 ]
+  [ "$(engine_json completed | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).length))')" = 18 ]
   [ "$(engine_json status state.json)" = installed ]
   [ "$(engine_json resolved.resume_offset)" = 34816 ]
   run node --input-type=module - "$OUTPUT/engine-run.json" <<'JS'
@@ -532,16 +532,7 @@ SCRIPT
   [ "$ENGINE_STATUS" -eq 5 ]
   [ "$(engine_json failed_operation.id)" = install_bootloader ]
   [ ! -d "${DOUBLE_STATE}/enabled" ]
-  [ "$(engine_json operations.18.status state.json)" = pending ]
-}
-
-@test "a configuration asset whose hash differs from the plan fails with exit 6 without being written" {
-  printf '# changed\n' >> "${CODE_ROOT}/install/plan/assets/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf"
-  engine_run
-  [ "$ENGINE_STATUS" -eq 6 ]
-  [ "$(engine_json reasons.0.code)" = engine_asset_mismatch ]
-  [ "$(engine_json failed_operation.id)" = configure_zram ]
-  ! engine_called mkswap
+  [ "$(engine_json operations.16.status state.json)" = pending ]
 }
 
 @test "a signal during the engine ends it as interrupted with 128+n and non-destructive cleanup" {
@@ -592,7 +583,7 @@ SCRIPT
   engine_run
   [ "$ENGINE_STATUS" -eq 0 ]
   [ "$(engine_json outcome)" = installed ]
-  [ "$(engine_json completed | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).length))')" = 23 ]
+  [ "$(engine_json completed | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).length))')" = 21 ]
   [ "$(engine_json resolved.resume_offset)" = 1998848 ]
   for subvolume in @ @home @log @pkg @snapshots @swap; do
     grep -q "^btrfs subvolume create .*/target/${subvolume}\$" "${DOUBLE_STATE}/calls.log"
@@ -635,7 +626,7 @@ SCRIPT
   engine_use_plan btrfs-systemd-boot--hibernation-disabled
   engine_run
   [ "$ENGINE_STATUS" -eq 0 ]
-  [ "$(engine_json completed | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).length))')" = 22 ]
+  [ "$(engine_json completed | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).length))')" = 20 ]
   ! grep -q '@swap' "${DOUBLE_STATE}/calls.log"
   ! grep -q 'mkswapfile' "${DOUBLE_STATE}/calls.log"
   ! grep -q '/swap' "${RUN_ROOT}/target/etc/fstab"

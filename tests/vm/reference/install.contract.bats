@@ -95,7 +95,7 @@ createServer(socket => {
           && command.endsWith(")>/dev/ttyS0'")) {
           const hibernation = ['default', 'ext4'].includes(process.env.REFERENCE_INSTALL_CASE);
           const swapfile = process.env.REFERENCE_INSTALL_CASE === 'ext4' ? '/swapfile' : '/swap/swapfile';
-          appendFileSync(serialPath, `boot-${nonce}-begin\n${bad === 'zswap' ? 'Y' : 'N'}\n${bad === 'sysctl' ? '60' : '180'}\n0\n125\n0\nFilename Type Size Used Priority\n${bad === 'zram' ? '' : '/dev/zram0 partition 2097148 0 100\n'}${hibernation && bad !== 'swap' ? `${swapfile} file 4194300 0 0\n` : ''}boot-${nonce}-end\n`);
+          appendFileSync(serialPath, `boot-${nonce}-begin\n${bad === 'zswap' ? 'Y' : 'N'}\n${bad === 'sysctl' ? '60' : '100'}\n0\n125\n0\nFilename Type Size Used Priority\n${bad === 'zram' ? '' : '/dev/zram0 partition 2097148 0 100\n'}${bad === 'swap' ? `${swapfile} file 4194300 0 0\n` : ''}managed-swapfile\n${hibernation ? `${swapfile} none swap defaults,${bad === 'fstab' ? '' : 'noauto,'}pri=0 0 0\n${bad === 'swapfile' ? '' : `${swapfile}\n`}` : bad === 'leftover' ? `${swapfile}\n` : ''}boot-${nonce}-end\n`);
         }
         continue;
       }
@@ -130,11 +130,8 @@ case "${REFERENCE_QEMU_MODE:-pass}" in
       const timing = { total: { status: "available", duration_ms: 1000 }, intervals: [] };
       const vendor = /^vendor_id\s*:\s*(\S+)/m.exec(require("node:fs").readFileSync("/proc/cpuinfo", "utf8"))?.[1];
       const microcode = vendor === "AuthenticAMD" ? ["amd-ucode", "AuthenticAMD.bin"] : ["intel-ucode", "GenuineIntel.bin"];
-      const plan = { format_version: 7, choices: { storage_option: { value: name === "ext4" ? "ext4-systemd-boot" : "btrfs-systemd-boot" }, hibernation: { value: name === "default" || name === "ext4" } },
-        hardware_selections: { rule_packages: [{ name: microcode[0] }] }, operations: [
-          { kind: "configure_zram", parameters: { swap_priority: 100 } },
-          { kind: "configure_memory_reclaim", parameters: { "vm.swappiness": 180, "vm.page-cluster": 0, "vm.watermark_scale_factor": 125, "vm.watermark_boost_factor": 0 } },
-        ] };
+      const plan = { format_version: 8, choices: { storage_option: { value: name === "ext4" ? "ext4-systemd-boot" : "btrfs-systemd-boot" }, hibernation: { value: name === "default" || name === "ext4" } },
+        hardware_selections: { rule_packages: [{ name: microcode[0] }] }, operations: [] };
       const files = {
         "install-run.json": JSON.stringify({ ...common, exit_status: exit, final_digest: digest,
           ...(bad === "legacy" ? {} : { timing: bad === "bad-timing" ? {} : timing }) }),
@@ -421,7 +418,7 @@ install_result_field() {
 @test "each selected first-boot observation is gating, including a missing report" {
   use_matching_bundle
   local bad
-  for bad in zswap sysctl zram swap missing; do
+  for bad in zswap sysctl zram swap fstab swapfile missing; do
     rm -rf -- "${REFERENCE_REPOSITORY_ROOT}/evidence" "${REFERENCE_REPOSITORY_ROOT}/build"
     export REFERENCE_INSTALL_CASE=ext4 REFERENCE_INSTALL_BOOT_BAD="$bad"
     reference_invoke_install --case ext4 "$REFERENCE_BUNDLE_DIR"
@@ -430,6 +427,15 @@ install_result_field() {
     [ "$(install_result_field failed_stage)" == 'disk-boot-login' ]
     [ "$(install_result_field boot.first_boot.ok)" == 'false' ]
   done
+}
+
+@test "a swapfile left without hibernation is gating" {
+  use_matching_bundle
+  export REFERENCE_INSTALL_CASE=btrfs-nohib REFERENCE_INSTALL_BOOT_BAD=leftover
+  reference_invoke_install --case btrfs-nohib "$REFERENCE_BUNDLE_DIR"
+  [ "$REFERENCE_COMMAND_STATUS" -eq 4 ]
+  [ "$(install_result_field boot.first_boot.swapfile_as_expected)" == 'false' ]
+  [ "$(install_result_field boot.first_boot.swap_as_expected)" == 'true' ]
 }
 
 @test "a run canary found in the guest evidence keeps the run private and yields 2" {

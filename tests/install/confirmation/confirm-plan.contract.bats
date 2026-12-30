@@ -153,7 +153,7 @@ approve_plan_script() {
   grep -aqE 'Battery +No battery detected' "$STDOUT_PATH"
   grep -aqE 'Virtualization +Virtual machine' "$STDOUT_PATH"
   confirm_assert_gum_not_called 'NVIDIA graphics device|CPU vendor is not'
-  confirm_json_assert "${RUN_DIR}/plans/01/installation-plan.json" "d.format_version === 7 && d.hardware_selections.rule_outcomes.length === 4 && d.warnings.length === 0"
+  confirm_json_assert "${RUN_DIR}/plans/01/installation-plan.json" "d.format_version === 8 && d.hardware_selections.rule_outcomes.length === 4 && d.warnings.length === 0"
 }
 
 @test "an NVIDIA GPU and an unknown CPU vendor are warned about in the review and never block the installation" {
@@ -513,25 +513,6 @@ SH
   confirm_assert_run 2 invalidated
   confirm_assert_reason machine_identity_changed
   confirm_assert_gum_not_called '--selected Continue to confirmation'
-}
-
-@test "a changed or missing configuration asset invalidates the plan before review" {
-  local asset="${CODE_ROOT}/install/plan/assets/usr/lib/sysctl.d/60-mirroros-memory.conf"
-
-  confirm_make_plan
-  printf '%s\n' '# changed after the plan' >> "$asset"
-  confirm_queue choose '0|Continue'
-  confirm_run_pty --plan "$PLAN_FILE" --output "$RUN_DIR"
-  [ "$CONFIRM_STATUS" -eq 2 ]
-  confirm_assert_run 2 invalidated
-  confirm_assert_reason configuration_assets_changed
-  confirm_assert_gum_not_called '--selected Continue to confirmation'
-  rm -rf -- "$RUN_DIR" "$asset"
-  confirm_queue choose '0|Continue'
-  confirm_run_pty --plan "$PLAN_FILE" --output "$RUN_DIR"
-  [ "$CONFIRM_STATUS" -eq 2 ]
-  confirm_assert_run 2 invalidated
-  confirm_assert_reason configuration_assets_changed
 }
 
 @test "missing detected memory blocks the guided run with 2 and memory_unavailable before any choice" {

@@ -123,7 +123,7 @@ test('a failed run keeps the original status, the child command, and the complet
   assert.deepEqual(run.failed_operation, { id: 'create_partitions', command: ['sfdisk', '/dev/vda'], child_exit_status: 7 });
   assert.equal(run.reasons[0].child_exit_status, 7);
   assert.equal(run.completed.length, 2);
-  assert.equal(run.not_started.length, 20 - 3);
+  assert.equal(run.not_started.length, 18 - 3);
   assert.equal(run.not_started.includes('create_partitions'), false);
   assert.equal(run.storage_option, 'ext4-systemd-boot');
 });
@@ -204,7 +204,7 @@ test('a not_verified run exits 4 with one postcondition_failed reason per failed
     checks: [
       { id: 'kernel_installed', status: 'failed', detail: '/boot/vmlinuz-linux is missing' },
       { id: 'mounts_active', status: 'passed' },
-      { id: 'zram_configuration', status: 'failed', detail: 'the zram drop-in lacks "zram-size = ram"' },
+      { id: 'zram_configuration', status: 'failed', detail: 'the package zram-generator is not installed' },
     ],
     failed_checks: ['kernel_installed', 'zram_configuration'],
   };
@@ -223,7 +223,7 @@ test('a not_verified run exits 4 with one postcondition_failed reason per failed
   assert.notDeepEqual(validateRun({ ...run, outcome: 'failed' }), []);
   assert.notDeepEqual(validateRun({ ...run, reasons: [] }), []);
   assert.notDeepEqual(validateRun({ ...run, postconditions: PASSED }), []);
-  assert.notDeepEqual(validateRun({ ...run, not_started: ['configure_zram'] }), []);
+  assert.notDeepEqual(validateRun({ ...run, not_started: ['generate_fstab'] }), []);
 });
 
 test('exit 4 belongs to not_verified alone and a stored result must itself be valid', () => {

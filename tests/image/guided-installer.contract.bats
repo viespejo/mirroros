@@ -107,8 +107,6 @@ run_startup() {
   [ ! -e "${AIROOTFS}/usr/lib/sysctl.d/60-mirroros-memory.conf" ]
   [ ! -e "${AIROOTFS}/etc/systemd/zram-generator.conf" ]
   ! grep -rq 'zswap' "${REPOSITORY_ROOT}/image/archiso" --include='*.cfg' --include='*.conf' --include='profiledef.sh'
-  [ -f "${REPOSITORY_ROOT}/install/plan/assets/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf" ]
-  [ -f "${REPOSITORY_ROOT}/install/plan/assets/usr/lib/sysctl.d/60-mirroros-memory.conf" ]
 }
 
 @test "the console keeps the reference kernel-default font and the live image sets no font" {

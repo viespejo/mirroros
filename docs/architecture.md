@@ -113,7 +113,7 @@ Arch Linux distribution lifecycle and local system-configuration tooling, based 
 - Use official Arch repositories first and treat AUR packages as explicitly reviewed external sources.
 - Defer Chaotic-AUR and CachyOS repositories until a measured requirement justifies their additional trust and maintenance surface.
 - Use UEFI and GPT with a selectable storage option: Btrfs with Snapper and systemd-boot (default) or ext4 with systemd-boot (supported), as recorded in [ADR 0003](adr/0003-storage-and-recovery-baseline.md) and [ADR 0052](adr/0052-btrfs-systemd-boot-default-and-limine-retirement.md); every root filesystem is unencrypted.
-- Use zram as the preferred everyday swap and an optional swapfile, enabled with hibernation, as hibernation storage and lower-priority fallback swap ([ADR 0007](adr/0007-zram-and-hibernation-policy.md)).
+- Use zram as the only everyday swap and an optional swapfile, enabled with hibernation, that is active only while hibernating ([ADR 0007](adr/0007-zram-and-hibernation-policy.md), [ADR 0057](adr/0057-memory-policy-by-installed-ram.md)).
 - Treat hibernation as an essential MVP capability, enabled by default and disableable per installation.
 - Manage and verify the resume device and swapfile offset whenever the swapfile is created or resized while hibernation is enabled.
 - Validate repeated hibernation and resume with the hybrid AMD/NVIDIA graphics stack and selected kernel.
@@ -1295,7 +1295,7 @@ Official packages follow a full Arch upgrade. A registry routes MirrorOS-managed
 - Target-bound confirmation.
 - Selected installation-engine adapter.
 
-Installation plans use format 7 under [ADR 0055](adr/0055-per-target-configure-settings.md), preserving the two destructive boundaries introduced by [ADR 0022](adr/0022-installer-coexistence-and-uefi-boot-entry.md):
+Installation plans use format 8 under [ADR 0057](adr/0057-memory-policy-by-installed-ram.md), preserving the two destructive boundaries introduced by [ADR 0022](adr/0022-installer-coexistence-and-uefi-boot-entry.md):
 
 - `whole_disk` wipes the confirmed disk and creates a new GPT and layout. Before wiping, record its partition PARTUUIDs; delete only UEFI entries whose device paths reference that pre-wipe set.
 - `replace_installation` reuses and formats only the identified MirrorOS ESP and root partition. Never wipe the disk node, create a partition table, resize or move partitions. Identification binds the `mirroros`-labelled Linux root to a same-disk ESP through UUID-based fstab and boot configuration read without filesystem modification; ambiguous or incomplete layouts are rejected. Both storage options, and existing Limine installations, can be replaced. The ESP must meet the policy minimum (2 GiB), and root must fit the policy root minimum (15 GiB) plus the swapfile when enabled. Prechecks revalidate identities, geometry and occupancy before destruction. Compare filtered `sfdisk --dump` data and non-target identities before and after; production postconditions do not hash non-target partition contents.

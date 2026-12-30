@@ -30,7 +30,6 @@ export const CHECK_IDS = [
   'swapfile',
   'swap_absent',
   'zram_configuration',
-  'memory_sysctl_configuration',
   'network_manager_enabled',
   'microcode_selection',
 ];
@@ -454,36 +453,11 @@ function swapAbsent(context) {
   return problems;
 }
 
-function assetProblems(context, operationKind, label, wantedLines) {
-  const { observations } = context;
-  const parameters = operation(context.plan, operationKind).parameters;
-  const path = parameters.destination;
-  const problems = [];
-  const text = observations.get(`text:${path}`);
-  if (text === undefined) return [`${path} is missing`];
-  const hash = observations.get(`sha256:${path}`);
-  if (hash !== parameters.source_sha256) problems.push(`${path} has SHA-256 ${hash ?? 'unreadable'}, the plan has ${parameters.source_sha256}`);
-  const present = lines(text);
-  for (const line of wantedLines(parameters)) if (!present.includes(line)) problems.push(`${label} lacks "${line}"`);
-  return problems;
-}
-
 function zramConfiguration(context) {
   const problems = [];
   if (context.packages === undefined) problems.push('the package database of the target cannot be read');
   else if (!context.packages.has('zram-generator')) problems.push('the package zram-generator is not installed');
-  problems.push(...assetProblems(context, 'configure_zram', 'the zram drop-in', parameters => [
-    `zram-size = ${parameters.zram_size}`,
-    `compression-algorithm = ${parameters.compression_algorithm}`,
-    `swap-priority = ${parameters.swap_priority}`,
-  ]));
   return problems;
-}
-
-function memorySysctlConfiguration(context) {
-  return assetProblems(context, 'configure_memory_reclaim', 'the memory drop-in', parameters => (
-    Object.entries(parameters).filter(([key]) => key.startsWith('vm.')).map(([key, value]) => `${key} = ${value}`)
-  ));
 }
 
 function networkManagerEnabled(context) {
@@ -543,7 +517,6 @@ const CHECKS = {
   swapfile,
   swap_absent: swapAbsent,
   zram_configuration: zramConfiguration,
-  memory_sysctl_configuration: memorySysctlConfiguration,
   network_manager_enabled: networkManagerEnabled,
   microcode_selection: microcodeSelection,
 };

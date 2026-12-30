@@ -64,8 +64,8 @@ setup() {
   hibernation_form > "${BATS_TEST_TMPDIR}/output"
   grep -qF -- '--selected Enabled Enabled Disabled' "$CALLS"
   grep -qxF 'gum input --show-help --prompt.foreground 4 --placeholder.foreground 8 --cursor.foreground 4 --value 4096 --placeholder Size in MiB --prompt Swapfile size (MiB)> ' "$CALLS"
-  grep -qxF 'gum style --foreground 8 --padding 0 0 0 0 Hibernation lets the machine power off and resume where it left off. Enabled keeps a swapfile on disk; it also serves as fallback swap when zram is full.' "$CALLS"
-  grep -qxF 'gum style --foreground 8 --padding 0 0 0 34 The swapfile holds the hibernation image and also serves as fallback swap after zram. The default does not guarantee hibernation for every workload.' "$CALLS"
+  grep -qxF 'gum style --foreground 8 --padding 0 0 0 0 Hibernation lets the machine power off and resume where it left off. Enabled keeps a swapfile on disk, used only to hibernate.' "$CALLS"
+  grep -qxF 'gum style --foreground 8 --padding 0 0 0 34 The swapfile holds the hibernation image and is used only to hibernate. The default does not guarantee hibernation for every workload.' "$CALLS"
   grep -qF 'gum choose --header  --cursor › ' "$CALLS"
   [ "$(grep -c '^apply ' "$CALLS")" -eq 1 ]
   [ "${CHOICES[swapfile_size]}" -eq 4096 ]

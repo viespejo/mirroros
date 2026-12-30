@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { discover } from '../discovery/helpers.mjs';
-import { assets, currentHashes, generate, repository } from './helpers.mjs';
+import { currentHashes, generate, repository } from './helpers.mjs';
 import { compareSafety, diskDifferences } from '../../../install/confirmation/compare-safety.mjs';
 import { applyEdit, startingChoices } from '../../../install/confirmation/edit-choices.mjs';
 import { compactReview, confirmationLines, confirmationPrompt, rootConfirmationIdentity } from '../../../install/confirmation/review-content.mjs';
@@ -37,7 +37,7 @@ for (const option of ['ext4-systemd-boot', 'btrfs-systemd-boot', 'btrfs-limine']
     assert.ok(!rows.Preserve.includes(plan.target.installation.root.partuuid));
     assert.match(confirmationPrompt(plan), /^Replace MirrorOS/);
     assert.ok(confirmationLines(plan).some(line => line.startsWith('Preserve:')));
-    assert.deepEqual(compareSafety({ plan, facts, hashes: currentHashes(), assets }), []);
+    assert.deepEqual(compareSafety({ plan, facts, hashes: currentHashes() }), []);
     assert.equal(startingChoices(plan).replace_root_partuuid, plan.target.installation.root.partuuid);
   });
 }
@@ -82,7 +82,7 @@ test('replacement rejects lost, ambiguous or changed candidate evidence even wit
   for (const change of changes) {
     const { plan, facts, disk } = replacement();
     change(disk);
-    const reasons = compareSafety({ plan, facts, hashes: currentHashes(), assets });
+    const reasons = compareSafety({ plan, facts, hashes: currentHashes() });
     assert.ok(reasons.some(item => item.code === 'target_layout_changed'));
   }
 });

@@ -172,7 +172,6 @@ test('a disabled hibernation plan states that no swapfile will be created, and a
   const text = renderPlan(disabled);
   assert.match(text, /hibernation: false\n\s+provenance personal_preference; source choice \[editable\]\n\s+Hibernation is disabled: no swapfile will be created\./);
   assert.doesNotMatch(text, /swapfile_size|create_swapfile|@swap|resume_offset/);
-  assert.match(text, /configure_zram/);
   assert.match(renderSummary(disabled, 'plan.json'), /Hibernation: disabled \(no swapfile\)\n/);
   const enabled = renderPlan(planFor('btrfs-systemd-boot', 'locked'));
   assert.match(enabled, /swapfile_size: 4096\n\s+provenance hardware_detection; source detected \[editable\]/);

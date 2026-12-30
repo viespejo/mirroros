@@ -1,37 +1,7 @@
 #!/usr/bin/bash
-# System configuration operations of the installation engine: the hash-checked configuration assets, locale,
+# System configuration operations of the installation engine: locale,
 # time, console, hostname, sudo, sysrq, pacman options, and services. Values come from the plan's parameters
 # and from the engine constants recorded below; no mutable source is read.
-
-# The allowlisted assets (the same fixed paths as install/plan/configuration-assets.mjs).
-declare -A ASSET_SOURCE=(
-  [configure_zram]='usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf'
-  [configure_memory_reclaim]='usr/lib/sysctl.d/60-mirroros-memory.conf'
-)
-
-copy_asset() {
-  local source destination expected actual
-  source="${CODE_ROOT}/install/plan/assets/${ASSET_SOURCE[$CURRENT_OP]}"
-  destination="$(param destination)"
-  expected="$(param source_sha256)"
-  [[ "$destination" == "/${ASSET_SOURCE[$CURRENT_OP]}" ]] || asset_fail "The destination of ${CURRENT_OP} is not the allowlisted one."
-  [[ -r "$source" ]] || asset_fail "The configuration asset of ${CURRENT_OP} is missing."
-  actual="$(sha256sum -- "$source")"
-  actual="${actual%% *}"
-  [[ "$actual" == "$expected" ]] || asset_fail "The configuration asset of ${CURRENT_OP} does not match the hash of the plan."
-  put_file 0644 "$destination" < "$source"
-  actual="$(sha256sum -- "${TARGET}${destination}")"
-  actual="${actual%% *}"
-  [[ "$actual" == "$expected" ]] || check_fail "the delivered ${CURRENT_OP} file differs from the plan hash"
-}
-
-op_configure_zram() {
-  copy_asset
-}
-
-op_configure_memory_reclaim() {
-  copy_asset
-}
 
 op_configure_locale_time_console() {
   local locales=() locale category keymap timezone link

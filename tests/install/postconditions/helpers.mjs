@@ -107,13 +107,6 @@ export function goodObservations(plan) {
   }
   set('text:/etc/fstab', `# /etc/fstab\n${fstab.join('\n')}`);
 
-  const zram = operation(plan, 'configure_zram').parameters;
-  set(`text:${zram.destination}`, `[zram0]\nzram-size = ${zram.zram_size}\ncompression-algorithm = ${zram.compression_algorithm}\nswap-priority = ${zram.swap_priority}`);
-  set(`sha256:${zram.destination}`, zram.source_sha256);
-  const memory = operation(plan, 'configure_memory_reclaim').parameters;
-  set(`text:${memory.destination}`, Object.entries(memory).filter(([key]) => key.startsWith('vm.')).map(([key, value]) => `${key} = ${value}`).join('\n'));
-  set(`sha256:${memory.destination}`, memory.source_sha256);
-
   set('enabled:NetworkManager.service', 'enabled');
   set('text:/etc/hostname', operation(plan, 'configure_hostname_network').parameters.hostname);
 

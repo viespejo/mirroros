@@ -7,7 +7,6 @@ import { machineProjection, validatePlan } from '../../../install/plan/validate-
 import { buildValidPlan, REFERENCE_MEMORY_BYTES, ROOT_ACCOUNT_MODES, STORAGE_OPTION_NAMES } from './build-fixtures.mjs';
 import {
   CANARY,
-  assets,
   facts,
   generate,
   policy,
@@ -276,13 +275,6 @@ test('identical inputs give an identical digest and no run-specific content', ()
 test('the digest binds the facts, the policy, the override, and the choices', () => {
   const base = generate().plan.digest.value;
   assert.notEqual(generate({ factsDocument: withMemory(facts(), REFERENCE_MEMORY_BYTES + 1) }).plan.digest.value, base);
-  const changedAssets = structuredClone(assets);
-  changedAssets.configure_zram.sha256 = 'f'.repeat(64);
-  assert.notEqual(generate({ assetsOverride: changedAssets }).plan.digest.value, base);
-  const movedAsset = structuredClone(assets);
-  movedAsset.configure_memory_reclaim.destination = '/usr/lib/sysctl.d/70-other.conf';
-  // A destination that differs from the policy declaration is an internal contract failure, never a plan.
-  assert.throws(() => generate({ assetsOverride: movedAsset }), PlanContractError);
   const changedPolicy = structuredClone(policy);
   changedPolicy.sha256 = 'f'.repeat(64);
   assert.notEqual(generate({ policyOverride: changedPolicy }).plan.digest.value, base);
@@ -348,7 +340,7 @@ test('a generated plan that fails its own validator is an invariant violation', 
 test('planted secrets never reach the plan', () => {
   const { plan } = generate({ choices: { root_account: 'password' } });
   assert.doesNotMatch(JSON.stringify(plan), new RegExp(CANARY));
-  assert.deepEqual(generatePlan({ facts: facts(), policy, profileDefinition: referenceProfileDefinition(), assets }).reasons, []);
+  assert.deepEqual(generatePlan({ facts: facts(), policy, profileDefinition: referenceProfileDefinition() }).reasons, []);
 });
 
 test('facts that are missing, invalid, or of an unknown format exit as input errors', () => {
@@ -410,7 +402,7 @@ test('disabled hibernation removes the swapfile, @swap, and every resume setting
     assert.ok(plan.choices.kernel_cmdline.value.split(' ').includes('zswap.enabled=0'));
     assert.ok(plan.choices.kernel_cmdline.value.startsWith('root=UUID=<root> rw'));
     assert.deepEqual(plan.operations.find(operation => operation.kind === 'install_bootloader').resolved_at_apply, [{ name: 'root_uuid', method: 'blkid' }]);
-    assert.ok(kinds(plan).includes('configure_zram') && kinds(plan).includes('configure_memory_reclaim'));
+    assert.ok(plan.operations.find(operation => operation.kind === 'install_packages').parameters.packages.includes('zram-generator'));
     assert.deepEqual(kinds(plan), kinds(enabled).filter(kind => kind !== 'create_swapfile'));
     assert.doesNotMatch(JSON.stringify(plan), /@swap|swapfile_size|create_swapfile|resume_offset=|resume=/);
     assert.equal(plan.warnings.some(warning => warning.code === 'swapfile_below_ram'), false);
@@ -420,36 +412,20 @@ test('disabled hibernation removes the swapfile, @swap, and every resume setting
       assert.deepEqual(plan.operations.find(operation => operation.kind === 'mount_target').parameters.subvolumes, subvolumes);
       assert.ok(kinds(plan).includes('configure_snapper'));
     }
-    assert.deepEqual(validatePlan(plan, { facts: facts(), assets }), []);
+    assert.deepEqual(validatePlan(plan, { facts: facts() }), []);
   }
 });
 
-test('zram and memory reclaim follow the packages, in order, with asset digests, and zswap is disabled', () => {
+test('plans install zram-generator and disable zswap but carry no memory values', () => {
   for (const storageOption of STORAGE_OPTION_NAMES) {
     for (const hibernation of [true, false]) {
       const { plan } = generate({ choices: { storage_option: storageOption, hibernation } });
       const order = kinds(plan);
       const packages = order.indexOf('install_packages');
-      assert.equal(order[packages + 1], 'configure_zram');
-      assert.equal(order[packages + 2], 'configure_memory_reclaim');
-      assert.equal(order[packages + 3], 'generate_fstab');
+      assert.equal(order[packages + 1], 'generate_fstab');
       assert.deepEqual(plan.operations[packages].parameters.packages.filter(name => name === 'zram-generator'), ['zram-generator']);
-      assert.equal(plan.choices.zram.value.package_source, 'arch_official_repository');
-      assert.deepEqual(plan.operations[packages + 1].parameters, {
-        destination: '/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf',
-        source_sha256: assets.configure_zram.sha256,
-        zram_size: 'ram',
-        compression_algorithm: 'zstd',
-        swap_priority: 100,
-      });
-      assert.deepEqual(plan.operations[packages + 2].parameters, {
-        destination: '/usr/lib/sysctl.d/60-mirroros-memory.conf',
-        source_sha256: assets.configure_memory_reclaim.sha256,
-        'vm.swappiness': 180,
-        'vm.page-cluster': 0,
-        'vm.watermark_scale_factor': 125,
-        'vm.watermark_boost_factor': 0,
-      });
+      assert.equal('zram' in plan.choices || 'memory_reclaim' in plan.choices, false);
+      assert.doesNotMatch(JSON.stringify(plan), /configure_zram|configure_memory_reclaim|vm\.swappiness/);
       assert.ok(plan.choices.kernel_cmdline.value.split(' ').includes('zswap.enabled=0'));
       assert.equal(plan.operations.filter(operation => operation.destructive).length, 4);
     }
@@ -530,15 +506,4 @@ test('contradictory explicit choices are rejected rather than ignored', () => {
   assert.match(result.reasons[0].next_step, /Remove swapfile_size/);
   assert.deepEqual(codes(generate({ choices: { hibernation: false, swapfile_size: 99999 } })), ['choices_conflict']);
   assert.deepEqual(generate({ choices: { hibernation: true, swapfile_size: 2048 } }).reasons, []);
-});
-
-test('generation requires the configuration assets and binds their destinations and digests', () => {
-  assert.throws(() => generatePlan({ facts: facts(), policy, profileDefinition: referenceProfileDefinition() }), PlanContractError);
-  const { plan } = generate();
-  const zram = plan.operations.find(operation => operation.kind === 'configure_zram').parameters;
-  assert.equal(zram.source_sha256, assets.configure_zram.sha256);
-  assert.match(zram.source_sha256, /^[0-9a-f]{64}$/);
-  const stale = structuredClone(plan);
-  stale.operations.find(operation => operation.kind === 'configure_zram').parameters.source_sha256 = 'a'.repeat(64);
-  assert.ok(codes({ reasons: validatePlan(withDigestOf(stale), { facts: facts(), assets }) }).includes('configuration_asset_mismatch'));
 });

@@ -11,8 +11,8 @@ import {
   requiredDiskBytes,
 } from './swap-policy.mjs';
 
-export const PLAN_FORMAT_VERSION = 7;
-export const PLAN_POLICY_FORMAT_VERSION = 5;
+export const PLAN_FORMAT_VERSION = 8;
+export const PLAN_POLICY_FORMAT_VERSION = 6;
 export const CHOICES_FORMAT_VERSION = 3;
 export const EXIT_VALID = 0;
 export const EXIT_INVALID_INPUT = 2;
@@ -91,8 +91,6 @@ export const KINDS = {
   mount_target: false,
   install_packages: false,
   generate_fstab: false,
-  configure_zram: false,
-  configure_memory_reclaim: false,
   create_swapfile: false,
   configure_locale_time_console: false,
   configure_hostname_network: false,
@@ -112,8 +110,6 @@ const EXT4_SEQUENCE = [
   'format_filesystems',
   'mount_target',
   'install_packages',
-  'configure_zram',
-  'configure_memory_reclaim',
   'generate_fstab',
   'create_swapfile',
   'configure_locale_time_console',
@@ -186,7 +182,7 @@ const NEXT_STEPS = {
   plan_size_does_not_fit: 'Choose a smaller swapfile_size, disable hibernation, or use a larger disk, and regenerate the plan.',
   hibernation_plan_mismatch: 'Regenerate the plan; the swapfile, @swap, and resume settings follow the hibernation choice and the detected memory.',
   hardware_rules_mismatch: 'Regenerate the plan from the current target-facts.json; rule outcomes, rule packages, and rule warnings are derived by the hardware rules and cannot be edited.',
-  configuration_asset_mismatch: 'Regenerate the plan from this MirrorOS checkout; the zram, memory reclaim, package, and zswap settings must agree with the policy and its assets.',
+  configuration_asset_mismatch: 'Regenerate the plan from this MirrorOS checkout; it must install zram-generator and disable zswap.',
   facts_binding_mismatch: 'Regenerate the plan from the current target-facts.json.',
   digest_mismatch: 'Regenerate the plan; its content changed after the digest was computed.',
 };
@@ -210,18 +206,6 @@ const isString = value => typeof value === 'string' && value.length > 0;
 const isInteger = value => Number.isSafeInteger(value);
 const isStringList = value => Array.isArray(value) && value.every(isString);
 const isBoolean = value => typeof value === 'boolean';
-
-const hasExactKeys = (value, keys) => isRecord(value)
-  && Object.keys(value).length === keys.length
-  && keys.every(key => key in value);
-const isZramPolicy = value => hasExactKeys(value, ['package', 'package_source', 'destination', 'zram_size', 'compression_algorithm', 'swap_priority'])
-  && ['package', 'package_source', 'destination', 'zram_size', 'compression_algorithm'].every(key => isString(value[key]))
-  && isInteger(value.swap_priority);
-const isMemoryReclaimPolicy = value => hasExactKeys(value, ['destination', 'settings'])
-  && isString(value.destination)
-  && isRecord(value.settings)
-  && Object.keys(value.settings).length > 0
-  && Object.values(value.settings).every(isInteger);
 
 const choice = (editable, check, description) => ({ editable, check, description });
 const fixed = description => choice(false, () => true, description);
@@ -259,8 +243,6 @@ export const CHOICE_SPECS = {
   initramfs: fixed('a fixed policy value'),
   kernel_cmdline: fixed('a fixed policy value'),
   bootloader_options: fixed('a fixed policy value'),
-  zram: choice(false, isZramPolicy, 'the fixed zram policy object'),
-  memory_reclaim: choice(false, isMemoryReclaimPolicy, 'the fixed memory reclaim policy object'),
   packages: fixed('a fixed policy value'),
   mirrorlist: fixed('a fixed policy value'),
   hardware_clock: fixed('a fixed policy value'),
@@ -899,48 +881,14 @@ function checkHibernation(plan, reasons) {
   for (const problem of problems) add(reasons, 'hibernation_plan_mismatch', `${problem[0].toUpperCase()}${problem.slice(1)}.`);
 }
 
-const SOURCE_HASH_KEY = 'source_sha256';
-
-// The zram package, zswap policy, and both configuration operations must agree with the declared policy values
-// of the plan; with the allowlisted source assets they must also agree with their destination and hash.
-function checkConfiguration(plan, reasons, assets) {
-  const zram = plan.choices?.zram?.value;
-  const reclaim = plan.choices?.memory_reclaim?.value;
-  if (!isZramPolicy(zram) || !isMemoryReclaimPolicy(reclaim)) return;
-  const operations = operationKinds(plan);
+// The settings that operations/configure relies on (ADR 0057): the zram generator package and a disabled zswap.
+function checkConfiguration(plan, reasons) {
+  const packages = operationKinds(plan).find(operation => operation.kind === 'install_packages')?.parameters?.packages;
   const problems = [];
-  const packages = operations.find(operation => operation.kind === 'install_packages')?.parameters?.packages;
-  if (!Array.isArray(packages) || !packages.includes(zram.package)) problems.push(`install_packages does not include ${zram.package}`);
-  const commandLine = plan.choices.kernel_cmdline?.value;
+  if (!Array.isArray(packages) || !packages.includes('zram-generator')) problems.push('install_packages does not include zram-generator');
+  const commandLine = plan.choices?.kernel_cmdline?.value;
   if (typeof commandLine !== 'string' || !commandLine.split(' ').includes('zswap.enabled=0')) {
     problems.push('the kernel command line lacks zswap.enabled=0');
-  }
-  const expectations = {
-    configure_zram: {
-      destination: zram.destination,
-      zram_size: zram.zram_size,
-      compression_algorithm: zram.compression_algorithm,
-      swap_priority: zram.swap_priority,
-    },
-    configure_memory_reclaim: { destination: reclaim.destination, ...reclaim.settings },
-  };
-  for (const [kind, expected] of Object.entries(expectations)) {
-    const operation = operations.find(item => item.kind === kind);
-    if (operation === undefined) {
-      problems.push(`${kind} is missing`);
-      continue;
-    }
-    const parameters = operation.parameters;
-    if (!isRecord(parameters) || !HEX_64.test(parameters[SOURCE_HASH_KEY] ?? '')) {
-      problems.push(`${kind} has no valid ${SOURCE_HASH_KEY}`);
-      continue;
-    }
-    const { [SOURCE_HASH_KEY]: hash, ...settings } = parameters;
-    if (sha256Canonical(settings) !== sha256Canonical(expected)) problems.push(`${kind} parameters differ from the declared policy values`);
-    const asset = assets?.[kind];
-    if (asset !== undefined && (settings.destination !== asset.destination || hash !== asset.sha256)) {
-      problems.push(`${kind} differs from its source asset`);
-    }
   }
   for (const problem of problems) add(reasons, 'configuration_asset_mismatch', `${problem[0].toUpperCase()}${problem.slice(1)}.`);
 }
@@ -987,9 +935,8 @@ function checkFacts(plan, facts, reasons) {
   }
 }
 
-// `facts` binds the plan to its discovery; `assets` (the result of loadConfigurationAssets) binds the
-// configuration operations to the source assets they were generated from.
-export function validatePlan(plan, { facts, assets } = {}) {
+// `facts` binds the plan to its discovery.
+export function validatePlan(plan, { facts } = {}) {
   const reasons = [];
   if (!isRecord(plan)) {
     add(reasons, 'plan_invalid_type', 'The plan must be a JSON object.');
@@ -1015,7 +962,7 @@ export function validatePlan(plan, { facts, assets } = {}) {
   checkSizes(plan, reasons);
   checkHibernation(plan, reasons);
   checkHardwareRules(plan, reasons);
-  checkConfiguration(plan, reasons, assets);
+  checkConfiguration(plan, reasons);
   checkLocalization(plan, reasons);
   checkProfileBinding(plan, reasons);
   checkFacts(plan, facts, reasons);

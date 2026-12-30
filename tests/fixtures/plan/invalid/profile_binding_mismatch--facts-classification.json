@@ -1,5 +1,5 @@
 {
-  "format_version": 7,
+  "format_version": 8,
   "target_mode": "whole_disk",
   "target": {
     "machine": {
@@ -124,33 +124,6 @@
       "provenance": "personal_preference",
       "source": "policy",
       "editable": true
-    },
-    "zram": {
-      "value": {
-        "package": "zram-generator",
-        "package_source": "arch_official_repository",
-        "destination": "/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf",
-        "zram_size": "ram",
-        "compression_algorithm": "zstd",
-        "swap_priority": 100
-      },
-      "provenance": "personal_preference",
-      "source": "policy",
-      "editable": false
-    },
-    "memory_reclaim": {
-      "value": {
-        "destination": "/usr/lib/sysctl.d/60-mirroros-memory.conf",
-        "settings": {
-          "vm.swappiness": 180,
-          "vm.page-cluster": 0,
-          "vm.watermark_scale_factor": 125,
-          "vm.watermark_boost_factor": 0
-        }
-      },
-      "provenance": "personal_preference",
-      "source": "policy",
-      "editable": false
     },
     "packages": {
       "value": [
@@ -422,33 +395,6 @@
       "description": "Install packages."
     },
     {
-      "id": "configure_zram",
-      "kind": "configure_zram",
-      "destructive": false,
-      "parameters": {
-        "destination": "/usr/lib/systemd/zram-generator.conf.d/60-mirroros.conf",
-        "source_sha256": "b6aa35ad3b4ee26a9296a50a45f215fd7e008fff05ad2fdbde67ba2a7f55f9cd",
-        "zram_size": "ram",
-        "compression_algorithm": "zstd",
-        "swap_priority": 100
-      },
-      "description": "Configure zram as preferred swap."
-    },
-    {
-      "id": "configure_memory_reclaim",
-      "kind": "configure_memory_reclaim",
-      "destructive": false,
-      "parameters": {
-        "destination": "/usr/lib/sysctl.d/60-mirroros-memory.conf",
-        "source_sha256": "efa0ad6cc81d44518d21a8c9eca61635ca7dbacc55463d01ae74cded970ac678",
-        "vm.swappiness": 180,
-        "vm.page-cluster": 0,
-        "vm.watermark_scale_factor": 125,
-        "vm.watermark_boost_factor": 0
-      },
-      "description": "Deliver the sysctl drop-in with the memory reclaim settings."
-    },
-    {
       "id": "generate_fstab",
       "kind": "generate_fstab",
       "destructive": false,
@@ -466,7 +412,7 @@
         "size_mib": 4096,
         "priority": 0
       },
-      "description": "Create the fallback swapfile, which also holds the hibernation image.",
+      "description": "Create the swapfile that holds the hibernation image.",
       "resolved_at_apply": [
         {
           "name": "resume_offset",
@@ -674,10 +620,10 @@
     "dirty": false
   },
   "policy_binding": {
-    "policy_sha256": "caee489eb0a992552c8099449ba16d05e91e082b95cbb6c7d7964c3de4c5abc0"
+    "policy_sha256": "86e0b22922b601e62e0884be3636cb6523eb51d1c251eb1081c1bd2ee63c1333"
   },
   "digest": {
     "algorithm": "sha256",
-    "value": "637343914b343cb9462eba67245d8eca106fa60e1da05dffad1c56fd6652be3a"
+    "value": "10e14b10a17a353f1be93f8f296882627bf86a8a63f3e0fa3adf9fe64433baa6"
   }
 }

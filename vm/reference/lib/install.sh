@@ -340,7 +340,7 @@ if (errors.length === 0) {
     records_format_supported: [6, 7].includes(run?.format_version) && approval?.format_version === run?.format_version,
     timing_records_valid: (run?.format_version !== 7 || validateTiming(run.timing).length === 0)
       && (engine?.format_version !== 4 || validateTiming(engine.timing).length === 0),
-    plan_format_7: plan?.format_version === 7,
+    plan_format_8: plan?.format_version === 8,
     records_agree: run?.run_id === approval?.run_id && run?.final_digest === approval?.digest,
     evidence_complete: required.every(name => typeof files[name] === 'string'),
     engine_record_as_expected: engineExpected
@@ -459,9 +459,10 @@ import { readFileSync, existsSync } from 'node:fs';
 
 const [socketPath, serialPath, pidText, deadlineText, nonce, firstWaitText, intervalText, screenPath, planPath, ...users] = process.argv.slice(2);
 const plan = JSON.parse(readFileSync(planPath, 'utf8'));
-const sysctlKeys = ['vm.swappiness', 'vm.page-cluster', 'vm.watermark_scale_factor', 'vm.watermark_boost_factor'];
-const memory = plan.operations.find(item => item.kind === 'configure_memory_reclaim').parameters;
-const zram = plan.operations.find(item => item.kind === 'configure_zram').parameters;
+// The values that configure resolves for the memory of the reference VM (ADR 0057, machines up to 17825792 KiB).
+const memory = { 'vm.swappiness': 100, 'vm.page-cluster': 0, 'vm.watermark_scale_factor': 125, 'vm.watermark_boost_factor': 0 };
+const sysctlKeys = Object.keys(memory);
+const zramPriority = 100;
 const canary = process.env.MIRROROS_LOGIN_CANARY;
 delete process.env.MIRROROS_LOGIN_CANARY;
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -523,20 +524,23 @@ if (socket !== null) {
       results[user] = serial().includes(`login-${nonce}-${user}`);
       if (results[user]) {
         if (firstBoot === null) {
-          await type(socket, `echo ${canary}|sudo -S sh -c '(echo boot-${nonce}-begin; cat /sys/module/zswap/parameters/enabled; sysctl -n ${sysctlKeys.join(' ')}; cat /proc/swaps; echo boot-${nonce}-end)>/dev/ttyS0'`);
+          await type(socket, `echo ${canary}|sudo -S sh -c '(echo boot-${nonce}-begin; cat /sys/module/zswap/parameters/enabled; sysctl -n ${sysctlKeys.join(' ')}; cat /proc/swaps; echo managed-swapfile; grep swapfile /etc/fstab; find /swapfile /swap/swapfile -type f; echo boot-${nonce}-end)>/dev/ttyS0'`);
           await enter(socket);
           while (Date.now() < deadline && alive() && !serial().includes(`boot-${nonce}-end`)) await sleep(500);
           const block = serial().split(`boot-${nonce}-begin`).at(-1).split(`boot-${nonce}-end`)[0].trim().split(/\r?\n/);
-          const swaps = block.slice(6).filter(line => line.trim() !== '').map(line => line.trim().split(/\s+/));
+          const managedAt = block.indexOf('managed-swapfile');
+          const managed = managedAt === -1 ? null : block.slice(managedAt + 1).map(line => line.trim()).filter(line => line !== '');
+          const swaps = block.slice(6, managedAt === -1 ? undefined : managedAt).filter(line => line.trim() !== '').map(line => line.trim().split(/\s+/));
           const swapfile = plan.choices.storage_option.value === 'ext4-systemd-boot' ? '/swapfile' : '/swap/swapfile';
           const hibernation = plan.choices.hibernation.value;
           const checks = {
             zswap_disabled: block[0] === 'N',
             memory_sysctl_as_expected: sysctlKeys.every((key, index) => block[index + 1] === String(memory[key])),
-            zram_active: swaps.some(row => row[0] === '/dev/zram0' && row[1] === 'partition' && Number(row[2]) > 0 && Number(row[4]) === zram.swap_priority),
-            swap_as_expected: swaps.length === (hibernation ? 2 : 1)
-              && swaps.filter(row => row[0] === '/dev/zram0').length === 1
-              && (hibernation ? swaps.some(row => row[0] === swapfile && row[1] === 'file' && Number(row[2]) > 0 && row[4] === '0') : true),
+            zram_active: swaps.some(row => row[0] === '/dev/zram0' && row[1] === 'partition' && Number(row[2]) > 0 && Number(row[4]) === zramPriority),
+            // The swapfile is on only while hibernating (ADR 0057), so zram is the only active swap with either choice.
+            swap_as_expected: swaps.length === 1 && swaps[0][0] === '/dev/zram0',
+            swapfile_as_expected: managed !== null
+              && managed.join('\n') === (hibernation ? `${swapfile} none swap defaults,noauto,pri=0 0 0\n${swapfile}` : ''),
           };
           firstBoot = { ...checks, ok: serial().includes(`boot-${nonce}-end`) && Object.values(checks).every(Boolean) };
         }
