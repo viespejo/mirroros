@@ -1,0 +1,168 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# systemd sleep hook that records each suspend, within the limits of ADR 0058. Adapted from Omarchy
+# default/systemd/system-sleep/omarchy-sleep-stats (MIT, Copyright (c) David Heinemeier Hansson); license at
+# /usr/share/mirroros/hardware/licenses/omarchy-audio.
+# The columns are described in capabilities/system/power/sources.md.
+set -u
+export LC_ALL=C
+umask 022
+
+# systemd waits for this hook, so the work runs in a bounded child and its result never reaches systemd.
+if [[ "${1:-}" != --bounded ]]; then
+  timeout --signal=KILL 4 "$BASH" "$0" --bounded "$@" < /dev/null
+  exit 0
+fi
+action=${2:-}
+phase=${SYSTEMD_SLEEP_ACTION:-${3:-}}
+
+# The override exists for tests only.
+root=${MIRROROS_SLEEP_RECORD_ROOT:-}
+supplies=$root/sys/class/power_supply
+pre_file=$root/run/mirroros/sleep-record-pre
+history=$root/var/lib/mirroros/sleep-history.tsv
+history_limit=200
+
+read_text() {
+  local value
+  { value=$(< "$1"); } 2> /dev/null || return 1
+  printf '%s\n' "$value"
+}
+
+read_number() {
+  local value
+  value=$(read_text "$1") || return 1
+  [[ "$value" =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$value"
+}
+
+# Uptime includes the time asleep and does not follow clock changes.
+read_uptime() { awk '$1 > 0 { printf "%.0f\n", $1 * 1000000 }' "$root/proc/uptime"; }
+
+# Peripheral supplies (mice, keyboards) report the scope "Device".
+system_supply() {
+  [[ "$(read_text "$1/scope")" != Device && "$(read_text "$1/present")" != 0 ]]
+}
+
+# The battery's own state decides before any charger, which can still be reported after it is unplugged.
+read_ac_online() {
+  local supply online=0 charging=0
+  for supply in "$supplies"/*; do
+    system_supply "$supply" || continue
+    if [[ "$(read_text "$supply/type")" == Battery ]]; then
+      case "$(read_text "$supply/status")" in
+        Discharging) printf '0\n'; return ;;
+        Charging) charging=1 ;;
+      esac
+    elif (( $(read_number "$supply/online" || printf 0) > 0 )); then
+      online=1
+    fi
+  done
+  printf '%s\n' "$(( online || charging ))"
+}
+
+# Prints the energy now and when full, in µWh, of all system batteries. Charge is converted with the design voltage,
+# because the measured voltage recovers during sleep and would distort the drain.
+read_energy() {
+  local supply now full voltage total_now=0 total_full=0
+  for supply in "$supplies"/*; do
+    [[ "$(read_text "$supply/type")" == Battery ]] || continue
+    system_supply "$supply" || continue
+    if now=$(read_number "$supply/energy_now") && full=$(read_number "$supply/energy_full"); then
+      :
+    elif now=$(read_number "$supply/charge_now") && full=$(read_number "$supply/charge_full") &&
+        voltage=$(read_number "$supply/voltage_min_design"); then
+      now=$(( now * voltage / 1000000 ))
+      full=$(( full * voltage / 1000000 ))
+    else
+      continue
+    fi
+    (( total_now += now, total_full += full ))
+  done
+  (( total_full > 0 )) || return 1
+  printf '%s %s\n' "$total_now" "$total_full"
+}
+
+read_mode() {
+  case "$phase" in
+    hibernate | hybrid-sleep) printf '%s\n' "$phase" ;;
+    *) sed -n 's/.*\[\(.*\)\].*/\1/p' "$root/sys/power/mem_sleep" ;;
+  esac
+}
+
+# The kernel has no value when no interrupt was identified.
+read_wake_irq() {
+  local irq actions
+  irq=$(read_number "$root/sys/power/pm_wakeup_irq") || return 0
+  actions=$(read_text "$root/sys/kernel/irq/$irq/actions" | tr '\t' ' ')
+  printf '%s\n' "$irq${actions:+ $actions}"
+}
+
+# A fixed temporary name leaves at most one stray file if the time limit stops the hook.
+replace_file() {
+  local target=$1
+  mkdir -p "${target%/*}" && cat > "$target.new" && chmod 0644 "$target.new" && mv -fT "$target.new" "$target"
+}
+
+record_pre() {
+  local uptime now='' full=''
+  # An older reading must never be paired with this sleep.
+  rm -f "$pre_file"
+  uptime=$(read_uptime)
+  [[ -n "$uptime" ]] || return 1
+  read -r now full < <(read_energy)
+  printf '%s\t%s\n' uptime "$uptime" now "$now" full "$full" ac "$(read_ac_online)" mode "$(read_mode)" \
+    hw_sleep "$(read_number "$root/sys/power/suspend_stats/total_hw_sleep")" | replace_file "$pre_file"
+}
+
+record_post() {
+  local key value uptime now='' ac=0 hw_sleep duration energy line previous=''
+  local -A pre=()
+  [[ -r "$pre_file" ]] || return 0
+  while IFS=$'\t' read -r key value; do pre[$key]=$value; done < "$pre_file"
+  rm -f "$pre_file"
+  uptime=$(read_uptime)
+  [[ "${pre[uptime]:-}" =~ ^[0-9]+$ && -n "$uptime" ]] || return 1
+  duration=$(( (uptime - pre[uptime] + 500000) / 1000000 ))
+  (( duration > 0 )) || return 0
+
+  read -r now _ < <(read_energy)
+  hw_sleep=$(read_number "$root/sys/power/suspend_stats/total_hw_sleep")
+  # More energy than before means that a charger was connected for some time.
+  if [[ "${pre[ac]:-}" == 1 || "$(read_ac_online)" == 1 ]] ||
+      { [[ -n "${pre[now]:-}" && -n "$now" ]] && (( now > pre[now] )); }; then
+    ac=1
+  fi
+
+  # Prints delta_pct, delta_wh, drain_pct_hr, drain_w and s0ix_pct; a value that cannot be known stays empty.
+  energy=$(awk -v before="${pre[now]:-}" -v after="$now" -v full="${pre[full]:-}" -v ac="$ac" -v seconds="$duration" \
+    -v mode="${pre[mode]:-}" -v hw_before="${pre[hw_sleep]:-}" -v hw_after="$hw_sleep" 'BEGIN {
+      if (!ac && before != "" && after != "" && full > 0) {
+        wh = (before - after) / 1000000
+        pct = (before - after) / full * 100
+        delta_pct = sprintf("%.1f", pct)
+        delta_wh = sprintf("%.2f", wh)
+        # Short sleeps are dominated by the cost of entering and leaving sleep.
+        if (seconds >= 300) {
+          pct_hr = sprintf("%.1f", pct / seconds * 3600)
+          watts = sprintf("%.1f", wh / seconds * 3600)
+        }
+      }
+      if (mode == "s2idle" && hw_before != "" && hw_after != "") {
+        s0ix = (hw_after - hw_before) / (seconds * 1000000) * 100
+        # A counter that went back or exceeds the time asleep is not a measurement.
+        s0ix = (s0ix < 0 || s0ix > 105) ? "" : sprintf("%.0f", s0ix > 100 ? 100 : s0ix)
+      }
+      printf "%s\t%s\t%s\t%s\t%s", delta_pct, delta_wh, pct_hr, watts, s0ix
+    }')
+  line=$(printf '%s\t' "$(date +%s)" "${pre[mode]:-}" "$duration" "$ac" "$energy" "$phase" "${pre[now]:-}" "$now")
+  line+=$(read_wake_irq)
+  # An unreadable history is left as it is.
+  if [[ -e "$history" ]]; then previous=$(tail -n "$(( history_limit - 1 ))" "$history") || return 1; fi
+  printf '%s\n' ${previous:+"$previous"} "$line" | replace_file "$history"
+}
+
+case "$action" in
+  pre) record_pre ;;
+  post) record_post ;;
+esac

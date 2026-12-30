@@ -66,6 +66,43 @@ every machine. Facts from the unmodified `upower 1.91.6-1` on the T14s, read on 
 `HybridSleep` at 2%; an unavailable action falls to the next one, and `PowerOff` follows `Hibernate`; drop-in names
 must match `^([0-9][0-9])-([a-zA-Z0-9-_])*\.conf$`. The fallback has not been checked on the Framework yet.
 
+## Sleep record
+
+`sleep-record` is delivered as `/usr/lib/systemd/system-sleep/mirroros-sleep-record` on every machine, within the limits
+of [ADR 0058](../../../docs/adr/0058-sleep-record-hook.md). systemd runs it as root before and after each sleep. It is
+stopped after 4 seconds and always exits successfully.
+
+Each sleep adds one line to `/var/lib/mirroros/sleep-history.tsv`, which keeps the last 200. The file has no header.
+Fields are separated by one tab and can be empty, so read it with `cut` or `awk -F '\t'`: Bash's `read` merges empty
+fields.
+
+| Column | Field | Content |
+| --- | --- | --- |
+| 1 | `timestamp` | Unix time after resuming |
+| 2 | `mode` | Kernel sleep mode (`s2idle`), `hibernate` or `hybrid-sleep` |
+| 3 | `duration_s` | Seconds between both readings |
+| 4 | `ac_plugged` | `1` if a charger was seen before or after, or the energy increased |
+| 5 to 8 | `delta_pct`, `delta_wh`, `drain_pct_hr`, `drain_w` | Battery use: percentage, Wh, percentage per hour and W. Empty with a charger; the last two are also empty under 5 minutes |
+| 9 | `s0ix_pct` | Share of the time in hardware sleep, only for `s2idle` |
+| 10 | `phase` | `SYSTEMD_SLEEP_ACTION`; suspend-then-hibernate adds one entry per phase |
+| 11, 12 | `energy_before_uwh`, `energy_after_uwh` | Energy of the system batteries, also with a charger |
+| 13 | `wake_irq` | Interrupt number and its handlers, for example `9 acpi,pinctrl_amd` |
+
+Adapted from Omarchy `004bdadef`, `default/systemd/system-sleep/omarchy-sleep-stats` (MIT, Copyright (c) David Heinemeier
+Hansson), covered by the license copy named below. Columns 1 to 9 keep its order and units. Differences:
+
+- The time limit, columns 10 to 13 and the 200 entries (Omarchy keeps 50) are added. `last-sleep` is not written.
+- Battery use is empty with a charger, instead of `0`. Missing battery data leaves empty fields instead of no entry.
+- A discharging battery outweighs a charger that is still reported, for the reason given above for the watcher.
+- The hibernation phase of suspend-then-hibernate has the mode `hibernate`, not the suspend mode.
+- `s0ix_pct` uses the difference in `suspend_stats/total_hw_sleep`, which does not keep the value of an earlier sleep if
+  this one fails. Omarchy's fallbacks for Intel counters that wrap are removed, so on Intel this value can be too low
+  after about 71 minutes.
+
+Batteries that report charge are converted to energy with `voltage_min_design`, so their µWh values are an approximation.
+The Framework reports charge; this was not run there yet. On the T14s, only a dry run with the real `/sys` and a temporary
+output directory was done, on 2026-12-30, without sleeping.
+
 ## Reference, approval and limits
 
 `battery-status` is adapted from Omarchy v4.5.0 (`ac2690cd7be4f47e4a255f5e2e78d904d436b068`) `bin/omarchy-battery-status`

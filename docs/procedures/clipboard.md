@@ -131,8 +131,10 @@ health. External applications can retain their own state or copies; runtime-only
   cliphist's delete-last behavior even under low space. Sensitivity is advisory: applications that do not mark
   secrets cannot be detected. Chromium password-manager sensitivity remains laboratory data, not a guarantee.
 - RAM-only paths are not encrypted history. Hibernation can write runtime pages to the unencrypted swapfile
-  ([ADR 0057](../adr/0057-memory-policy-by-installed-ram.md)). This residual risk belongs
-  to the pending disk-encryption decision. There is no wipe on suspend/hibernate and no system-sleep hook.
+  ([ADR 0057](../adr/0057-memory-policy-by-installed-ram.md)), also without a user action, for example at critical
+  battery. This residual risk belongs to the pending disk-encryption decision. Nothing wipes the history on
+  suspend/hibernate; the only MirrorOS system-sleep hook records battery use
+  ([ADR 0058](../adr/0058-sleep-record-hook.md)) and does not touch it.
 - History pause, disk persistence and pinned entries are deferred. There is no pause setting or check command.
 
 ## Manual watcher control

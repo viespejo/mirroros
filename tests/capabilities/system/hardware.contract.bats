@@ -27,6 +27,8 @@ hardware_assert_delivery() {
   [ -L "$CFG_TEST_HOME/.config/systemd/user/graphical-session.target.wants/mirroros-power-watch.service" ]
   cmp "$CFG_SOURCE_ROOT/capabilities/system/power/60-mirroros-power-key.conf" "$HW_TEST_ROOT/etc/systemd/logind.conf.d/60-mirroros-power-key.conf"
   cmp "$CFG_SOURCE_ROOT/capabilities/system/power/60-mirroros-critical-action.conf" "$HW_TEST_ROOT/etc/UPower/UPower.conf.d/60-mirroros-critical-action.conf"
+  cmp "$CFG_SOURCE_ROOT/capabilities/system/power/sleep-record" "$HW_TEST_ROOT/usr/lib/systemd/system-sleep/mirroros-sleep-record"
+  [ "$(stat -c %a "$HW_TEST_ROOT/usr/lib/systemd/system-sleep/mirroros-sleep-record")" = 755 ]
   cmp "$CFG_SOURCE_ROOT/capabilities/system/audio/bluetooth-a2dp-autoconnect.conf" "$CFG_TEST_HOME/.config/wireplumber/wireplumber.conf.d/bluetooth-a2dp-autoconnect.conf"
   [ -f "$HW_TEST_ROOT/usr/share/mirroros/hardware/licenses/omarchy-audio" ]
   [ -f "$CFG_TEST_DIR/units/bluetooth.service.enabled" ]

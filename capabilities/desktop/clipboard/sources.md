@@ -123,7 +123,8 @@ a file or URL to its own state.
 - Bare `cliphist` still targets `$XDG_CACHE_HOME/cliphist/db` (normally `~/.cache/cliphist/db`) on disk. Consumers
   must use the owned command; the units do not set global cliphist environment variables.
 - RAM-only paths assume the standard logind runtime tmpfs. Hibernation can expose those pages on the unencrypted
-  swapfile (ADR 0057). There is no wipe on suspend/hibernate or system-sleep hook;
+  swapfile (ADR 0057), also without a user action, for example at critical battery. Nothing wipes the history on
+  suspend/hibernate; the only MirrorOS system-sleep hook records battery use (ADR 0058) and does not touch it;
   this residual risk belongs to the pending disk-encryption decision, not to a claim of encrypted history.
 - Pause, disk persistence and pinned entries are deferred. Manual unit stop/start is the operator path.
 - No hardware qualification is implied. Session lifecycle, MIME round trips and sensitivity require the reference

@@ -215,7 +215,7 @@ The steps run in this order:
 | `workflow/agent-tools` | Arch Codex, pinned NVM npm globals, markitdown on uv, and initialize-only mcporter configuration ([sources](../../capabilities/workflow/agent-tools/sources.md)) |
 | `system/audio` | PipeWire, WirePlumber, pipewire-pulse, pipewire-alsa and playerctl; owned volume/media commands, user audio units enabled only, and the approved A2DP preference |
 | `system/bluetooth` | BlueZ and bluez-utils; bluetooth.service enabled and started only if inactive and the Bluetooth subsystem exists |
-| `system/power` | UPower, brightnessctl, power-profiles-daemon and libnotify; owned commands, enable-only user watcher, PPD enabled and started only if inactive, a tracked logind power-key drop-in with change-triggered reload, a tracked UPower critical battery action, and the `pm_async`, `hibernate_mode` and `hibernation` settings on targets that declare them |
+| `system/power` | UPower, brightnessctl, power-profiles-daemon and libnotify; owned commands, enable-only user watcher, PPD enabled and started only if inactive, a tracked logind power-key drop-in with change-triggered reload, a tracked UPower critical battery action, the systemd sleep hook that records each suspend, and the `pm_async`, `hibernate_mode` and `hibernation` settings on targets that declare them |
 | `system/fingerprint` | fprintd and libfprint on every target; the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate before `pam_fprintd`, and the `tmux-remote` gate for `sudo`; the owned reader, enrollment and invitation commands, and the invitation user unit enabled only while its marker is absent; fails on a locally edited `/etc/pam.d/sudo` ([sources](../../capabilities/system/fingerprint/sources.md)) |
 | `system/network` | NetworkManager/systemd-resolved backend and stub, resolver enablement, private migration/recovery and isolated target DNS; no provider/profile edits |
 | `system/vpn` | NetworkManager OpenConnect plugin, with an offline registration check; no corporate profile or connection |
@@ -366,6 +366,10 @@ Managed destinations are:
 - `/etc/UPower/UPower.conf.d/60-mirroros-critical-action.conf`: tracked `CriticalPowerAction=Hibernate` on every machine;
   the packaged 2% threshold does not change. By UPower's documentation, it falls back to `PowerOff` where hibernation is
   not available. Configure does not restart UPower, so the action takes effect at the next boot.
+- `/usr/lib/systemd/system-sleep/mirroros-sleep-record`: tracked hook that systemd runs as root before and after each
+  sleep, from the next one on ([ADR 0058](../adr/0058-sleep-record-hook.md)). It writes
+  `/var/lib/mirroros/sleep-history.tsv`, which is runtime data that configure neither creates nor removes. See
+  [Sleep record](hardware.md#sleep-record).
 - `/etc/systemd/user/mirroros-power-watch.service`: tracked unit, enabled for the selected user's
   `graphical-session.target`, never started by configure. At the next login it applies remembered AC/battery
   profiles through D-Bus and sends one critical notification per low discharging episode at or below 10%.

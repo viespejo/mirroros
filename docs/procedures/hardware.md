@@ -278,6 +278,24 @@ After configure and a reboot, the swapfile is on only while hibernating
   `<path> none swap defaults,pri=0,nofail 0 0` and reboot. Configure reports a line that differs from the installer's
   and keeps it; the exact installer line would get `noauto` again.
 
+### Sleep record
+
+Each sleep adds one line to `/var/lib/mirroros/sleep-history.tsv`, which keeps the last 200
+([ADR 0058](../adr/0058-sleep-record-hook.md)). To read the last ten without root:
+
+```bash
+tail -n 10 /var/lib/mirroros/sleep-history.tsv |
+  awk -F '\t' '{ print strftime("%F %T", $1), $10, $3 " s", "charger=" $4, $6 " Wh", $8 " W", "s0ix=" $9 "%", "irq=" $13 }'
+```
+
+The [power sources](../../capabilities/system/power/sources.md#sleep-record) describe every column.
+
+- **Battery use is empty:** a charger was connected, the battery could not be read or, for the hourly values, the sleep
+  lasted less than 5 minutes.
+- **The wake interrupt does not name the cause:** the lid, the charger and the power button can share `9 acpi`.
+- **An entry is missing:** sleep is never blocked by a failed record. Read `journalctl -b -t systemd-sleep` and
+  `journalctl -b -u systemd-suspend.service`.
+
 ### Memory policy validation
 
 Supervised checks of [ADR 0057](../adr/0057-memory-policy-by-installed-ram.md) on 2026-12-29 and 2026-12-30, with
