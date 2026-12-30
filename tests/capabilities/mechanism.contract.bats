@@ -1337,7 +1337,7 @@ shell_nothing_published() {
   for feature in 'zsh-users/zsh-syntax-highlighting' 'zsh-users/zsh-autosuggestions' 'jeffreytse/zsh-vi-mode' \
     'starship init zsh' 'zoxide init zsh' 'atuin init zsh' 'fzf-history-widget' "bindkey '^ ' autosuggest-accept" \
     'reverse-menu-complete' 'FZF_CTRL_T_OPTS' 'FZF_ALT_C_OPTS' 'piw()' 'for omz_plugin in git common-aliases' \
-    'add-zsh-hook preexec mirroros_alias_hint'; do
+    'add-zsh-hook preexec mirroros_alias_hint' "alias sv='sudoedit'"; do
     grep -qF -- "$feature" "$shell_dir/zshrc"
   done
   ! grep -qE '^zplug .*from:oh-my-zsh' <(grep -v 'lib/completion' "$shell_dir/zshrc")

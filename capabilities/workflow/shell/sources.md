@@ -15,6 +15,8 @@ install plugins or load NVM at startup. The user Node.js PATH comes from
   highlighting, completion menu with reverse navigation, and the `piw` wrapper. Trusted
   `~/.config/zsh/conf.d/*.zsh` fragments load last, so local overrides stay user-owned.
 - `alias v` and `alias nvim` select the `vim` wrapper that the editor capability owns.
+- `alias sv` runs `sudoedit`: root-owned files are edited as the user with `VISUAL`, so Neovim and its plugins
+  never run as root.
 - The `git` and `common-aliases` oh-my-zsh plugins provide the maintainer's daily aliases. Their files are
   sourced directly from the identified clone, not through `zplug ... from:oh-my-zsh`: in the guest laboratory that
   loader made the first start about 6.8 s (cache rebuild) against about 0.5 s when sourcing directly.

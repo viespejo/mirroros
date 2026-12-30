@@ -84,6 +84,7 @@ zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
 alias ls='ls --color=auto'
 alias v='vim'
 alias nvim='vim'
+alias sv='sudoedit'
 
 # Alias hints in pure Zsh (no extra process): name the longest alias whose expansion starts the typed command.
 mirroros_alias_hint() {
