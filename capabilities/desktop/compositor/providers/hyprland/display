@@ -131,6 +131,11 @@ case "$action" in
     disabled=$(jq -r --arg name "$internal" '.[] | select(.name == $name) | .disabled == true' <<< "$monitors")
     [[ "${2:-}" != sync || "$disabled" != true ]] || exit 0
     if [[ "$action" == clamshell && "$2" == open ]] || [[ "$action" == laptop && "$disabled" == true ]]; then
+      # Opening the lid is not activity for hypridle, and Hyprland does not enable the panel while every output is off.
+      if [[ "$action" == clamshell ]]; then
+        append 'hl.dispatch(hl.dsp.dpms({ action = "on" }))'
+        append 'hl.dispatch(hl.dsp.force_idle(0))'
+      fi
       restore_internal
     else
       # Without an external output, leave lid suspend/lock policy entirely to logind and hypridle.

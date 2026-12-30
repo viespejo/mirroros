@@ -11,6 +11,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const provider = path.join(root, 'capabilities/desktop/compositor/providers/hyprland');
 const internal = { name: 'eDP-1', disabled: false, mirrorOf: 'none', focused: true, width: 1920, height: 1080, scale: 1 };
 const external = { ...internal, name: 'HDMI-A-1', focused: false };
+// Opening the lid turns the outputs on and restarts the idle count before it restores the panel.
+const wake = 'hl.dispatch(hl.dsp.dpms({ action = "on" })); hl.dispatch(hl.dsp.force_idle(0)); ';
 function fixture(monitors) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirroros-display-'));
   fs.writeFileSync(path.join(dir, 'monitors.json'), typeof monitors === 'string' ? monitors : JSON.stringify(monitors));
@@ -114,6 +116,7 @@ test('laptop toggle disables only the internal display and restores it explicitl
   const on = run(['laptop'], [{ ...internal, disabled: true }, external]);
   assert.equal(on.status, 0, on.stderr);
   assert.match(on.actions, /output = "eDP-1", disabled = false, mirror = ""/);
+  assert.doesNotMatch(on.actions, /dpms|force_idle/);
 });
 
 test('clamshell leaves undocked suspend to logind, disables docked panel, and restores on open', () => {
@@ -126,7 +129,7 @@ test('clamshell leaves undocked suspend to logind, disables docked panel, and re
   assert.doesNotMatch(closed.actions, /lock|suspend|reload|dpms/);
   const opened = run(['clamshell', 'open'], [{ ...internal, disabled: true }, external]);
   assert.equal(opened.status, 0, opened.stderr);
-  assert.match(opened.actions, /disabled = false/);
+  assert.ok(opened.actions.startsWith(`${wake}hl.monitor({ output = "eDP-1", disabled = false`), opened.actions);
 });
 
 test('clamshell sync disables the panel only with the lid closed and an active external display', () => {
@@ -321,11 +324,11 @@ const restorePanel = 'disabled = false, mirror = "", ';
 test('enabling an output keeps its mode, scale and position from description or personal rules', () => {
   const personal = [{ ...panel, x: -1440, y: 200, scale: 1.5 }, msi];
   const cases = [
-    [[panel, msi], ['clamshell', 'close'], ['clamshell', 'open'], panelRule('2752x342', restorePanel)],
+    [[panel, msi], ['clamshell', 'close'], ['clamshell', 'open'], wake + panelRule('2752x342', restorePanel)],
     [[panel, msi], ['laptop'], ['laptop'], panelRule('2752x342', restorePanel)],
     [[panel, msi], ['output', 'eDP-1', 'off'], ['output', 'eDP-1', 'on'], panelRule('2752x342', enable)],
     [[panel, msi], ['output', 'HDMI-A-1', 'off'], ['output', 'HDMI-A-1', 'on'], msiRule(1.25, enable)],
-    [personal, ['clamshell', 'close'], ['clamshell', 'open'], panelRule('-1440x200', restorePanel, 1.5)],
+    [personal, ['clamshell', 'close'], ['clamshell', 'open'], wake + panelRule('-1440x200', restorePanel, 1.5)],
     [[{ ...panel, transform: 1 }, msi], ['output', 'eDP-1', 'off'], ['output', 'eDP-1', 'on'],
       panelRule('2752x342', enable).replace(' })', ', transform = 1 })')],
   ];
@@ -365,11 +368,11 @@ test('scaling keeps an attached output beside the right edge with its bottom edg
 });
 
 test('an attached output disabled during a scale change returns beside the new edge', () => {
-  for (const [off, on, prefix] of [[['clamshell', 'close'], ['clamshell', 'open'], restorePanel],
-    [['output', 'eDP-1', 'off'], ['output', 'eDP-1', 'on'], enable]]) {
+  for (const [off, on, prefix, before] of [[['clamshell', 'close'], ['clamshell', 'open'], restorePanel, wake],
+    [['output', 'eDP-1', 'off'], ['output', 'eDP-1', 'on'], enable, '']]) {
     const result = session([panel, msi], [off, ['scale', '1.6'], ['scale', '1'], on]);
     assert.equal(result.actions[2], msiRule(1));
-    assert.equal(result.actions[3], panelRule('3440x630', prefix));
+    assert.equal(result.actions[3], before + panelRule('3440x630', prefix));
     assert.equal(result.mode, 0o600);
   }
 });
@@ -385,7 +388,7 @@ test('a stale, malformed or linked layout record is ignored', () => {
   const evil = JSON.stringify({ 'eDP-1': { x: '0"); os.execute("bad") --', y: 0, from_x: 2752, from_y: 342, anchor: 'HDMI-A-1', anchor_scale: 1 } });
   for (const change of [reload, link, write('{bad'), write('[]'), write('{"eDP-1": 4}'), write(evil)]) {
     const result = session([panel, msi], [...closed, change, ['clamshell', 'open']]);
-    assert.equal(result.actions[3], panelRule('2752x342', restorePanel));
+    assert.equal(result.actions[3], wake + panelRule('2752x342', restorePanel));
   }
 });
 

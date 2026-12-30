@@ -187,7 +187,9 @@ Command interface (active graphical session required):
 - `display clamshell close|open` handles the lid switches (not launchable from keyboard help). Close disables
   only the internal panel when an external output is active; undocked close leaves suspend and lock to logind
   and hypridle. Open explicitly restores the panel with `disabled = false`. Mirrors are detached before their
-  source is disabled so the external output remains usable.
+  source is disabled so the external output remains usable. Open first turns the outputs on and restarts the idle
+  count with `hl.dsp.force_idle(0)`: the lid is not activity for hypridle, and on the Framework 13 Pro on 2026-12-30,
+  with the screens off when idle, the panel stayed disabled until the next input.
 - `display clamshell sync` repeats `close` after a configuration reload, which reapplies the monitor rules and so
   re-enables the panel. It acts only when `/usr/share/mirroros/hardware/lid-closed` (`system/fingerprint`) reports a
   closed lid, read inside the lock; with the lid open or unknown, no active external output, no internal panel or
