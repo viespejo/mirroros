@@ -199,10 +199,10 @@ placement and target-laptop use.
 
 Plan 02-31 adds three bar pieces adapted from Omarchy `v4.5.0` (see `UPSTREAM.md`); none starts a process.
 
-- **Stay Awake** (indicator next to Dnd): a native Wayland idle inhibitor on a live bar window prevents the idle
-  lock, screen off and suspend while active, also after a manual lock. It is runtime-only: off on every shell start,
-  never written to disk. hypridle still owns idle detection and locking; `loginctl lock-session` and lock before
-  sleep are unchanged.
+- **Stay Awake** (indicator next to Dnd): a native Wayland idle inhibitor on a live bar window prevents the idle lock,
+  screen off and suspend while active. A session that is already locked still turns its screen off after 30 seconds, but
+  does not suspend for inactivity. It is runtime-only: off on every shell start, never written to disk. hypridle still
+  owns idle detection and locking; `loginctl lock-session` and lock before sleep are unchanged.
 - **Microphone** (before audio): visible only while an application captures the default source or the source is
   muted; the shell's own level meters are ignored. Click toggles mute, the wheel changes input volume by 5 % within
   0–100 %, middle click toggles the audio panel. Hidden, it leaves no gap.

@@ -11,7 +11,8 @@ on the T14s [DEC-001, DEC-002]. The plan stays open until the T14s tests finish 
 
 Both laptops keep s2idle. After 5 minutes idle the session locks, 30 seconds later the screen turns off, and after 15
 minutes the laptop suspends, only on battery. With the charger connected it never suspends for inactivity. Stay Awake
-prevents the three steps. Long unattended work on battery therefore needs Stay Awake [DEC-001, RISK-001].
+prevents the three steps, but a session that is already locked still turns its screen off [DEC-007]. Long unattended
+work on battery therefore needs Stay Awake [DEC-001, RISK-001].
 
 The idle suspend is a native hypridle step with a condition: the battery is discharging, by its own reported state, and
 there are no remote sessions. While the laptop stays idle, the condition is checked again every 60 seconds, which also
@@ -22,9 +23,9 @@ hypridle does not check inhibitors on those retries, so an application that asks
 prevent the suspend; the case is rare [RISK-004].
 
 The screen turns off after 5 minutes and 30 seconds idle, or after 30 seconds idle if the session is already locked, so
-a manual lock also turns it off soon. Both rules apply with the charger connected, and Stay Awake prevents both. The
-screen turns on with keyboard or pointer input, after resuming, and on unlock, because a fingerprint may not count as
-activity [DEC-007, TODO-006].
+a manual lock also turns it off soon. Both rules apply with the charger connected, and Stay Awake prevents only the
+first. The screen turns on with keyboard or pointer input, after resuming, and on unlock, because a fingerprint may not
+count as activity [DEC-007, TODO-006].
 
 Lid, external monitor and power button behavior does not change. ASPM, USB and NVMe settings stay unchanged until there
 are measurements [DEC-001, TODO-001].

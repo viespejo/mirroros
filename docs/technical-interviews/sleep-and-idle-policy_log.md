@@ -135,6 +135,9 @@ Append-only. Persistence activated by the maintainer on 2026-12-29.
 - **Decision**: Two rules on both laptops, also with the charger connected: turn the screen off after 5 minutes and 30
   seconds idle, and after 30 seconds idle if the session is already locked. Stay Awake prevents both, also after a
   manual lock. Turn the screen on with keyboard or pointer input, after resuming from suspend, and on unlock.
+- **Amendment (2026-12-30)**: After testing both laptops, the maintainer decided that Stay Awake must not keep the
+  screen of a locked session on. The 30-second rule now ignores idle inhibitors. Stay Awake still prevents the idle
+  lock, the 5:30 rule and the idle suspend, also while the session is locked.
 - **Status**: Accepted
 
 ## RISK-004

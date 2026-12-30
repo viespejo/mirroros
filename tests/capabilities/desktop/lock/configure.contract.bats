@@ -68,8 +68,9 @@ lock_packaged_unit() {
   grep -qE '^    on_lock_cmd = touch "\$\{XDG_RUNTIME_DIR:\?\}/mirroros-shell-locked"; qs ipc .* call notifications lockChanged$' "$idle"
   grep -qE '^    on_unlock_cmd = hyprctl dispatch .*; rm -f "\$\{XDG_RUNTIME_DIR:\?\}/mirroros-shell-locked"; qs ipc .* call notifications lockChanged$' "$idle"
   # Resuming and unlocking turn the screen on; the listeners below do it on activity.
-  grep -qxF "    after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'" "$idle"
-  grep -qF "on_unlock_cmd = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'; " "$idle"
+  grep -qxF "    after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'; hyprctl dispatch 'hl.dsp.force_idle(0)'" "$idle"
+  # A fingerprint is not activity, so unlocking also restarts the idle count.
+  grep -qF "on_unlock_cmd = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'; hyprctl dispatch 'hl.dsp.force_idle(0)'; " "$idle"
   # The four steps, in full: lock, screen off, screen off while locked, and suspend with its condition and retry.
   [ "$(sed -n '/^listener {/,/^}/p' "$idle")" = "$(cat <<'EOF'
 listener {
@@ -83,6 +84,7 @@ listener {
 }
 listener {
     timeout = 30
+    ignore_inhibit = true
     condition_cmd = test -e "${XDG_RUNTIME_DIR:?}/mirroros-shell-locked"
     on-timeout = hyprctl dispatch 'hl.dsp.dpms({action = "off"})'
     on-resume = hyprctl dispatch 'hl.dsp.dpms({action = "on"})'
@@ -95,8 +97,9 @@ listener {
 }
 EOF
 )" ]
-  # No step ignores inhibitors, so Stay Awake prevents all of them.
-  run grep -qiE 'ignore_|brightness' <<< "$(grep -viE '^[[:space:]]*#' "$idle")"
+  # Only the screen off of a locked session ignores inhibitors, so Stay Awake prevents the other steps.
+  [ "$(grep -vE '^[[:space:]]*#' "$idle" | grep -c 'ignore_')" -eq 1 ]
+  run grep -qi 'brightness' <<< "$(grep -viE '^[[:space:]]*#' "$idle")"
   [ "$status" -eq 1 ]
   run grep -q 'qs ' <<< "$(grep -E '^[[:space:]]*lock_cmd' "$idle")"
   [ "$status" -eq 1 ]
@@ -123,11 +126,11 @@ EOF
   grep -qxF '    path = ~/.local/state/mirroros/current/background' "$lock"
   grep -qxF '    color = $background' "$lock"
   grep -qxF '    fail_timeout = 5000' "$lock"
+  # Patch 0006 unlocks with the screen off only while animations are disabled.
+  [ "$(sed -n '/^animations {/,/^}/p' "$lock")" = $'animations {\n    enabled = false\n}' ]
   grep -qxF '    fail_text = <i>$PAMFAIL$FPRINTFAIL</i>' "$lock"
   # DEC-012: the field geometry comes from lock-screen's file, with the DEC-009 values as fallbacks.
   grep -qxF '    size = $field_size' "$lock"
-  # Patch 0006 unlocks with the screen off only while animations are disabled.
-  [ "$(sed -n '/^animations {/,/^}/p' "$lock")" = $'animations {\n    enabled = false\n}' ]
   grep -qxF '    outline_thickness = $field_border' "$lock"
   grep -qxF '$field_size = 31.5%, 8.4%' "$lock"
   grep -qxF '$field_border = 5' "$lock"

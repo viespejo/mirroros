@@ -9,8 +9,9 @@ hypridle comes from the Arch `extra` repository. hyprlock was selected for Story
 `/etc/pam.d/hyprlock` service for passwords; hypridle owns idle detection, logind Lock/sleep requests and idle
 inhibition, and honours Wayland idle inhibitors. The shell's runtime-only Stay Awake indicator (plan 02-31) is one
 more idle-inhibit client: while it is on, a native idle inhibitor prevents only the idle steps (lock, screen off and
-suspend); lock before sleep, on lid close and through `loginctl lock-session` is unchanged, and the shell never
-becomes the idle manager. MirrorOS code never handles credentials and the desktop shell has no lock or PAM code
+suspend), except the screen off of a session that is already locked; lock before sleep, on lid close and through
+`loginctl lock-session` is unchanged, and the shell never becomes the idle manager. MirrorOS code never
+handles credentials and the desktop shell has no lock or PAM code
 ([ADR 0012](../../../docs/adr/0012-owned-quickshell-desktop-shell.md), bounded provider-patch exception in ADR 0031).
 hypridle remains rolling; hyprlock is maintained manually as described below.
 
@@ -41,13 +42,13 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   and own verification, ignore unowned status/presentation signals, and invalidate stale asynchronous replies.
   Evidence: ignored `evidence/lock/lab-02-39/t14s/step-6-pending-*.log`; the original Fingerprint.cpp/.hpp match
   the verified source archive above. Patches 0002–0005 are upstream contribution follow-ups, not merged fixes.
-- Contention policy: no fingerprint line while Claim is busy; password remains available. Retry may restore the
 - `0006-unlock-without-frame-when-animations-disabled.patch`: with `animations:enabled = false`, unlock at once instead
   of waiting for a drawn frame. Upstream `0.9.7` ends its fade out only when a frame is drawn, and none is while the
   outputs are off, so an accepted fingerprint left the session locked until the next key or pointer input, which then
   unlocked it ([#823](https://github.com/hyprwm/hyprlock/issues/823), open on 2026-12-30). Seen on the T14s and the
   Framework 13 Pro on 2026-12-30. It depends on the `animations` block of `hyprlock.conf`. Contract:
   `tests/capabilities/desktop/lock/unlock-without-frame.bats`, with the same source archive as the provider-state tests.
+- Contention policy: no fingerprint line while Claim is busy; password remains available. Retry may restore the
   line only after claiming the reader and starting an own verification. This does not prevent a touch authorizing
   a hidden polkit/sudo request (RISK-002); corrected-candidate acceptance remains gated on attended tests.
   Global locker exclusivity was considered but not adopted: the
@@ -92,9 +93,9 @@ hypridle remains rolling; hyprlock is maintained manually as described below.
   `0.9.7-2.3`. Arch already ships hyprlock `0.9.8`; moving to it needs a separate review of the patches.
   Password and fingerprint unlock passed with this archive on the T14s and the Framework 13 Pro, and again after
   maintenance rebuilt the package from the same recipe and the graphical session restarted.
-- `desktop/lock` relies on [system/fingerprint](../../system/fingerprint/sources.md) for `fprintd` and `libfprint`;
 - Release `0.9.7-2.5` adds patch 0006. Built on the T14s on 2026-12-30 without privileges, with `hyprgraphics 0.9.0-1`,
   `hyprutils 0.14.5-1`, `hyprlang 0.6.8-5` and `sdbus-cpp 2.4.0-1`; its file list and PAM file match `0.9.7-2.4`.
+- `desktop/lock` relies on [system/fingerprint](../../system/fingerprint/sources.md) for `fprintd` and `libfprint`;
   that step precedes it in [configure-steps](../../configure-steps). Configure provides `cmake`,
   `hyprwayland-scanner`, and `patchutils` for the build and `pango` as a runtime dependency, alongside hypridle.
   The Arch `0.9.7-5` recipe declares `patchutils` and `pango`; the verified Arch build used `patchutils 0.4.5-1`
@@ -163,8 +164,13 @@ lock in place. Configure never starts, restarts or reloads hypridle.
 - The screen turns off after 330 seconds idle, or after 30 seconds idle while the session is locked, also with the
   charger connected (DEC-007 of the
   [sleep and idle interview log](../../../docs/technical-interviews/sleep-and-idle-policy_log.md)). The locked rule
-  reads the marker above and has no retry. Activity, resume and unlock turn the screen on; unlock does it because a
-  fingerprint may not count as activity. The dispatcher syntax is the one in the example configuration packaged with
+  reads the marker above, has no retry and ignores idle inhibitors (amendment of 2026-12-30), so a locked screen also
+  turns off with Stay Awake on. Activity, resume and unlock turn the screen on; unlock does it because a
+  fingerprint does not count as activity. For the same reason unlock runs `hl.dsp.force_idle(0)`, which in Hyprland
+  `v0.57.2` (`src/protocols/IdleNotify.cpp`) restarts every idle count like real input and still obeys inhibitors.
+  Without it, a fingerprint unlock at 5:18 on the Framework 13 Pro (2026-12-30) was followed by the 330 second screen
+  off, and the idle lock would not have run again before the next input. The dispatcher
+  syntax is the one in the example configuration packaged with
   `hypridle 0.1.8-2` (`/usr/share/hypr/hypridle.conf`), read on the T14s on 2026-12-30.
 - After 900 seconds idle, hypridle runs `systemctl suspend` if `idle-suspend-allowed` succeeds, and checks again every
   60 seconds while the session stays idle (DEC-006). The condition needs a system battery that reports `Discharging`
@@ -212,9 +218,10 @@ lock in place. Configure never starts, restarts or reloads hypridle.
 - The packaged unit's exact contents are verified on an installed system (plan 02-19 Task 3), not assumed here.
 - If hypridle itself fails while locked, its service stop also ends the hyprlock child (default kill mode);
   Hyprland then shows its lockdead screen. Recovery (`misc:allow_session_lock_restore`) is untested.
-- The screen and idle suspend steps are untested on hardware. Two cases follow from the hypridle source: a laptop that
-  wakes without any activity may not run the idle steps again, and an inhibitor released while the screen is off
-  recreates the idle notifications, so the next activity may not turn the screen on until the session is unlocked.
+- The idle suspend step is untested on hardware. After sleep, `hl.dsp.force_idle(0)` restarts the idle count, so that a
+  laptop that wakes without any activity can run the idle steps again; this is also untested. From the hypridle source,
+  an inhibitor released while the screen is off recreates the idle notifications, so the next activity may not turn the
+  screen on until the session is unlocked.
 - Multi-output lock, idle inhibition by applications and lock after resume remain unqualified. With outputs at
   different scales, the focused output's scale sizes the field on all of them; a scale change while locked applies
   at the next lock. The background `blur_size` stays in physical pixels.
