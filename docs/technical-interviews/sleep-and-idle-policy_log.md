@@ -282,3 +282,37 @@ Append-only. Persistence activated by the maintainer on 2026-12-29.
 - **User Response**: "al final la numeración del plan debería de ser uno menos...lo resolvemos?"
 - **Decision**: This plan is 01-10. Its Tasks 6 and 7 wait for the swapfile change of memory plan 01-09.
 - **Status**: Accepted
+
+## TODO-002 closure
+- **Context/Nuances**: Checked on the Framework on 2026-12-30 after a reboot. logind reports hibernation as not
+  available and UPower reports `PowerOff`. The menu shows Hibernate disabled instead of hiding it, as it does with every
+  unavailable action.
+- **Status**: Closed
+
+## TODO-003 closure
+- **Context/Nuances**: After the reboot `/sys/power/pm_async` is `1`, and every suspend of 2026-12-30 resumed.
+- **Status**: Closed
+
+## TODO-004 closure
+- **Context/Nuances**: UPower reports `Hibernate` on the T14s and `PowerOff` on the Framework, so option B of DEC-005 is
+  not needed. A real critical battery level was not reached.
+- **Status**: Closed
+
+## TODO-005 closure
+- **Context/Nuances**: On both laptops, activity cancels the retries, and Stay Awake and a browser video prevent the
+  idle suspend. An open SSH session prevented it on the Framework; that case was not run on the T14s.
+- **Status**: Closed
+
+## TODO-006 closure
+- **Context/Nuances**: The screen turns on with input, unlock and lid open, with and without an external monitor. Three
+  corrections were needed: hyprlock patch 0006, a new idle count after unlock and after sleep, and turning the screens on
+  when the lid opens. The MSI monitor needs Autoscan off with the T14s. The results are in `docs/procedures/hardware.md`.
+- **Status**: Closed
+
+## TODO-007 closure
+- **Context/Nuances**: ADR 0058 was accepted on 2026-12-30, before the hook was implemented.
+- **Status**: Closed
+
+## TODO-008 update
+- **Context/Nuances**: Deferred to the Story 4.9 battery panel plan. The data is available in the DEC-008 file.
+- **Status**: Pending

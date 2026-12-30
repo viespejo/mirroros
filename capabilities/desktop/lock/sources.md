@@ -218,8 +218,10 @@ lock in place. Configure never starts, restarts or reloads hypridle.
 - The packaged unit's exact contents are verified on an installed system (plan 02-19 Task 3), not assumed here.
 - If hypridle itself fails while locked, its service stop also ends the hyprlock child (default kill mode);
   Hyprland then shows its lockdead screen. Recovery (`misc:allow_session_lock_restore`) is untested.
-- The idle suspend step is untested on hardware. After sleep, `hl.dsp.force_idle(0)` restarts the idle count, so that a
-  laptop that wakes without any activity can run the idle steps again; this is also untested. From the hypridle source,
+- The idle steps passed attended checks on the T14s and the Framework 13 Pro on 2026-12-30, most of them with shorter
+  times ([record](../../../docs/procedures/hardware.md#sleep-and-idle-policy-validation)). After sleep,
+  `hl.dsp.force_idle(0)` restarts the idle count and both suspended again, but they were woken with the power button,
+  which counts as activity; a wake without any input is untested. From the hypridle source,
   an inhibitor released while the screen is off recreates the idle notifications, so the next activity may not turn the
   screen on until the session is unlocked.
 - Multi-output lock, idle inhibition by applications and lock after resume remain unqualified. From the

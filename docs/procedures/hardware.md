@@ -327,6 +327,44 @@ uncommitted changes over `09616e1` and Linux 7.3.11. They do not qualify either 
   desktop stalled for up to 16 seconds. The burst used compressible data; zram is charged outside the cap, so data that
   does not compress leaves less memory for the session. No local model was run.
 
+### Sleep and idle policy validation
+
+Attended checks of plan 01-10 on both laptops on 2026-12-30, with Linux 7.3.11, systemd 263-1, hypridle 0.1.8-2 and
+UPower 1.91.6-1. They do not qualify either laptop. The first rows ran on `c0fd2a7`, delivered with maintenance; the
+idle and lock checks on `81e31ac` and the external monitor checks up to `14ce225`, both delivered with configure from
+the checkout. "Maintainer" marks an observation without a journal check.
+
+| Check | T14s | Framework |
+| --- | --- | --- |
+| Hibernation in logind after a reboot | Available | Blocked; the menu shows Hibernate disabled, not hidden |
+| `pm_async` after a reboot | 1 | 1 |
+| UPower critical action | `Hibernate` | `PowerOff`, by UPower's own fallback |
+| Lid close and open, no external monitor | Suspended and resumed to the lock screen | Same |
+| Lock at 300 s and screen off at 330 s | Passed | Passed |
+| Screen off 30 s after a manual lock, also with Stay Awake | Passed | Passed |
+| Unlock with the screen off, fingerprint or password | Passed (maintainer) | Passed (maintainer) |
+| Screen stays on after a fingerprint-only unlock | Passed | Passed |
+| Idle suspend with the charger | Prevented | Prevented, also at the real 900 s |
+| Idle suspend after unplugging without other input | At the next retry | At the next retry |
+| Activity cancels the retries | Passed | Passed |
+| Stay Awake or a browser video on battery | No lock, screen off or suspend | Same |
+| Open SSH session on battery | Not run | Prevented for 3 minutes; suspended 10 s after it closed |
+| Sleep record on battery | One entry per suspend | One entry per suspend, from a `charge_*` battery |
+| Lid opened with every screen off, external monitor | Screens turn on (maintainer) | Same |
+
+- **Shorter times:** most idle checks used a temporary hypridle configuration with only the times changed (locked screen
+  off 10 s, lock 20 s, screen off 40 s, suspend 60 s, retry 15 s). No idle suspend ran at the real 900 seconds, and on
+  the T14s that step was not reached at its real time.
+- **External monitor that disconnects (T14s):** with Autoscan on, an MSI MAG342CQR on HDMI drops the connection about 8 s
+  after the screen turns off and returns 1 s later. With the lid open the monitor stays on; with it closed, logind sees
+  no external display and suspends, also with the charger. Turn Autoscan off in the monitor's menu. The Framework did
+  not lose the same monitor in three periods of up to 104 s.
+- **Limits:** the laptops were woken with the power button, which counts as activity, so a wake without any input is not
+  proven. Suspends on battery lasted at most 112 s, too short to measure battery use. A real critical battery level was
+  not reached.
+- **Pending:** the installed `hyprlock-mirroros 0.9.7-2.6` on both laptops, a second configure run without changes, and
+  battery use of the Framework during a full night.
+
 ## Keyboard and terminal action paths
 
 Open a terminal with `SUPER+Return`. Wi-Fi and Bluetooth terminal paths are permanent recovery interfaces,
