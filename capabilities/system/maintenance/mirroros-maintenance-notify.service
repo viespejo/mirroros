@@ -7,5 +7,8 @@ PartOf=graphical-session.target
 [Service]
 Type=oneshot
 EnvironmentFile=-%h/.config/mirroros/maintenance/notify.env
-ExecStart=/usr/bin/zsh -f -c 'source /usr/local/lib/mirroros/current/capabilities/workflow/node/environment.zsh || exit 2; exec /usr/local/lib/mirroros/current/operations/maintenance inspect --notify'
-TimeoutStartSec=10min
+# The timer can fire on resume before the network is back. Wait up to 12 hours, then skip without failing.
+ExecCondition=/usr/bin/nm-online -q -t 43200
+ExecStart=/usr/bin/timeout 10m /usr/bin/zsh -f -c 'source /usr/local/lib/mirroros/current/capabilities/workflow/node/environment.zsh || exit 2; exec /usr/local/lib/mirroros/current/operations/maintenance inspect --notify'
+# Applies to each command, so it must outlast the network wait. The check itself is limited above.
+TimeoutStartSec=13h
