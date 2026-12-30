@@ -46,9 +46,9 @@ and PPD profiles; target postconditions check delivered files and unit links. Ne
 hypridle is started, restarted or reloaded. Lid suspend and lock behavior remain owned by existing logind/hypridle.
 
 `60-mirroros-pm-async.conf` is an independently written `tmpfiles.d` entry that sets `/sys/power/pm_async` to `0`. It is
-delivered only to a machine that matches a target declaring `pm_async` in `configure.json`, currently
-`framework-13-pro-amd` ([ADR 0055](../../../docs/adr/0055-per-target-configure-settings.md)). It partially mitigates unreliable
-hibernation there: it neither fixes the driver nor prevents every failure. The [hardware procedure](../../../docs/procedures/hardware.md) records the
+delivered only to a machine that matches a target declaring `pm_async` in `configure.json`, currently none
+([ADR 0055](../../../docs/adr/0055-per-target-configure-settings.md)). The asset stays because the same code withdraws the
+file from the Framework, where it partially mitigated unreliable hibernation: it neither fixes the driver nor prevents every failure. The [hardware procedure](../../../docs/procedures/hardware.md) records the
 measurements. `systemd-tmpfiles` comes with the base systemd installation.
 
 `60-mirroros-hibernate-mode.conf` is an independently written `sleep.conf.d` drop-in that sets `HibernateMode=shutdown`.
@@ -56,6 +56,15 @@ It is delivered only to a machine that matches a target declaring `hibernate_mod
 whose firmware aborts ACPI S4 entry ([ADR 0023](../../../docs/adr/0023-recognized-unqualified-targets-and-target-hibernate-mode.md)).
 The installer delivered it before ADR 0055 without the managed header; `apply` accepts that exact content by its SHA-256
 (`db983c5dd6ad1a29c78ad28097e26d455762a9db9adfac454f460da4b656eaef`).
+
+`60-mirroros-hibernation.conf` is an independently written `sleep.conf.d` drop-in that sets `AllowHibernation=no`. It is
+delivered only to a machine that matches a target declaring `hibernation`, currently `framework-13-pro-amd`. By
+`sleep.conf.d(5)` (systemd 263-1), it also disables suspend-then-hibernate and hybrid sleep.
+
+`60-mirroros-critical-action.conf` is an independently written UPower drop-in that sets `CriticalPowerAction=Hibernate` on
+every machine. Facts from the unmodified `upower 1.91.6-1` on the T14s, read on 2026-12-30: the packaged action is
+`HybridSleep` at 2%; an unavailable action falls to the next one, and `PowerOff` follows `Hibernate`; drop-in names
+must match `^([0-9][0-9])-([a-zA-Z0-9-_])*\.conf$`. The fallback has not been checked on the Framework yet.
 
 ## Reference, approval and limits
 

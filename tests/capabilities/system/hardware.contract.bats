@@ -26,6 +26,7 @@ hardware_assert_delivery() {
   done
   [ -L "$CFG_TEST_HOME/.config/systemd/user/graphical-session.target.wants/mirroros-power-watch.service" ]
   cmp "$CFG_SOURCE_ROOT/capabilities/system/power/60-mirroros-power-key.conf" "$HW_TEST_ROOT/etc/systemd/logind.conf.d/60-mirroros-power-key.conf"
+  cmp "$CFG_SOURCE_ROOT/capabilities/system/power/60-mirroros-critical-action.conf" "$HW_TEST_ROOT/etc/UPower/UPower.conf.d/60-mirroros-critical-action.conf"
   cmp "$CFG_SOURCE_ROOT/capabilities/system/audio/bluetooth-a2dp-autoconnect.conf" "$CFG_TEST_HOME/.config/wireplumber/wireplumber.conf.d/bluetooth-a2dp-autoconnect.conf"
   [ -f "$HW_TEST_ROOT/usr/share/mirroros/hardware/licenses/omarchy-audio" ]
   [ -f "$CFG_TEST_DIR/units/bluetooth.service.enabled" ]
@@ -104,8 +105,9 @@ hardware_assert_rerun() {
   hardware_assert_rerun
 }
 
-@test "the shipped targets give pm_async to the Framework and the hibernate mode to the T14s only" {
+@test "the shipped targets block hibernation on the Framework and give the hibernate mode to the T14s only" {
   local sleep_conf="$HW_TEST_ROOT/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf"
+  local block="$HW_TEST_ROOT/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernation.conf"
   local conf="$HW_TEST_ROOT/etc/tmpfiles.d/60-mirroros-pm-async.conf" dmi="$HW_TEST_ROOT/sys/class/dmi/id"
   cp -R "$CFG_SOURCE_ROOT/targets" "$CFG_TEST_DIR/code/"
   mkdir -p "$HW_TEST_ROOT/sys/power" "$dmi"
@@ -114,16 +116,16 @@ hardware_assert_rerun() {
   printf '20UJ001RMX\n' > "$dmi/product_name"
   run hardware_run --output "$CFG_TEST_DIR/t14s"
   [ "$status" -eq 0 ]
-  [ ! -e "$conf" ]
-  [ "$(< "$HW_TEST_ROOT/sys/power/pm_async")" = 1 ]
+  [ ! -e "$block" ]
   grep -qxF 'HibernateMode=shutdown' "$sleep_conf"
   printf 'Framework\n' > "$dmi/sys_vendor"
   printf 'Laptop 13 (AMD Ryzen AI 300 Series)\n' > "$dmi/product_name"
   run hardware_run --output "$CFG_TEST_DIR/framework"
   [ "$status" -eq 0 ]
-  grep -qxF 'w /sys/power/pm_async - - - - 0' "$conf"
+  grep -qxF 'AllowHibernation=no' "$block"
+  [ ! -e "$conf" ]
   [ ! -e "$sleep_conf" ]
-  [ "$(< "$HW_TEST_ROOT/sys/power/pm_async")" = 0 ]
+  [ "$(< "$HW_TEST_ROOT/sys/power/pm_async")" = 1 ]
   hardware_assert_rerun
 }
 

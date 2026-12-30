@@ -23,11 +23,17 @@ cfg_target_tmpfiles_apply pm_async "$pm_async" /sys/power/pm_async
 cfg_target_file hibernate_mode "$STEP_DIR/60-mirroros-hibernate-mode.conf" \
   /usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf \
   db983c5dd6ad1a29c78ad28097e26d455762a9db9adfac454f460da4b656eaef
+cfg_target_file hibernation "$STEP_DIR/60-mirroros-hibernation.conf" \
+  /usr/lib/systemd/sleep.conf.d/60-mirroros-hibernation.conf
+# UPower cannot reload its configuration, so the action takes effect at the next boot.
+critical=/etc/UPower/UPower.conf.d/60-mirroros-critical-action.conf
+cfg_tracked_file "$STEP_DIR/60-mirroros-critical-action.conf" "$critical" 0644
 cfg_unit_enable power-profiles-daemon.service
 cfg_unit_start power-profiles-daemon.service
 cfg_require cfg_packages_present "$STEP_DIR/packages"
 cfg_require cfg_tracked_file_present "$unit"
 cfg_require cfg_user_unit_enabled mirroros-power-watch.service graphical-session.target
 cfg_require cfg_tracked_file_present "$policy"
+cfg_require cfg_tracked_file_present "$critical"
 cfg_require cfg_unit_enabled power-profiles-daemon.service
 cfg_require cfg_exec bash -s -- "$CONFIGURE_CONTEXT" < "$STEP_DIR/check"

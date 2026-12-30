@@ -165,8 +165,10 @@ must identify date, clean candidate commit, execution context and limitations fo
 
 ### Framework hibernation finding
 
-Open; exploratory evidence. **Do not hibernate this laptop until this is resolved; use suspend.** The delivered
-`pm_async=0` is only a partial mitigation: hibernation also failed with it on 2026-12-28 (F3).
+Open; exploratory evidence. **Do not hibernate this laptop until this is resolved; use suspend.** Configure blocks
+hibernation here with `AllowHibernation=no`, which also excludes suspend-then-hibernate. It no longer delivers
+`pm_async=0`, a partial mitigation: hibernation also failed with it on 2026-12-28 (F3) and twice on 2026-12-29. The block
+covers systemd, not root writing to `/sys/power`. The swapfile and `resume=` stay in place.
 
 The next two tables are F1 results of 2026-12-24, all on the same kernel. "Suspends before" counts the s2idle cycles
 since the boot or the previous hibernation.
@@ -198,7 +200,10 @@ F3 results of 2026-12-28, with `pm_async=0` delivered by configure and the defau
 | 0 | Passed, no GPU or Wi-Fi error |
 | 2 | Failed: GPU restore error, corrupted picture on the external screen, session lost; SSH still working |
 
-The cycles stopped at that failure, so the planned three cycles were not completed. After the reboot, `pm_async` was `0`
+Two more hibernations failed on 2026-12-29. Their journals are not in the repository's local evidence yet, so the details
+are not recorded here.
+
+The F3 cycles stopped at the first failure, so the planned three cycles were not completed. After the reboot, `pm_async` was `0`
 from boot.
 
 - **GPU failure (`platform`).** In the second failure `amdgpu` logged page faults, `MES failed to respond to
@@ -227,8 +232,9 @@ between F1 and F3, so a regression is neither shown nor ruled out. An
 series (Ryzen AI 7 350) also says that `pm_async=0` makes the failure less frequent without eliminating it. The three F1
 cycles took
 100 to 164 s from entry to exit, against 39 to 48 s before; this includes the time powered off, and the maintainer
-powered the laptop on later in those cycles. Configure delivers `pm_async=0` on this laptop and the maintainer decided on
-2026-12-28 to keep it as a partial mitigation ([ADR 0055](../adr/0055-per-target-configure-settings.md)). The `shutdown`
+powered the laptop on later in those cycles. The maintainer kept `pm_async=0` as a partial mitigation on 2026-12-28, and
+replaced it with the hibernation block after the failures of 2026-12-29
+([ADR 0055](../adr/0055-per-target-configure-settings.md)). The `shutdown`
 mode used on the T14s is not adopted here because it also failed.
 
 The GPU errors match an upstream report for GFX 11.5 APUs and its proposed patch,
@@ -240,15 +246,22 @@ includes it. The `pm_async=0` workaround comes from
 The F1 journals are local, in `evidence/hardware/framework-13-exploratory-20261224/`.
 
 **Withdrawal check.** Maintenance [watches the upstream reports and the Arch kernel](maintenance.md#watched-upstream-fixes)
-and sends a notice on this laptop. With a kernel that includes the fix, save all work, set `/sys/power/pm_async` to `1`
-until the next boot and check the journal after each step:
+and sends a notice on this laptop. With a kernel that includes the fix, save all work, check that `/sys/power/pm_async` is
+`1` and lift the block until the next boot:
+
+```bash
+sudo install -d /run/systemd/sleep.conf.d
+printf '[Sleep]\nAllowHibernation=yes\n' | sudo tee /run/systemd/sleep.conf.d/70-hibernation-test.conf
+```
+
+Check the journal after each step:
 
 1. Run 40 `pm_test=platform` cycles. They are not enough by themselves.
-2. Run at least ten real hibernations, each after two suspends, over several days. Set `pm_async` to `1` again after any
+2. Run at least ten real hibernations, each after two suspends, over several days. Lift the block again after any
    reboot.
-3. Stop at the first GPU or Wi-Fi restore error. Keep the workaround and record the kernel, firmware and result.
+3. Stop at the first GPU or Wi-Fi restore error. Keep the block and record the kernel, firmware and result.
 
-Only if all of them pass, remove `pm_async` from the target and its entry from `upstream-fixes.json`, and review the
+Only if all of them pass, remove `hibernation` from the target and its entry from `upstream-fixes.json`, and review the
 warning above. Passing is evidence for these versions, not a guarantee.
 
 ### Hibernation swapfile

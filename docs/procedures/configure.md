@@ -215,7 +215,7 @@ The steps run in this order:
 | `workflow/agent-tools` | Arch Codex, pinned NVM npm globals, markitdown on uv, and initialize-only mcporter configuration ([sources](../../capabilities/workflow/agent-tools/sources.md)) |
 | `system/audio` | PipeWire, WirePlumber, pipewire-pulse, pipewire-alsa and playerctl; owned volume/media commands, user audio units enabled only, and the approved A2DP preference |
 | `system/bluetooth` | BlueZ and bluez-utils; bluetooth.service enabled and started only if inactive and the Bluetooth subsystem exists |
-| `system/power` | UPower, brightnessctl, power-profiles-daemon and libnotify; owned commands, enable-only user watcher, PPD enabled and started only if inactive, a tracked logind power-key drop-in with change-triggered reload, and the `pm_async` and `hibernate_mode` settings on targets that declare them |
+| `system/power` | UPower, brightnessctl, power-profiles-daemon and libnotify; owned commands, enable-only user watcher, PPD enabled and started only if inactive, a tracked logind power-key drop-in with change-triggered reload, a tracked UPower critical battery action, and the `pm_async`, `hibernate_mode` and `hibernation` settings on targets that declare them |
 | `system/fingerprint` | fprintd and libfprint on every target; the managed `polkit-1` and `sudo` PAM stacks with the `lid-closed` clamshell gate before `pam_fprintd`, and the `tmux-remote` gate for `sudo`; the owned reader, enrollment and invitation commands, and the invitation user unit enabled only while its marker is absent; fails on a locally edited `/etc/pam.d/sudo` ([sources](../../capabilities/system/fingerprint/sources.md)) |
 | `system/network` | NetworkManager/systemd-resolved backend and stub, resolver enablement, private migration/recovery and isolated target DNS; no provider/profile edits |
 | `system/vpn` | NetworkManager OpenConnect plugin, with an offline registration check; no corporate profile or connection |
@@ -350,7 +350,7 @@ Managed destinations are:
   the effective property through D-Bus; an administrator override that prevents it taking effect fails the step.
   No lid policy, inhibit-delay or lock-timing workaround is added.
 - `/etc/tmpfiles.d/60-mirroros-pm-async.conf`: tracked, only on a machine that matches a target declaring `pm_async`
-  (the Framework Laptop 13 Pro, [ADR 0055](../adr/0055-per-target-configure-settings.md)). It sets
+  ([ADR 0055](../adr/0055-per-target-configure-settings.md)); no target declares it now. It sets
   `/sys/power/pm_async` to `0` at every boot; a running configure also applies it at once. On any other machine, or
   when the target stops declaring it, configure removes the unmodified file and the kernel default returns at the next
   boot. An edited or unknown file at that path is kept and fails the step with outcome `4`; move it aside and rerun.
@@ -359,6 +359,13 @@ Managed destinations are:
   where it has no effect. The next hibernation reads it; no service is reloaded. Configure adopts the file that earlier
   installers delivered, identified by its SHA-256. Withdrawal and conflicts follow the same rules as the previous entry.
   Administrators override it under `/etc/systemd/sleep.conf.d/`.
+- `/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernation.conf`: tracked `AllowHibernation=no`, only on a machine that
+  matches a target declaring `hibernation` (the Framework Laptop 13 Pro). It blocks hibernation and
+  suspend-then-hibernate through systemd; the swapfile and `resume=` do not change. No service is reloaded. Withdrawal,
+  conflicts and overrides follow the same rules as the previous entry.
+- `/etc/UPower/UPower.conf.d/60-mirroros-critical-action.conf`: tracked `CriticalPowerAction=Hibernate` on every machine;
+  the packaged 2% threshold does not change. By UPower's documentation, it falls back to `PowerOff` where hibernation is
+  not available. Configure does not restart UPower, so the action takes effect at the next boot.
 - `/etc/systemd/user/mirroros-power-watch.service`: tracked unit, enabled for the selected user's
   `graphical-session.target`, never started by configure. At the next login it applies remembered AC/battery
   profiles through D-Bus and sends one critical notification per low discharging episode at or below 10%.

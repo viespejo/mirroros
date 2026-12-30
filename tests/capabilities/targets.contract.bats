@@ -10,6 +10,7 @@ setup() {
   RECORD="$HW_TEST_ROOT/var/lib/mirroros/configure/delivered/etc/tmpfiles.d/60-mirroros-pm-async.conf.sha256"
   KERNEL="$HW_TEST_ROOT/sys/power/pm_async"
   SLEEP="$HW_TEST_ROOT/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf"
+  BLOCK="$HW_TEST_ROOT/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernation.conf"
   SLEEP_RECORD="$HW_TEST_ROOT/var/lib/mirroros/configure/delivered/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf.sha256"
   mkdir -p "$HW_TEST_ROOT/sys/power" "$HW_TEST_ROOT/sys/class/dmi/id"
   printf '1\n' > "$KERNEL"
@@ -123,6 +124,14 @@ targets_installer_sleep() {
   for value in '"platform"' shutdown '""' 0; do
     targets_settings example '{' "  \"hibernate_mode\": $value" '}'
     targets_assert_rejected "mode-${value//\"/q}" 'has an invalid value for hibernate_mode'
+  done
+}
+
+@test "hibernation accepts only disabled" {
+  local value
+  for value in '"enabled"' disabled '""' false; do
+    targets_settings example '{' "  \"hibernation\": $value" '}'
+    targets_assert_rejected "hibernation-${value//\"/q}" 'has an invalid value for hibernation'
   done
 }
 
@@ -295,4 +304,39 @@ targets_installer_sleep() {
   targets_run first
   [ -f "$SLEEP" ]
   [ -f "$SLEEP_RECORD" ]
+}
+
+@test "the hibernation block replaces an earlier pm_async delivery and an unchanged rerun does nothing" {
+  targets_run first
+  targets_settings example '{' '  "hibernation": "disabled"' '}'
+  targets_run replaced
+  cmp "$CFG_SOURCE_ROOT/capabilities/system/power/60-mirroros-hibernation.conf" "$BLOCK"
+  [ "$(stat -c %a "$BLOCK")" = 644 ]
+  targets_assert_absent
+  targets_run rerun
+  [[ "$output" == *'system/power: unchanged'* ]]
+}
+
+@test "the hibernation block is withdrawn when undeclared or on another machine" {
+  targets_settings example '{' '  "hibernation": "disabled"' '}'
+  targets_run first
+  targets_machine Other Machine
+  targets_run moved
+  [ ! -e "$BLOCK" ]
+  targets_machine Acme 'Laptop 1 (Test)'
+  targets_run back
+  [ -f "$BLOCK" ]
+  rm "$TARGETS/example/configure.json"
+  targets_run withdrawn
+  [ ! -e "$BLOCK" ]
+}
+
+@test "the hibernation block is delivered in target context" {
+  targets_settings example '{' '  "hibernation": "disabled"' '}'
+  export MIRROROS_DISCOVERY_ROOT="$CFG_TEST_DIR/live"
+  mkdir -p "$MIRROROS_DISCOVERY_ROOT/sys/class/dmi"
+  mv "$HW_TEST_ROOT/sys/class/dmi/id" "$MIRROROS_DISCOVERY_ROOT/sys/class/dmi/id"
+  cfg_test_target_context
+  targets_run first
+  [ -f "$BLOCK" ]
 }

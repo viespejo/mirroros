@@ -68,7 +68,7 @@ A check that came due while the machine was suspended or hibernated starts on re
 
 ### Watched upstream fixes
 
-Some targets carry a workaround for a fault that must be fixed upstream. On the affected machine, the daily notice and `inspect` watch it and report it in `upstream_fixes`: `issues` gives the state of each upstream report and `kernel` says whether the offered or installed kernel includes the known patch. A closed report may be a duplicate or have a different fix, and a kernel with the patch is not proof that it works on this machine.
+Some targets carry a workaround or a block for a fault that must be fixed upstream. On the affected machine, the daily notice and `inspect` watch it and report it in `upstream_fixes`: `issues` gives the state of each upstream report and `kernel` says whether the offered or installed kernel includes the known patch. A closed report may be a duplicate or have a different fix, and a kernel with the patch is not proof that it works on this machine.
 
 1. Open the reports and find the fix and the first kernel version that includes it. If it is not the known patch, update `marker` in `capabilities/system/maintenance/upstream-fixes.json`, or replace the entry.
 2. Install the kernel that includes the fix through a normal maintenance update, and reboot.

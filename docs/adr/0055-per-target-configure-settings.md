@@ -88,6 +88,9 @@ screen defaults belong to the same mechanism?
     returns at the next boot.
   - `hibernate_mode: shutdown` for `thinkpad-t14s-gen1-amd`, delivered as the sleep drop-in at its current path.
     Configure adopts the file that the installer delivered earlier.
+- **Amended 2026-12-30 (plan 01-10):** after two more failed hibernations on 2026-12-29, `framework-13-pro-amd` declares
+  `hibernation: "disabled"` instead of `pm_async: 0`. The new key accepts only that value and delivers a sleep drop-in with
+  `AllowHibernation=no`. The `pm_async` key and its asset stay, so that configure can withdraw the delivered file.
 
 The Framework identity also matches other Laptop 13 machines with the Ryzen AI 300 Series. They receive the same
 workaround.
@@ -154,8 +157,8 @@ If configure finds no `targets/`, it reports it and continues, without applying 
 
 ## Replacement or reversal boundary
 
-Withdraw `pm_async` when an Arch kernel includes the amdgpu fix and passes the
-[withdrawal check](../procedures/hardware.md#framework-hibernation-finding) without the workaround. The maintainer approved
+Withdraw the hibernation block when an Arch kernel includes the amdgpu fix and passes the
+[withdrawal check](../procedures/hardware.md#framework-hibernation-finding) without `pm_async=0`. The maintainer approved
 on 2026-12-28 that maintenance watches the upstream reports and the Arch kernel and sends a notice; the withdrawal itself
 stays a reviewed change.
 Withdrawing a setting, or adding a typed key within these limits, does not need a new ADR.

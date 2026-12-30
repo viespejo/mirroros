@@ -12,10 +12,9 @@ processor and integrated AMD graphics only. See
   this profile. The maintainer accepted this limit on 2026-12-23.
 - The capture confirms integrated AMD graphics only (Radeon 890M, `1002:150e`), as ADR 0005 states. It is
   identity and topology evidence, not physical qualification.
-- `configure.json` declares `pm_async: 0`, a partial mitigation for unreliable hibernation. Configure
-  delivers it to every machine that matches this identity
-  ([ADR 0055](../../docs/adr/0055-per-target-configure-settings.md)). Hibernation also failed with it on 2026-12-28: use
-  suspend only. The [hibernation finding](../../docs/procedures/hardware.md#framework-hibernation-finding) records the
+- `configure.json` declares `hibernation: "disabled"`, because hibernation is unreliable and can lose the session.
+  Configure delivers the block to every machine that matches this identity
+  ([ADR 0055](../../docs/adr/0055-per-target-configure-settings.md)): use suspend only. The [hibernation finding](../../docs/procedures/hardware.md#framework-hibernation-finding) records the
   results and the check required to withdraw the setting.
 - `overrides/` holds explicit, reviewable target overrides. It is empty in Story 2.2.
 
