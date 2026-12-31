@@ -373,6 +373,22 @@ the checkout. The last two rows ran on `83d14bc` on 2026-12-31, delivered in the
   because the charger was still reported when the suspend started, probably because it was unplugged just after. Later
   the same day, with the battery at 90 % and at 100 %, the Framework reported an unplugged charger within about one
   second, and the record of the suspend that followed was right.
+- **Suspend-then-hibernate on the T14s: failed, not enabled (`1ddec3a`, 2026-12-31).** With a temporary 1-minute delay,
+  on battery and with the lid closed, the timer did not wake the laptop. It stayed in one suspend of 148 s until the lid
+  was opened, and only then hibernated, with the lock screen visible but not responding. The resume kept the session.
+  The test stopped at this first cycle, so the lid, the menu and the idle step keep using suspend.
+  - **With S3 (BIOS Sleep State set to Linux), same day: the timer works, but hibernation hung and the session was
+    lost.** `rtcwake -m mem -s 60` woke the laptop by itself. In the only lid cycle, also with a 1-minute delay on
+    battery, it woke by itself after 65 s and started to hibernate. The journal ends at `hibernation entry`; after more
+    than 3 minutes the laptop did not respond and was powered off by hand, and the next boot found no valid image. The
+    cause is not known. Hibernation without a previous S3 suspend was not tested with this BIOS setting.
+  - Probable cause of the missing wake in s2idle: in Linux 7.3.11, `amd_pmc_verify_czn_rtc()` in
+    `drivers/platform/x86/amd/pmc/pmc.c` programs the timer wake only for SMU firmware 64.53 or later. This Ryzen 7 PRO 4750U with BIOS 1.53 has 55.96. The kernel already
+    includes the [fix for newer systemd versions](https://github.com/torvalds/linux/commit/f7ecfc3fe5753d10e9c4d0d7955c160ea8cbf0ea),
+    which does not change that condition. An HP 845 G7 with a Ryzen 5 4650U has the
+    [same symptom](https://github.com/systemd/systemd/issues/35743). `rtcwake` was not tried in s2idle.
+  - Repeat the test if a kernel or BIOS update adds timer wake in s2idle for this processor, or if the hang after S3 is
+    explained.
 - **Pending:** the active maintenance revision on both laptops is still `c0fd2a7`, so `mirroros-configure` would undo the
   later changes until the next maintenance delivery.
 

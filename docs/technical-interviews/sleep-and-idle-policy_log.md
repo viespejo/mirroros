@@ -322,3 +322,17 @@ Append-only. Persistence activated by the maintainer on 2026-12-29.
   measure with the expansion cards that the laptop always carries, including HDMI and USB-A, instead of without them.
   The part used by the cards is not known. The results are in `docs/procedures/hardware.md`.
 - **Status**: Closed
+
+## DEC-011 result
+- **Context/Nuances**: Tested on the T14s on 2026-12-31 with a 1-minute delay, and three battery cycles planned instead of
+  five, both agreed with the maintainer to save time. In s2idle the timer did not wake the laptop; it hibernated only when
+  the lid was opened. With S3, set in the BIOS for the test, it woke by itself but hung while hibernating and lost the
+  session. Each mode stopped at its first cycle. The BIOS is back to s2idle. The results are in
+  `docs/procedures/hardware.md`.
+- **Decision**: Failed. As DEC-009 says, the lid, the menu and the idle step keep using `suspend`.
+- **Status**: Closed
+
+## TODO-009 closure
+- **Context/Nuances**: Not checked and no longer applicable: `sleep` is not used after the DEC-011 result. Check it if
+  DEC-009 is taken up again.
+- **Status**: Closed
