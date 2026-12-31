@@ -363,12 +363,18 @@ the checkout. The last two rows ran on `83d14bc` on 2026-12-31, delivered in the
   no external display and suspends, also with the charger. Turn Autoscan off in the monitor's menu. The Framework did
   not lose the same monitor in three periods of up to 104 s.
 - **Limits:** the laptops were woken with the power button, which counts as activity, so a wake without any input is not
-  proven. Suspends on battery lasted at most 112 s, too short to measure battery use. A real critical battery level was
-  not reached.
+  proven. Battery use during a long suspend was not measured on the T14s. A real critical battery level was not reached.
 - **Lock size with two outputs:** right on the T14s with the installed `0.9.7-2.6`, at scales 1.33 and 1.25
   (maintainer). On the Framework it was checked only with the same patch before installing it, at scales 2.13 and 1.25.
-- **Pending:** battery use of the Framework during a full night. The active maintenance revision on both laptops is
-  still `c0fd2a7`, so `mirroros-configure` would undo the later changes until the next maintenance delivery.
+- **Framework night on battery (`83d14bc`, 2026-12-31):** one suspend of 15 h 26 min with the lid closed used 9.52 Wh,
+  12.9 % of the battery: 0.62 W or 0.84 % per hour on average, with 91 % of the time in s0ix. It carried its usual
+  expansion cards, two USB-C, one USB-A and one HDMI, with nothing connected to them, so this is not the use of the
+  laptop alone. The values are calculated from the energy columns of the sleep record. The record left battery use empty
+  because the charger was still reported when the suspend started, probably because it was unplugged just after. Later
+  the same day, with the battery at 90 % and at 100 %, the Framework reported an unplugged charger within about one
+  second, and the record of the suspend that followed was right.
+- **Pending:** the active maintenance revision on both laptops is still `c0fd2a7`, so `mirroros-configure` would undo the
+  later changes until the next maintenance delivery.
 
 ## Keyboard and terminal action paths
 

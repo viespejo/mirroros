@@ -316,3 +316,9 @@ Append-only. Persistence activated by the maintainer on 2026-12-29.
 ## TODO-008 update
 - **Context/Nuances**: Deferred to the Story 4.9 battery panel plan. The data is available in the DEC-008 file.
 - **Status**: Pending
+
+## TODO-001 closure
+- **Context/Nuances**: Measured on 2026-12-31: 9.52 Wh in 15 h 26 min, 0.62 W or 0.84 % per hour. The maintainer chose to
+  measure with the expansion cards that the laptop always carries, including HDMI and USB-A, instead of without them.
+  The part used by the cards is not known. The results are in `docs/procedures/hardware.md`.
+- **Status**: Closed

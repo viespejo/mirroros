@@ -100,8 +100,9 @@ Hansson), covered by the license copy named below. Columns 1 to 9 keep its order
   after about 71 minutes.
 
 Batteries that report charge are converted to energy with `voltage_min_design`, so their µWh values are an approximation.
-The Framework reports charge; this was not run there yet. On the T14s, only a dry run with the real `/sys` and a temporary
-output directory was done, on 2026-12-30, without sleeping.
+The Framework reports charge. The hook recorded real suspends on both laptops on 2026-12-30, and a full night on the
+Framework on 2026-12-31; the results are in
+[hardware.md](../../../docs/procedures/hardware.md#sleep-and-idle-policy-validation).
 
 ## Reference, approval and limits
 
