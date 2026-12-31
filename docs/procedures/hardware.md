@@ -389,8 +389,8 @@ the checkout. The last two rows ran on `83d14bc` on 2026-12-31, delivered in the
     [same symptom](https://github.com/systemd/systemd/issues/35743). `rtcwake` was not tried in s2idle.
   - Repeat the test if a kernel or BIOS update adds timer wake in s2idle for this processor, or if the hang after S3 is
     explained.
-- **Pending:** the active maintenance revision on both laptops is still `c0fd2a7`, so `mirroros-configure` would undo the
-  later changes until the next maintenance delivery.
+- **Maintenance delivery (2026-12-31):** both laptops now run `6e1acf1`, delivered with maintenance and verified after a
+  reboot, so `mirroros-configure` keeps these changes.
 
 ## Keyboard and terminal action paths
 
