@@ -12,7 +12,7 @@ power_watch_profile() { /usr/share/mirroros/hardware/power-profile set autodetec
 power_watch_limit_on() { /usr/share/mirroros/hardware/battery-limit on; }
 power_watch_battery_status() { /usr/share/mirroros/hardware/battery-status; }
 
-# Ends a one-time full charge (ADR 0059) when the charger is removed, not when the battery is full: the Framework would
+# Ends a one-time full charge (ADR 0059) when the battery is used below 95%, not when it is full: the Framework would
 # discharge to the limit while plugged in. battery-limit removes the request only on success, so a failure is retried on
 # the next event. The request records that charging started, so that removing the charger also counts after a reboot.
 power_watch_full_once() {
@@ -29,6 +29,8 @@ power_watch_full_once() {
       return 0 ;;
     'u 2')
       [[ "$request" == charging ]] || return 0
+      # Above this, a short power cut must not end the full charge.
+      awk -v value="$percentage" 'BEGIN { exit !(value < 95) }' || return 0
       # USB-C chargers negotiate, which looks like a short removal.
       sleep "$confirm_delay"
       state=$(busctl --system get-property org.freedesktop.UPower /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.UPower.Device State) || return 1

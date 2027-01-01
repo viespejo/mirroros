@@ -104,8 +104,8 @@ On a battery with charge thresholds the panel also has two switches, which run `
 
 - **Charge to only 80%** turns the limit on or off. It always shows the kernel's state, also after a failed change, which the
   panel reports.
-- **Top up to 100% once** is shown while the limit is on or a full charge is pending. The limit returns when the charger is
-  removed after charging, or when this switch is turned off.
+- **Top up to 100% once** is shown while the limit is on or a full charge is pending. The limit returns when the battery is
+  used below 95% after charging, or when this switch is turned off.
 
 The panel says "Charging stopped" within 2 points of the limit, "Draining to the limit" while the battery discharges to it with
 the charger connected, and warns after charging for 5 minutes at 3 points or more above it

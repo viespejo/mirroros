@@ -62,9 +62,10 @@ them together, with ADR 0059, when approving plan 01-11 on 2027-01-01.
 - **Decision**: `power-watch` restores it when the battery is full, or when the charger is removed after charging. The
   request is one file in the user's state directory, so it survives a reboot. A failed attempt is repeated on the next
   event.
-- **Amendment (2027-01-01)**: `power-watch` no longer restores it when the battery is full, only when the charger is removed
-  after charging. A full charge is for leaving with 100%, and on the Framework an active limit discharges a full battery
-  while it is plugged in. A laptop left plugged in after a full charge stays at 100%.
+- **Amendment (2027-01-01)**: `power-watch` no longer restores it when the battery is full, only when the battery is used below
+  95% after charging. A full charge is for leaving with 100%, and on the Framework an active limit discharges a full battery
+  while it is plugged in. The 95% keeps the full charge after a short power cut. A laptop left plugged in after a full
+  charge stays at 100%.
 - **Status**: Accepted
 
 ## DEC-008

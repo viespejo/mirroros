@@ -510,8 +510,8 @@ silently rewritten. Defaults are performance on AC when available, otherwise bal
 The watcher reapplies on power-source changes and sends one critical 30-second notification per discharging
 battery episode at or below 10%, rearming after leaving that state. The warning and the power panel follow the battery's
 own discharging state, even if UPower still reports AC; profiles follow the reported power source. Do not discharge the laptop unsupervised to
-prove this behavior. The watcher also turns the charge limit on again after a one-time full charge, when the charger
-is removed after charging. Until then, a full battery stays at 100%. Keyboard-backlight keys are not bound: the T14s handles Fn+Space in firmware.
+prove this behavior. The watcher also turns the charge limit on again after a one-time full charge, when the battery
+is used below 95%. Until then, a full battery stays at 100% on the charger. Keyboard-backlight keys are not bound: the T14s handles Fn+Space in firmware.
 
 ## Bluetooth panel
 

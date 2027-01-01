@@ -451,7 +451,7 @@ full_once_fixture() {
   printf '%s' "${1:-}" > "$full_once"
 }
 
-@test "watcher keeps a full battery without the limit until the charger is removed" {
+@test "watcher keeps a full battery without the limit until it is used below 95 percent" {
   full_once_fixture
   run watch_refreshes 'export HW_BATTERY_STATE=1 HW_BATTERY_PERCENT=60
 power_watch_refresh
@@ -469,7 +469,11 @@ power_watch_refresh'
     [ "$status" -eq 0 ]
     [ "$(< "$full_once")" = charging ]
     [ "$(< "$end_file")" = 100 ]
-    HW_BATTERY_STATE=2 HW_BATTERY_PERCENT=100 run watch_refreshes 'power_watch_refresh'
+    HW_BATTERY_STATE=2 HW_BATTERY_PERCENT=95 run watch_refreshes 'power_watch_refresh'
+    [ "$status" -eq 0 ]
+    [ "$(< "$full_once")" = charging ]
+    [ "$(< "$end_file")" = 100 ]
+    HW_BATTERY_STATE=2 HW_BATTERY_PERCENT=94 run watch_refreshes 'power_watch_refresh'
     [ "$status" -eq 0 ]
     [ ! -e "$full_once" ]
     [ "$(< "$end_file")" = 80 ]
