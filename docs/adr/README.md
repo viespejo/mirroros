@@ -52,6 +52,11 @@ screen and text defaults. Screen rules follow the screen, not the target.
 [ADR 0058: Sleep Record Hook](0058-sleep-record-hook.md) is Accepted. It permits one bounded root hook that
 records the battery use of each suspend, without a resident service.
 
+## Battery charge limit extension
+
+[ADR 0059: Battery Charge Limit through UPower](0059-battery-charge-limit-through-upower.md) is Accepted. It adds one
+charge limit control for both laptops without new privileges, and a per-target driver option for the Framework.
+
 ## Installed DNS integration extension
 
 [ADR 0024: NetworkManager and systemd-resolved DNS Integration](0024-networkmanager-resolved-dns-integration.md)
