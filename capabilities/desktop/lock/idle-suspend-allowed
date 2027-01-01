@@ -2,7 +2,7 @@
 # managed by MirrorOS configure
 # Run by hypridle as the condition of the idle suspend. Succeeds only when a system battery is discharging, by its own
 # reported state, and no open logind session is remote. Anything that cannot be read means "do not suspend".
-# Discharging to the charge limit with the charger connected does not count (ADR 0059).
+# Discharging to the charge limit, or with a full battery, does not count while the charger is connected (ADR 0059).
 # hypridle waits for this command before it handles anything else, including lock requests, so every query is bounded.
 set -uo pipefail
 export LC_ALL=C
@@ -17,7 +17,8 @@ draining() {
   [[ -e "$battery/charge_control_end_threshold" ]] || return 1
   { threshold=$(< "$battery/charge_control_end_threshold"); } 2> /dev/null || return 0
   [[ "$threshold" =~ ^[0-9]+$ ]] || return 0
-  (( threshold > 0 && threshold < 100 )) || return 1
+  # Without a limit, the Framework also reports Discharging for a moment when a battery on the charger becomes full.
+  (( threshold > 0 && threshold < 100 )) || threshold=98
   { capacity=$(< "$battery/capacity"); } 2> /dev/null || return 0
   [[ "$capacity" =~ ^[0-9]+$ ]] || return 0
   (( capacity > threshold )) || return 1

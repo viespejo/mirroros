@@ -96,6 +96,22 @@ limit() {
   done
 }
 
+@test "refuses with the charger and a full battery without an active limit" {
+  local case
+  for case in '100 100 1' '100 99 1' '0 100 1'; do
+    # shellcheck disable=SC2086 # The case is a list of arguments.
+    limit $case
+    run "$SCRIPT"
+    [ "$status" -ne 0 ]
+  done
+  for case in '100 100 0' '100 98 1'; do
+    # shellcheck disable=SC2086 # The case is a list of arguments.
+    limit $case
+    run "$SCRIPT"
+    [ "$status" -eq 0 ]
+  done
+}
+
 @test "refuses when the limit, the level or the charger cannot be read" {
   local file
   for file in BAT0/charge_control_end_threshold BAT0/capacity AC/online; do
