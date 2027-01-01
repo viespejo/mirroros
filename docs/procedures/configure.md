@@ -329,7 +329,7 @@ Managed destinations are:
   shortcuts and avoid duplicate registered chords. To replace an existing action without changing its chord, use
   `MirrorOSKeys.replace(id, description, dispatcher)` in `bindings.lua`. Bindings are registered after this file
   runs, even when it fails after partial changes. Direct `hl.bind` can bypass the registry.
-- `/usr/share/mirroros/hardware/{volume,media,brightness,power-profile,power-watch}`: validated owned action
+- `/usr/share/mirroros/hardware/{volume,media,brightness,battery-limit,power-profile,power-watch}`: validated owned action
   commands; Hyprland delivers `/usr/share/mirroros/hardware/display` for runtime-only layout and clamshell changes.
   Volume is capped at 100%; volume and brightness request measured OSD values, microphone mute a fixed message.
   Missing hardware is reported unavailable rather than assigned a level. See the [hardware procedure](hardware.md).
@@ -379,7 +379,8 @@ Managed destinations are:
   `graphical-session.target`, never started by configure. At the next login it applies remembered AC/battery
   profiles through D-Bus and sends one critical notification per low discharging episode at or below 10%.
   Profile choices in `$XDG_STATE_HOME/mirroros/power-profiles/{ac,battery}` are runtime user state, not privileged
-  configure inputs. Defaults are performance (or balanced) on AC and balanced on battery.
+  configure inputs. Defaults are performance (or balanced) on AC and balanced on battery. The same applies to
+  `$XDG_STATE_HOME/mirroros/charge-limit/full-once`, which marks a pending one-time full charge.
 - `/etc/pam.d/polkit-1` and `/etc/pam.d/sudo`: tracked complete PAM stacks with the `lid-closed` clamshell gate
   immediately before `auth sufficient pam_fprintd.so`, followed by the vendor `system-auth` includes
   ([ADR 0030](../adr/0030-shell-hosted-polkit-agent-and-fingerprint.md)). In `sudo` the `tmux-remote` gate precedes them

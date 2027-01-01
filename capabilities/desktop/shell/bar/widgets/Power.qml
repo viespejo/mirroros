@@ -15,7 +15,10 @@ import "../../panels/power/Model.js" as Model
 // `power-profile set <ac|battery> <profile>` so the power watcher keeps the
 // choice per source; no system statistics process. MirrorOS keeps the
 // provider-inventory unavailable glyph and reason, and shows a pending profile
-// selection distinctly.
+// selection distinctly. MirrorOS adds the charge limit, health, 24-hour history
+// and sleep readings (ADR 0059); the chart comes from Resources.qml, and the
+// limit mark, the battery saver section and the section order from Omarchy
+// 004bdadef.
 Panel {
   id: root
   moduleName: "omarchy.power"
@@ -26,7 +29,35 @@ Panel {
   readonly property var providers: bar ? bar.providers : null
   readonly property bool unavailable: providers && providers.ready && !providers.upowerAvailable
   readonly property bool inventoryUnknown: !providers || !providers.ready
+  readonly property string batteryLimitCommand: "/usr/share/mirroros/hardware/battery-limit"
   property var batteryInfo: ({})
+  // UPower's own readings, oldest first, and the time they are compared with.
+  property var historyPoints: []
+  property real now: 0
+  readonly property var historyHours: Model.hourlyHistory(historyPoints, now)
+  readonly property bool historyAvailable: historyHours.some(function(hour) { return hour.value !== null })
+  readonly property string historyDevicePath: {
+    var devices = UPower.devices.values
+    for (var i = 0; i < devices.length; i++)
+      if (devices[i].isLaptopBattery) return Model.historyPath(devices[i].nativePath)
+    return ""
+  }
+  // A limit change runs until battery-limit exits; the switches keep showing
+  // the state read from the kernel.
+  property string pendingLimit: ""
+  property bool limitFailed: false
+  property bool refreshAgain: false
+  property bool frameworkDriver: false
+  readonly property bool limitSupported: batteryInfo.limit_supported === "1"
+  readonly property string limitEnd: batteryInfo.limit_end ? Commons.I18n.formatNumber(Number(batteryInfo.limit_end)) : ""
+  readonly property string limitStatus: Model.limitStatus(batteryInfo, discharging, UPower.onBattery)
+  readonly property bool overLimit: {
+    var device = UPower.displayDevice
+    return Model.overLimit(batteryInfo, !!device && device.state === UPowerDeviceState.Charging, historyPoints, now)
+  }
+  readonly property var cursorSections: Model.cursorSections(batteryInfo)
+  property string requestedSection: "profiles"
+  readonly property string cursorSection: Model.cursorSection(requestedSection, cursorSections)
   property int profileIndex: 0
   property bool cursorActive: false
   // A profile selection runs until power-profile exits; it is shown apart from
@@ -70,6 +101,34 @@ Panel {
   function activateSelectedProfile() {
     if (profileIndex < 0 || profileIndex >= profiles.length) return
     setProfile(profiles[profileIndex])
+  }
+
+  function moveCursor(dx, dy) {
+    if (dy !== 0) requestedSection = Model.moveSection(cursorSection, dy, cursorSections)
+    else if (cursorSection === "profiles") selectProfileByDelta(dx)
+  }
+
+  function activateCursor() {
+    if (cursorSection === "limit") toggleLimit()
+    else if (cursorSection === "once") toggleFullOnce()
+    else activateSelectedProfile()
+  }
+
+  function setLimit(action) {
+    if (pendingLimit !== "" || limitProc.running) return
+    limitFailed = false
+    pendingLimit = action
+    limitProc.command = [batteryLimitCommand, action]
+    limitProc.running = true
+  }
+
+  function toggleLimit() {
+    setLimit(batteryInfo.limit_state === "on" ? "off" : "on")
+  }
+
+  // Cancelling a one-time full charge turns the limit on again.
+  function toggleFullOnce() {
+    setLimit(batteryInfo.limit_state === "once" ? "on" : "once")
   }
 
   function batteryIcon() {
@@ -144,7 +203,7 @@ Panel {
 
   // Whichever list is "active" given the current power state.
   readonly property var activePhrases: {
-    if (fullyCharged) return []
+    if (fullyCharged || overLimit || limitStatus !== "") return []
     if (charging) return chargingPhrases
     if (discharging) return onBatteryPhrases
     return []
@@ -158,6 +217,9 @@ Panel {
   }
 
   readonly property string heroStatusText: {
+    if (overLimit) return Commons.I18n.t("power.overLimit")
+    if (limitStatus === "draining") return Commons.I18n.t("power.drainingToLimit").arg(limitEnd)
+    if (limitStatus === "reached") return Commons.I18n.t("power.limitReached").arg(limitEnd)
     if (fullyCharged) return Commons.I18n.t("power.fullyCharged")
     if (rotatingPhrases) return activePhrases[phraseIndex % activePhrases.length]
     return modeLabel()
@@ -167,6 +229,18 @@ Panel {
     if (!batteryPresent) return
 
     if (!batteryProc.running) batteryProc.running = true
+    else refreshAgain = true
+  }
+
+  function refreshHistory() {
+    if (historyDevicePath !== "" && !historyProc.running) historyProc.running = true
+  }
+
+  function updateHistory(raw) {
+    var points = Model.parseHistory(raw)
+    if (points === null) return
+    now = Date.now() / 1000
+    historyPoints = points
   }
 
   function updateBattery(raw) {
@@ -174,6 +248,7 @@ Panel {
     // Keep last known good data if a refresh briefly returns nothing — happens
     // around AC plug/unplug events. Avoids the section collapsing mid-transition.
     if (Object.keys(next).length === 0) return
+    now = Date.now() / 1000
     batteryInfo = next
   }
 
@@ -200,6 +275,9 @@ Panel {
       }
 
       refresh()
+      refreshHistory()
+      limitFailed = false
+      requestedSection = "profiles"
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
       cursorActive = false
@@ -213,6 +291,7 @@ Panel {
     }
   }
 
+  onDischargingChanged: if (opened) refresh()
   onBatteryPresentChanged: if (!batteryPresent) close()
 
   visible: unavailable || inventoryUnknown || batteryPresent
@@ -223,6 +302,37 @@ Panel {
     id: batteryProc
     command: [root.batteryStatusCommand]
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateBattery(text) }
+    onRunningChanged: if (!running && root.refreshAgain) {
+      root.refreshAgain = false
+      Qt.callLater(root.refresh)
+    }
+  }
+
+  // A low resolution would average the false 0% readings into the real ones.
+  Process {
+    id: historyProc
+    command: ["busctl", "--system", "--json=short", "call", "org.freedesktop.UPower", root.historyDevicePath,
+      "org.freedesktop.UPower.Device", "GetHistory", "suu", "charge", "86400", "10000"]
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateHistory(text) }
+  }
+
+  Process {
+    id: limitProc
+    property bool succeeded: false
+    onStarted: succeeded = false
+    onExited: function(exitCode) { succeeded = exitCode === 0 }
+    onRunningChanged: if (!running) {
+      root.limitFailed = !succeeded
+      root.pendingLimit = ""
+      root.refresh()
+    }
+  }
+
+  // Same test as power-watch: only the Framework loads this driver.
+  FileView {
+    path: root.opened ? "/sys/module/cros_charge_control/initstate" : ""
+    printErrors: false
+    onLoaded: root.frameworkDriver = true
   }
 
   Process {
@@ -234,6 +344,7 @@ Panel {
   }
 
   Timer { interval: 5000; running: root.opened; repeat: true; onTriggered: root.refresh() }
+  Timer { interval: 60000; running: root.opened; repeat: true; onTriggered: root.refreshHistory() }
 
   // Rotate the status phrase while the panel is open and we're in a
   // rotating state (charging or on battery). The text swap is wrapped in a
@@ -312,10 +423,9 @@ Panel {
       implicitHeight: column.implicitHeight
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) { root.cursorActive = true; return }
-        if (dx !== 0) root.selectProfileByDelta(dx)
-        else if (dy !== 0) root.selectProfileByDelta(dy)
+        root.moveCursor(dx, dy)
       }
-      onActivateRequested: if (root.cursorActive) root.activateSelectedProfile()
+      onActivateRequested: if (root.cursorActive) root.activateCursor()
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
@@ -396,11 +506,14 @@ Panel {
         // ---------- Battery progress bar ----------
         Item {
           width: parent.width
-          implicitHeight: Style.space(8)
+          implicitHeight: Style.space(12)
 
           Rectangle {
             id: barTrack
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            height: Style.space(8)
             radius: height / 2
             color: Qt.rgba(root.bar.foreground.r, root.bar.foreground.g, root.bar.foreground.b, 0.12)
           }
@@ -426,6 +539,30 @@ Panel {
               NumberAnimation { from: 0.55; to: 1.0; duration: Style.duration(950); easing.type: Easing.InOutSine }
             }
           }
+
+          // Marks the active charge limit on the bar.
+          Rectangle {
+            visible: root.batteryInfo.limit_state === "on" && root.limitEnd !== ""
+            width: Math.max(2, Style.space(2))
+            height: barTrack.height + Style.space(4)
+            radius: 1
+            x: Math.round(barTrack.width * Number(root.batteryInfo.limit_end || 0) / 100) - width / 2
+            anchors.verticalCenter: barTrack.verticalCenter
+            color: root.bar.foreground
+            opacity: 0.65
+          }
+        }
+
+        Text {
+          visible: root.overLimit
+          width: parent.width
+          textFormat: Text.PlainText
+          text: Commons.I18n.t("power.overLimitDetail").arg(root.limitEnd)
+            + (root.frameworkDriver ? " " + Commons.I18n.t("power.overLimitBios") : "")
+          color: Commons.Color.urgent
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: Text.Wrap
         }
 
         // ---------- Stats ----------
@@ -443,6 +580,7 @@ Panel {
             width: (parent.width - parent.spacing) / 2
             spacing: Style.spacing.labelGap
             InfoPair { label: Commons.I18n.t("power.batterySize"); value: root.reading(root.batteryInfo.size) || "—" }
+            InfoPair { label: Commons.I18n.t("power.batteryHealth"); value: root.reading(root.batteryInfo.health) || "—" }
             InfoPair { label: Commons.I18n.t("power.chargeCycles"); value: root.reading(root.batteryInfo.cycles) || "—" }
           }
 
@@ -450,7 +588,7 @@ Panel {
             width: (parent.width - parent.spacing) / 2
             spacing: Style.spacing.labelGap
             InfoPair {
-              label: root.chargeThresholdActive ? Commons.I18n.t("power.chargeLimit") : (root.discharging ? Commons.I18n.t("power.timeLeft") : Commons.I18n.t("power.timeToFull"))
+              label: root.chargeThresholdActive ? Commons.I18n.t("power.chargeLimit") : (root.discharging ? Commons.I18n.t(root.limitStatus === "draining" ? "power.timeToLimit" : "power.timeLeft") : Commons.I18n.t("power.timeToFull"))
               value: root.chargeThresholdActive ? (root.reading(root.batteryInfo.threshold) || "-") : (root.batteryFlowIdle ? "-" : (root.reading(root.batteryInfo.time) || "—"))
             }
             InfoPair {
@@ -460,11 +598,76 @@ Panel {
           }
         }
 
-        // ---------- Power profile picker ----------
-        PanelSeparator {
-          foreground: root.bar.foreground
+        // ---------- Last 24 hours ----------
+        Column {
+          visible: root.historyAvailable
+          width: parent.width
+          spacing: Style.space(10)
+
+          PanelSectionHeader {
+            text: Commons.I18n.t("power.batteryHistory")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+          }
+
+          History { height: Style.space(48) }
         }
 
+        Column {
+          visible: root.batteryInfo.percentage !== undefined
+          width: parent.width
+          spacing: Style.spacing.labelGap
+          InfoPair { label: Commons.I18n.t("power.lastSuspend"); value: root.reading(Model.sleepReading(root.batteryInfo, "suspend")) || "—" }
+          InfoPair { label: Commons.I18n.t("power.lastHibernation"); value: root.reading(Model.sleepReading(root.batteryInfo, "hibernate")) || "—" }
+        }
+
+        // ---------- Battery saver: charge limit and one-time full charge ----------
+        Column {
+          visible: root.limitSupported
+          width: parent.width
+          spacing: Style.space(10)
+
+          PanelSectionHeader {
+            text: Commons.I18n.t("power.batterySaver")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+          }
+
+          Column {
+            width: parent.width
+            spacing: Style.spacing.labelGap
+
+            LimitRow {
+              section: "limit"
+              label: root.limitEnd !== "" ? Commons.I18n.t("power.chargeLimitTo").arg(root.limitEnd + "%") : Commons.I18n.t("power.chargeLimit")
+              hint: Commons.I18n.t("power.limitChargeHint")
+              checked: root.batteryInfo.limit_state === "on"
+              onToggled: root.toggleLimit()
+            }
+
+            LimitRow {
+              visible: root.cursorSections.indexOf("once") >= 0
+              section: "once"
+              label: Commons.I18n.t("power.topUpOnce")
+              hint: Commons.I18n.t("power.chargeOnceHint")
+              checked: root.batteryInfo.limit_state === "once"
+              onToggled: root.toggleFullOnce()
+            }
+          }
+
+          Text {
+            visible: root.limitFailed
+            width: parent.width
+            textFormat: Text.PlainText
+            text: Commons.I18n.t("power.chargeLimitFailed")
+            color: Commons.Color.urgent
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            wrapMode: Text.Wrap
+          }
+        }
+
+        // ---------- Power profile picker ----------
         Column {
           width: parent.width
           spacing: Style.space(10)
@@ -500,13 +703,14 @@ Panel {
                 verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
                 bordered: true
                 active: root.activeProfile === modelData
-                hasCursor: root.cursorActive && root.profileIndex === index
+                hasCursor: root.cursorActive && root.cursorSection === "profiles" && root.profileIndex === index
                 // A pending selection is dimmed until power-profile exits.
                 opacity: root.pendingProfile === modelData ? 0.55 : 1.0
                 onClicked: root.setProfile(modelData)
                 onHovered: function(h) {
                   if (h) {
                     root.cursorActive = true
+                    root.requestedSection = "profiles"
                     root.profileIndex = index
                   }
                 }
@@ -515,6 +719,116 @@ Panel {
           }
         }
       }
+    }
+  }
+
+  component LimitRow: Item {
+    id: limitRow
+    property string section: ""
+    property string label: ""
+    property string hint: ""
+    property bool checked: false
+    signal toggled()
+
+    width: parent.width
+    implicitHeight: limitLabel.implicitHeight
+    // A pending change is dimmed until battery-limit exits.
+    opacity: root.pendingLimit !== "" ? 0.55 : 1.0
+
+    InfoLabel {
+      id: limitLabel
+      anchors.left: parent.left
+      anchors.right: limitSwitch.left
+      anchors.rightMargin: Style.space(8)
+      text: limitRow.label
+      elide: Text.ElideRight
+    }
+
+    ToggleSwitch {
+      id: limitSwitch
+      trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
+      cursorPad: Style.space(3)
+      anchors.right: parent.right
+      // The track, not its cursor ring, lines up with the values above.
+      anchors.rightMargin: -cursorPad
+      anchors.verticalCenter: parent.verticalCenter
+      checked: limitRow.checked
+      busy: root.pendingLimit !== ""
+      hasCursor: root.cursorActive && root.cursorSection === limitRow.section
+      foreground: root.bar.foreground
+      onHovered: function(on) {
+        if (!on) return
+        root.cursorActive = true
+        root.requestedSection = limitRow.section
+      }
+      onToggled: limitRow.toggled()
+
+      PanelToolTip {
+        visible: limitSwitch.containsMouse
+        text: limitRow.hint
+        fontFamily: root.bar.fontFamily
+      }
+    }
+  }
+
+  // One column per hour, oldest first; adapted from Resources.qml.
+  component History: Item {
+    id: history
+    readonly property real slot: width / 24
+    readonly property int hoveredIndex: historyMouse.containsMouse
+      ? Math.max(0, Math.min(23, Math.floor(historyMouse.mouseX / slot))) : -1
+    readonly property var hovered: hoveredIndex >= 0 ? root.historyHours[hoveredIndex] : null
+    width: parent.width
+
+    Repeater {
+      model: 24
+      Item {
+        id: historyColumn
+        required property int index
+        readonly property var value: root.historyHours[index].value
+        x: Math.round(index * history.slot)
+        width: Math.round((index + 1) * history.slot) - x - 1
+        height: history.height
+
+        Rectangle {
+          visible: history.hoveredIndex === historyColumn.index
+          x: -1
+          y: -Style.space(2)
+          width: parent.width + 2
+          height: parent.height + Style.space(4)
+          radius: Style.space(2)
+          color: Util.alpha(root.bar.foreground, 0.14)
+        }
+        // An hour without a reading is only a faint baseline.
+        Rectangle {
+          anchors.bottom: parent.bottom
+          width: parent.width
+          height: historyColumn.value === null ? 1 : Math.max(1, Math.round(parent.height * historyColumn.value / 100))
+          radius: 1
+          color: root.bar.foreground
+          opacity: historyColumn.value === null ? 0.15 : 0.85
+        }
+      }
+    }
+
+    MouseArea {
+      id: historyMouse
+      anchors.fill: parent
+      acceptedButtons: Qt.NoButton
+      hoverEnabled: true
+    }
+
+    PanelToolTip {
+      visible: history.hovered !== null && history.hovered.value !== null
+      delay: 0
+      fontFamily: root.bar.fontFamily
+      x: Math.max(0, Math.min(history.width - width, (history.hoveredIndex + 0.5) * history.slot - width / 2))
+      y: -height - Style.space(6)
+      text: history.hovered && history.hovered.value !== null
+        ? Commons.I18n.t("power.historyPoint")
+          .arg(Qt.formatTime(new Date(history.hovered.time * 1000), "HH:mm"))
+          .arg(Commons.I18n.formatNumber(Math.round(history.hovered.value)))
+        : ""
     }
   }
 

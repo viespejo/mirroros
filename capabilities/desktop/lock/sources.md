@@ -181,6 +181,10 @@ lock in place. Configure never starts, restarts or reloads hypridle.
   and no open remote logind session; a peripheral battery (`scope` `Device`) and a session in the `closing` state do
   not count, and a failed query means "do not suspend". hypridle `0.1.8` runs the condition in its event loop, so each
   logind query is limited to 2 seconds.
+- The same condition refuses while the battery drains to its charge limit with the charger connected: the kernel end
+  threshold is below 100, a Mains supply is online and the level is above the threshold
+  ([ADR 0059](../../../docs/adr/0059-battery-charge-limit-through-upower.md)). A threshold, level or charger that cannot be
+  read also refuses. Without the charger, or on a battery without thresholds, nothing changes.
 - Read in hypridle `v0.1.8` `src/core/Hypridle.cpp`: inhibitors are checked when a step first fires, but not on the
   condition retries, so an application that asks to stay awake while a retry is pending may not prevent the suspend
   (RISK-004). Activity cancels every pending retry.

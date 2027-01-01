@@ -96,6 +96,21 @@ Later panels follow the same convention. Panel actions run
 owned commands in `/usr/share/mirroros/hardware/` as the session user; see the
 [hardware procedure](hardware.md).
 
+The power panel shows battery health, the last suspend and hibernation on battery, and the last 24 hours from UPower's own
+history, with one column per clock hour. UPower records a reading only when the charge changes, so an hour at rest is empty,
+like an hour switched off. A missing reading is a dash. Nothing is read while the panel is closed.
+
+On a battery with charge thresholds the panel also has two switches, which run `battery-limit` without a password:
+
+- **Charge to only 80%** turns the limit on or off. It always shows the kernel's state, also after a failed change, which the
+  panel reports.
+- **Top up to 100% once** is shown while the limit is on or a full charge is pending. Turning it off turns the limit on again.
+
+The panel says "Limit reached" within 2 points of the limit, "Draining to the limit" while the battery discharges to it with
+the charger connected, and warns after charging for 5 minutes at 3 points or more above it
+([Framework charge limit](hardware.md#framework-charge-limit)). Up and down move between the switches and the profiles, left
+and right choose a profile, and Enter activates.
+
 The Bluetooth panel's "Advanced…" action opens `mirroros-launch -- foot -e bluetoothctl --agent KeyboardDisplay` and closes
 the panel; any mouse button on its icon toggles the panel and there is no right-click radio action.
 The network panel's "Advanced…" action opens `mirroros-launch -- foot -e nmtui` and closes the panel. Enterprise setup
@@ -202,7 +217,8 @@ Plan 02-31 adds three bar pieces adapted from Omarchy `v4.5.0` (see `UPSTREAM.md
 - **Stay Awake** (indicator next to Dnd): a native Wayland idle inhibitor on a live bar window prevents the idle lock,
   screen off and suspend while active. A session that is already locked still turns its screen off after 30 seconds, but
   does not suspend for inactivity. It is runtime-only: off on every shell start, never written to disk. hypridle still
-  owns idle detection and locking; `loginctl lock-session` and lock before sleep are unchanged.
+  owns idle detection and locking; `loginctl lock-session` and lock before sleep are unchanged. Also without Stay Awake, the
+  laptop does not suspend for inactivity while it drains to the charge limit with the charger connected.
 - **Microphone** (before audio): visible only while an application captures the default source or the source is
   muted; the shell's own level meters are ignored. Click toggles mute, the wheel changes input volume by 5 % within
   0–100 %, middle click toggles the audio panel. Hidden, it leaves no gap.

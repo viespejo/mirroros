@@ -30,6 +30,28 @@ full), `rate` (W, unsigned, preferring the instantaneous sysfs `power_now` or `c
 UPower is read in the C locale, since a decimal-comma `LC_NUMERIC` would otherwise drop `size` and `time`.
 Keys without a reading are omitted rather than fabricated. No system battery or inaccessible UPower exits 4.
 
+For the charge limit and the battery's condition it also prints:
+
+| Key | Content |
+| --- | --- |
+| `state` = `draining` | The kernel end threshold is below 100, a Mains supply is online, and the battery discharges above the threshold. `time` then counts to the limit |
+| `health` | Full against design capacity, 1 to 100, from the kernel's energy or charge; UPower's `capacity` is the fallback |
+| `limit_supported` | `1` if UPower supports the limit and the kernel exposes its end threshold, otherwise `0` |
+| `limit_state` | `on` if the kernel end threshold is below 100, `once` if it is not and a one-time full charge is pending, otherwise `off` |
+| `limit_end` | The kernel end threshold while the limit is on, otherwise the one UPower would apply |
+| `suspend_w`, `suspend_duration`, `hibernate_w`, `hibernate_duration` | Average W and seconds of the last suspend and the last hibernation without a charger and of 300 s or more, from columns 2, 3, 4, 11 and 12 of the sleep record. Hybrid sleep is ignored |
+
+The state comes from the kernel because UPower 1.91.6 reports the limit as disabled on the T14s while the kernel holds
+75-80 (read on 2027-01-01). The drain is not taken from `drain_w`, whose single decimal turns a hibernation of 0.019 W
+into `0.0`.
+
+`battery-limit on|off|once` changes the limit as the session user, through UPower's `EnableChargeThreshold` and with its
+packaged range ([ADR 0059](../../../docs/adr/0059-battery-charge-limit-through-upower.md)). It then checks the kernel end
+threshold; a denied call, a mismatch or a battery without support exits 4. `once` turns the limit off and creates
+`$XDG_STATE_HOME/mirroros/charge-limit/full-once` (default: `$HOME/.local/state`); `on` and `off` remove that file. The
+file changes only after UPower succeeds, and if it cannot be created the limit is turned on again. On the Framework the
+kernel returns the last value sent, so this check cannot detect a limit that the firmware ignores.
+
 The watcher applies autodetect at login and queries UPower on monitor events. Following the reviewed Quattro
 `bin/omarchy-battery-low` behavior, it sends one normal-urgency, 30-second notification per at-or-below-10%
 discharging episode through the internal MirrorOS sender. It uses the `󱐋` glyph, the `battery-caution` theme
@@ -39,6 +61,17 @@ battery's own `Discharging` state decides, not `OnBattery`: on 2026-12-29 UPower
 after the charger was unplugged. Profile autodetect still follows `OnBattery`. Absent batteries are
 reported unavailable. UPower monitor failure reaches systemd's restart policy. The user service is enabled for
 `graphical-session.target`, never started by configure. PPD is system-enabled and started only if inactive.
+
+The watcher also handles the charge limit, on the same events. A failure is reported, retried on the next event and never
+stops the profiles or the low-battery warning:
+
+- **One-time full charge:** while `full-once` exists, it runs `battery-limit on` when the battery is full, or when it
+  discharges after charging, confirmed by a second reading 5 seconds later. It writes `charging` in the file when charging
+  starts, so the removal also counts after a reboot. UPower can report a battery resting at the limit as full, so before
+  charging starts only 99% or more counts. A charger too weak for the load also ends the full charge.
+- **Limit without effect:** one notification per episode, with the default identity, when the battery has been charging for
+  5 minutes at 3 points or more above an active limit. If the `cros_charge_control` module is loaded, the text points to
+  the BIOS setting. The time is checked only on UPower events, so the notification can come later.
 
 `60-mirroros-power-key.conf` owns only `HandlePowerKey=ignore`. Its tracked-file delivery triggers a logind
 **reload**, never restart, only when changed in that step. Running postconditions check the effective D-Bus value
@@ -60,6 +93,14 @@ The installer delivered it before ADR 0055 without the managed header; `apply` a
 `60-mirroros-hibernation.conf` is an independently written `sleep.conf.d` drop-in that sets `AllowHibernation=no`. It is
 delivered only to a machine that matches a target declaring `hibernation`, currently `framework-13-pro-amd`. By
 `sleep.conf.d(5)` (systemd 263-1), it also disables suspend-then-hibernate and hybrid sleep.
+
+`60-mirroros-charge-control.conf` is an independently written `modprobe.d` file that sets
+`probe_with_fwk_charge_control=1` for `cros_charge_control`. It is delivered only to a machine that matches a target
+declaring `charge_control`, currently `framework-13-pro-amd`
+([ADR 0059](../../../docs/adr/0059-battery-charge-limit-through-upower.md)). The module and parameter names come from
+`modinfo` on the unmodified `linux 7.3.11.arch1-2` of the T14s, read on 2027-01-01. Configure does not reload the module; the
+file takes effect at the next boot. The required BIOS settings and the measurements are in
+[hardware.md](../../../docs/procedures/hardware.md#framework-charge-limit).
 
 `60-mirroros-critical-action.conf` is an independently written UPower drop-in that sets `CriticalPowerAction=Hibernate` on
 every machine. Facts from the unmodified `upower 1.91.6-1` on the T14s, read on 2026-12-30: the packaged action is
@@ -94,14 +135,6 @@ Hansson), covered by the license copy named below. Columns 1 to 9 keep its order
 - The time limit, columns 10 to 13 and the 200 entries (Omarchy keeps 50) are added. `last-sleep` is not written.
 - Battery use is empty with a charger, instead of `0`. Missing battery data leaves empty fields instead of no entry.
 - A discharging battery outweighs a charger that is still reported, for the reason given above for the watcher.
-`60-mirroros-charge-control.conf` is an independently written `modprobe.d` file that sets
-`probe_with_fwk_charge_control=1` for `cros_charge_control`. It is delivered only to a machine that matches a target
-declaring `charge_control`, currently `framework-13-pro-amd`
-([ADR 0059](../../../docs/adr/0059-battery-charge-limit-through-upower.md)). The module and parameter names come from
-`modinfo` on the unmodified `linux 7.3.11.arch1-2` of the T14s, read on 2027-01-01. Configure does not reload the module; the
-file takes effect at the next boot. The required BIOS settings and the measurements are in
-[hardware.md](../../../docs/procedures/hardware.md#framework-charge-limit).
-
 - The hibernation phase of suspend-then-hibernate has the mode `hibernate`, not the suspend mode.
 - `s0ix_pct` uses the difference in `suspend_stats/total_hw_sleep`, which does not keep the value of an earlier sleep if
   this one fails. Omarchy's fallbacks for Intel counters that wrap are removed, so on Intel this value can be too low
@@ -122,6 +155,12 @@ printing nothing. Upstream prefers UPower's thresholds; MirrorOS prefers the ker
 own policy values (for example an 80% end) even with `ChargeThresholdEnabled` false, which would show a limit the
 firmware does not apply (T14s, plan 02-27). The MIT permission notice is retained in `capabilities/system/audio/OMARCHY-LICENSE` and delivered
 as `/usr/share/mirroros/hardware/licenses/omarchy-audio` beside the commands.
+
+`battery-limit` and the health, limit and sleep readings of `battery-status` are adapted from Omarchy `004bdadef`,
+`bin/omarchy-battery-limit` and `bin/omarchy-battery-status` (MIT, Copyright (c) David Heinemeier Hansson), covered by the
+same notice. Differences: one system battery instead of all; no `status`, `toggle`, shell refresh or firmware-only mode;
+the one-time request is an empty file; suspend and hibernation are reported separately, without an age limit, and
+calculated from the energy columns.
 
 Behavior references: Omarchy 4.0.6 (MIT, David Heinemeier Hansson), `bin/omarchy-powerprofiles-set`, its shell
 battery service (10% warning), and `10-ignore-power-button.conf`. No literal upstream code is incorporated here;

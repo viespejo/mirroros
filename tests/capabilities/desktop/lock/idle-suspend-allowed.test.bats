@@ -70,6 +70,48 @@ supply() {
   [ "$status" -ne 0 ]
 }
 
+# limit <threshold> <capacity> <charger online>
+limit() {
+  printf '%s\n' "$1" > "$MIRROROS_POWER_SUPPLY_PATH/BAT0/charge_control_end_threshold"
+  printf '%s\n' "$2" > "$MIRROROS_POWER_SUPPLY_PATH/BAT0/capacity"
+  printf '%s\n' "$3" > "$MIRROROS_POWER_SUPPLY_PATH/AC/online"
+}
+
+@test "refuses while the battery drains to the charge limit with the charger" {
+  limit 80 81 1
+  run "$SCRIPT"
+  [ "$status" -ne 0 ]
+  supply BAT1 Battery Discharging
+  run "$SCRIPT"
+  [ "$status" -ne 0 ]
+}
+
+@test "allows the suspend without a charger, at the limit or without an active limit" {
+  local case
+  for case in '80 95 0' '80 80 1' '100 95 1'; do
+    # shellcheck disable=SC2086 # The case is a list of arguments.
+    limit $case
+    run "$SCRIPT"
+    [ "$status" -eq 0 ]
+  done
+}
+
+@test "refuses when the limit, the level or the charger cannot be read" {
+  local file
+  for file in BAT0/charge_control_end_threshold BAT0/capacity AC/online; do
+    limit 80 95 0
+    printf 'invalid\n' > "$MIRROROS_POWER_SUPPLY_PATH/$file"
+    run "$SCRIPT"
+    [ "$status" -ne 0 ]
+  done
+  for file in BAT0/capacity AC/online; do
+    limit 80 95 0
+    rm "$MIRROROS_POWER_SUPPLY_PATH/$file"
+    run "$SCRIPT"
+    [ "$status" -ne 0 ]
+  done
+}
+
 @test "refuses without a readable system battery" {
   rm "$MIRROROS_POWER_SUPPLY_PATH/BAT0/status"
   run "$SCRIPT"

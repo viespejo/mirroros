@@ -4,8 +4,61 @@
 set -Eeuo pipefail
 
 sender=/usr/share/mirroros/shell/notifications/mirroros-notification-send
+full_once=${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/charge-limit/full-once
+framework_driver=/sys/module/cros_charge_control
+confirm_delay=5
 
 power_watch_profile() { /usr/share/mirroros/hardware/power-profile set autodetect; }
+power_watch_limit_on() { /usr/share/mirroros/hardware/battery-limit on; }
+power_watch_battery_status() { /usr/share/mirroros/hardware/battery-status; }
+
+# Ends a one-time full charge (ADR 0059). battery-limit removes the request only on success, so a failure is retried on
+# the next event. The request records that charging started, so that removing the charger also counts after a reboot.
+power_watch_full_once() {
+  local state=$1 percentage=$2 request
+  [[ -f "$full_once" ]] || return 0
+  { request=$(< "$full_once"); } 2> /dev/null || return 0
+  case "$state" in
+    'u 1')
+      # nocreat: a request cancelled in the meantime must not come back.
+      [[ "$request" == charging ]] ||
+        printf 'charging\n' | dd of="$full_once" conv=nocreat status=none || return 1
+      return 0 ;;
+    'u 4'|'u 5')
+      # UPower can also report a battery resting at the limit as full, before the full charge starts.
+      [[ "$state" == 'u 4' && "$request" == charging ]] ||
+        awk -v value="$percentage" 'BEGIN { exit !(value >= 99) }' || return 0 ;;
+    'u 2')
+      [[ "$request" == charging ]] || return 0
+      # USB-C chargers negotiate, which looks like a short removal.
+      sleep "$confirm_delay"
+      state=$(busctl --system get-property org.freedesktop.UPower /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.UPower.Device State) || return 1
+      [[ "$state" == 'u 2' ]] || return 0 ;;
+    *) return 0 ;;
+  esac
+  power_watch_limit_on
+}
+
+# Warns once per episode when the battery has been charging for 5 minutes at 3 points or more above an active limit.
+power_watch_over_limit() {
+  local state=$1 percentage=$2 status limit='' body
+  if [[ "$state" == 'u 1' ]]; then
+    status=$(power_watch_battery_status) || return 1
+    limit=$(awk '$1 == "limit_state" { on = $2 == "on" } $1 == "limit_end" { end = $2 } END { if (on) print end }' <<< "$status")
+  fi
+  if [[ -z "$limit" ]] ||
+    ! awk -v value="$percentage" -v limit="$limit" 'BEGIN { exit !(value >= limit + 3) }'; then
+    over_since=''
+    over_warned=0
+    return 0
+  fi
+  [[ -n "$over_since" ]] || over_since=$SECONDS
+  (( over_warned == 0 && SECONDS - over_since >= 300 )) || return 0
+  body="The battery keeps charging above the $limit% limit."
+  [[ ! -e "$framework_driver" ]] || body+=' Set the battery charge limit to 99% in the BIOS.'
+  "$sender" -u normal -i battery-caution -t 30000 -- 'Charge limit not working' "$body" || return 1
+  over_warned=1
+}
 
 power_watch_refresh() {
   local source present state percentage
@@ -47,11 +100,15 @@ power_watch_refresh() {
   else
     warned=0
   fi
+  power_watch_full_once "$state" "$percentage" || printf 'One-time full charge: will retry on the next event.\n' >&2
+  power_watch_over_limit "$state" "$percentage" || printf 'Charge limit check: will retry on the next event.\n' >&2
 }
 
 power_watch_main() {
   last_source=''
   warned=0
+  over_since=''
+  over_warned=0
   power_watch_refresh
   # The monitor carries no evidence: event payloads are discarded, and every update is read from UPower.
   # pipefail propagates monitor failure to systemd's bounded RestartSec policy.

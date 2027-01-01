@@ -2,6 +2,7 @@
 # managed by MirrorOS configure
 # Run by hypridle as the condition of the idle suspend. Succeeds only when a system battery is discharging, by its own
 # reported state, and no open logind session is remote. Anything that cannot be read means "do not suspend".
+# Discharging to the charge limit with the charger connected does not count (ADR 0059).
 # hypridle waits for this command before it handles anything else, including lock requests, so every query is bounded.
 set -uo pipefail
 export LC_ALL=C
@@ -9,9 +10,29 @@ export LC_ALL=C
 # The override exists for tests only.
 power_supply_path="${MIRROROS_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
 
+# Above an active limit, the firmware can use the battery although the charger is connected. Succeeds also when this
+# cannot be ruled out; a battery without thresholds never drains to a limit.
+draining() {
+  local battery=$1 supply threshold capacity type online
+  [[ -e "$battery/charge_control_end_threshold" ]] || return 1
+  { threshold=$(< "$battery/charge_control_end_threshold"); } 2> /dev/null || return 0
+  [[ "$threshold" =~ ^[0-9]+$ ]] || return 0
+  (( threshold > 0 && threshold < 100 )) || return 1
+  { capacity=$(< "$battery/capacity"); } 2> /dev/null || return 0
+  [[ "$capacity" =~ ^[0-9]+$ ]] || return 0
+  (( capacity > threshold )) || return 1
+  for supply in "$power_supply_path"/*; do
+    { type=$(< "$supply/type"); } 2> /dev/null || return 0
+    [[ "$type" == Mains ]] || continue
+    { online=$(< "$supply/online"); } 2> /dev/null || return 0
+    [[ "$online" == 0 ]] || return 0
+  done
+  return 1
+}
+
 # Peripheral batteries (mice, keyboards) report the scope "Device"; a system battery reports "System" or no scope.
 discharging() {
-  local supply type scope status
+  local supply type scope status result=1
   for supply in "$power_supply_path"/*; do
     { type=$(< "$supply/type"); } 2> /dev/null || continue
     [[ "$type" == Battery ]] || continue
@@ -20,9 +41,11 @@ discharging() {
       [[ "$scope" == System ]] || continue
     fi
     { status=$(< "$supply/status"); } 2> /dev/null || continue
-    [[ "$status" != Discharging ]] || return 0
+    [[ "$status" == Discharging ]] || continue
+    ! draining "$supply" || return 1
+    result=0
   done
-  return 1
+  return "$result"
 }
 
 # A closing session has already logged out and only waits for its remaining processes. The user's own session is always

@@ -1,0 +1,56 @@
+#!/usr/bin/bash
+# managed by MirrorOS configure
+# Charge limit control through UPower (ADR 0059), adapted from Omarchy 004bdadef omarchy-battery-limit
+# (MIT, Copyright (c) David Heinemeier Hansson).
+set -Eeuo pipefail
+
+usage() { printf 'Usage: battery-limit on|off|once\n' >&2; exit 2; }
+unavailable() { printf 'Charge limit unavailable: %s\n' "$1" >&2; exit 4; }
+(( $# == 1 )) || usage
+case "$1" in
+  on) enable=true ;;
+  off|once) enable=false ;;
+  *) usage ;;
+esac
+power_supply_path=${MIRROROS_POWER_SUPPLY_PATH:-/sys/class/power_supply}
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/charge-limit
+
+# Same selection as battery-status: the first battery that powers the machine, never a peripheral.
+battery=''
+devices=$(LC_ALL=C upower -e 2> /dev/null) || unavailable 'UPower is not accessible.'
+while IFS= read -r candidate; do
+  [[ "$candidate" == */battery_* ]] || continue
+  info=$(LC_ALL=C upower -i "$candidate" 2> /dev/null) || continue
+  if grep -qE '^[[:space:]]*power supply:[[:space:]]+yes' <<< "$info"; then
+    battery=$candidate
+    break
+  fi
+done <<< "$devices"
+[[ -n "$battery" ]] || unavailable 'no system battery.'
+grep -qE '^[[:space:]]*charge-threshold-supported:[[:space:]]+yes' <<< "$info" ||
+  unavailable 'the battery does not support it.'
+native_path=$(awk '$1 == "native-path:" { print $2; exit }' <<< "$info")
+[[ "$native_path" =~ ^[A-Za-z0-9._:-]+$ ]] || unavailable 'invalid battery name.'
+end_file=$power_supply_path/$native_path/charge_control_end_threshold
+[[ -r "$end_file" ]] || unavailable 'the kernel exposes no charge threshold.'
+
+# UPower can report success, or its own stored choice, without the kernel holding it; only the kernel counts.
+set_limit() {
+  local end
+  busctl --system call org.freedesktop.UPower "$battery" org.freedesktop.UPower.Device EnableChargeThreshold b "$1" \
+    > /dev/null || return 1
+  { end=$(< "$end_file"); } 2> /dev/null || return 1
+  [[ "$end" =~ ^[0-9]+$ ]] || return 1
+  if [[ "$1" == true ]]; then (( end > 0 && end < 100 )); else (( end == 100 )); fi
+}
+
+set_limit "$enable" || unavailable 'the change was denied or did not take effect.'
+if [[ "$1" == once ]]; then
+  # Without the request nothing would restore the limit, so a failure here must not leave it off.
+  if ! { mkdir -p -- "$state_dir" && : > "$state_dir/full-once"; }; then
+    set_limit true || true
+    unavailable 'the one-time full charge could not be saved.'
+  fi
+else
+  rm -f -- "$state_dir/full-once"
+fi

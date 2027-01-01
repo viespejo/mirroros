@@ -8,6 +8,8 @@ usage() { printf 'Usage: battery-status\n' >&2; exit 2; }
 unavailable() { printf 'Battery unavailable: %s\n' "$1" >&2; exit 4; }
 (( $# == 0 )) || usage
 power_supply_path=${MIRROROS_POWER_SUPPLY_PATH:-/sys/class/power_supply}
+sleep_history=${MIRROROS_SLEEP_HISTORY:-/var/lib/mirroros/sleep-history.tsv}
+full_once=${XDG_STATE_HOME:-$HOME/.local/state}/mirroros/charge-limit/full-once
 
 # Match UPower battery devices by class and keep the first that powers the machine: peripherals are
 # battery_ devices too, marked "power supply: no".
@@ -56,24 +58,17 @@ fi
 rate=$(awk -v rate="${rate_raw:-0}" 'BEGIN { if (rate < 0) rate = -rate; r = sprintf("%.1f", rate); sub(/\.0$/, "", r); print r }')
 # The kernel holds the thresholds the firmware applies; UPower publishes its own policy values even when
 # ChargeThresholdEnabled is false, so it is only a fallback when the battery exposes no thresholds.
-if threshold_end=$(read_number charge_control_end_threshold); then
+kernel_end=$(read_number charge_control_end_threshold || true)
+if [[ -n "$kernel_end" ]]; then
+  threshold_end=$kernel_end
   threshold_start=$(read_number charge_control_start_threshold || true)
 else
   threshold_end=$upower_threshold_end
   threshold_start=$upower_threshold_start
 fi
 charge_limit=${threshold_end:-100}
-
-# Time left follows the displayed rate; charging counts to this battery's own charge limit.
-minutes=$(awk -v energy="$energy" -v full="$energy_full" -v rate="${rate_raw:-0}" -v state="$state" \
-    -v limit="$charge_limit" -v fallback="$upower_hours" 'BEGIN {
-  if (rate < 0) rate = -rate
-  if (energy != "" && full != "" && rate > 0.2) {
-    hours = state == "charging" ? (full * limit / 100 - energy) / rate : energy / rate
-  } else hours = fallback
-  if (hours == "" || hours <= 0) exit
-  printf "%d", int(hours * 60 + 0.5)
-}')
+limit_active=false
+[[ -z "$kernel_end" ]] || (( kernel_end <= 0 || kernel_end >= 100 )) || limit_active=true
 
 ac_online=false
 for supply in "$power_supply_path"/*; do
@@ -90,6 +85,37 @@ if [[ "$ac_online" == true && -n "$threshold_end" ]]; then
     state=holding
   fi
 fi
+# Above an active limit, the firmware can use the battery although the charger is connected (ADR 0059).
+if [[ "$ac_online" == true && "$limit_active" == true && "$state" == discharging ]] && (( percentage > kernel_end )); then
+  state=draining
+fi
+
+# Time left follows the displayed rate; charging and draining count to this battery's own charge limit.
+minutes=$(awk -v energy="$energy" -v full="$energy_full" -v rate="${rate_raw:-0}" -v state="$state" \
+    -v limit="$charge_limit" -v fallback="$upower_hours" 'BEGIN {
+  if (rate < 0) rate = -rate
+  if (energy != "" && full != "" && rate > 0.2) {
+    if (state == "charging") hours = (full * limit / 100 - energy) / rate
+    else if (state == "draining") hours = (energy - full * limit / 100) / rate
+    else hours = energy / rate
+  } else if (state != "draining") hours = fallback
+  if (hours == "" || hours <= 0) exit
+  printf "%d", int(hours * 60 + 0.5)
+}')
+
+# Full against design capacity; UPower's own figure stands in when the kernel has neither pair.
+health=''
+for unit in energy charge; do
+  if full=$(read_number "${unit}_full") && design=$(read_number "${unit}_full_design") && (( full > 0 && design > 0 )); then
+    health=$(awk -v full="$full" -v design="$design" 'BEGIN { print full / design * 100 }')
+    break
+  fi
+done
+[[ -n "$health" ]] || health=$(field capacity)
+health=$(awk -v value="${health%\%}" 'BEGIN {
+  value = int(value + 0.5)
+  if (value >= 1) print (value > 100 ? 100 : value)
+}')
 
 printf 'percentage\t%s\n' "$percentage"
 printf 'state\t%s\n' "$state"
@@ -105,3 +131,38 @@ if [[ -n "$threshold_end" ]]; then
   fi
 fi
 [[ -z "$minutes" ]] || printf 'time\t%s\n' "$minutes"
+[[ -z "$health" ]] || printf 'health\t%s\n' "$health"
+
+# UPower says whether the limit can be changed; the kernel says whether it is on.
+limit_supported=0
+[[ -z "$kernel_end" || "$(field charge-threshold-supported)" != yes ]] || limit_supported=1
+printf 'limit_supported\t%s\n' "$limit_supported"
+if [[ -n "$kernel_end" ]]; then
+  limit_state=off
+  limit_end=$upower_threshold_end
+  if [[ "$limit_active" == true ]]; then
+    limit_state=on
+    limit_end=$kernel_end
+  elif [[ -f "$full_once" ]]; then
+    limit_state=once
+  fi
+  printf 'limit_state\t%s\n' "$limit_state"
+  [[ -z "$limit_end" ]] || (( limit_end <= 0 || limit_end >= 100 )) || printf 'limit_end\t%s\n' "$limit_end"
+fi
+
+# The last suspend and hibernation on battery. The record rounds its own W to one decimal, too coarse for
+# hibernation, so they are calculated from its energy columns (sources.md). Hybrid sleep is neither.
+[[ ! -r "$sleep_history" ]] || awk -F '\t' '
+  $4 == "0" && $3 ~ /^[0-9]+$/ && $3 >= 300 && $11 ~ /^[0-9]+$/ && $12 ~ /^[0-9]+$/ && $11 + 0 >= $12 + 0 {
+    if ($2 == "" || $2 == "hybrid-sleep") next
+    kind = $2 == "hibernate" ? "hibernate" : "suspend"
+    watts[kind] = sprintf("%.3f", ($11 - $12) / 1000000 / $3 * 3600)
+    seconds[kind] = $3
+  }
+  END {
+    count = split("suspend hibernate", kinds, " ")
+    for (i = 1; i <= count; i++) {
+      kind = kinds[i]
+      if (kind in watts) printf "%s_w\t%s\n%s_duration\t%s\n", kind, watts[kind], kind, seconds[kind]
+    }
+  }' "$sleep_history"
