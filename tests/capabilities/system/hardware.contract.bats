@@ -107,9 +107,10 @@ hardware_assert_rerun() {
   hardware_assert_rerun
 }
 
-@test "the shipped targets block hibernation on the Framework and give the hibernate mode to the T14s only" {
+@test "the shipped targets give the hibernation block and charge control to the Framework and the hibernate mode to the T14s only" {
   local sleep_conf="$HW_TEST_ROOT/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf"
   local block="$HW_TEST_ROOT/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernation.conf"
+  local charge="$HW_TEST_ROOT/usr/lib/modprobe.d/60-mirroros-charge-control.conf"
   local conf="$HW_TEST_ROOT/etc/tmpfiles.d/60-mirroros-pm-async.conf" dmi="$HW_TEST_ROOT/sys/class/dmi/id"
   cp -R "$CFG_SOURCE_ROOT/targets" "$CFG_TEST_DIR/code/"
   mkdir -p "$HW_TEST_ROOT/sys/power" "$dmi"
@@ -119,12 +120,14 @@ hardware_assert_rerun() {
   run hardware_run --output "$CFG_TEST_DIR/t14s"
   [ "$status" -eq 0 ]
   [ ! -e "$block" ]
+  [ ! -e "$charge" ]
   grep -qxF 'HibernateMode=shutdown' "$sleep_conf"
   printf 'Framework\n' > "$dmi/sys_vendor"
   printf 'Laptop 13 (AMD Ryzen AI 300 Series)\n' > "$dmi/product_name"
   run hardware_run --output "$CFG_TEST_DIR/framework"
   [ "$status" -eq 0 ]
   grep -qxF 'AllowHibernation=no' "$block"
+  grep -qxF 'options cros_charge_control probe_with_fwk_charge_control=1' "$charge"
   [ ! -e "$conf" ]
   [ ! -e "$sleep_conf" ]
   [ "$(< "$HW_TEST_ROOT/sys/power/pm_async")" = 1 ]

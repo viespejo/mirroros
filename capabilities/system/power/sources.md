@@ -94,6 +94,14 @@ Hansson), covered by the license copy named below. Columns 1 to 9 keep its order
 - The time limit, columns 10 to 13 and the 200 entries (Omarchy keeps 50) are added. `last-sleep` is not written.
 - Battery use is empty with a charger, instead of `0`. Missing battery data leaves empty fields instead of no entry.
 - A discharging battery outweighs a charger that is still reported, for the reason given above for the watcher.
+`60-mirroros-charge-control.conf` is an independently written `modprobe.d` file that sets
+`probe_with_fwk_charge_control=1` for `cros_charge_control`. It is delivered only to a machine that matches a target
+declaring `charge_control`, currently `framework-13-pro-amd`
+([ADR 0059](../../../docs/adr/0059-battery-charge-limit-through-upower.md)). The module and parameter names come from
+`modinfo` on the unmodified `linux 7.3.11.arch1-2` of the T14s, read on 2027-01-01. Configure does not reload the module; the
+file takes effect at the next boot. The required BIOS settings and the measurements are in
+[hardware.md](../../../docs/procedures/hardware.md#framework-charge-limit).
+
 - The hibernation phase of suspend-then-hibernate has the mode `hibernate`, not the suspend mode.
 - `s0ix_pct` uses the difference in `suspend_stats/total_hw_sleep`, which does not keep the value of an earlier sleep if
   this one fails. Omarchy's fallbacks for Intel counters that wrap are removed, so on Intel this value can be too low

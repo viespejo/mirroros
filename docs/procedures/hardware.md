@@ -264,6 +264,41 @@ Check the journal after each step:
 Only if all of them pass, remove `hibernation` from the target and its entry from `upstream-fixes.json`, and review the
 warning above. Passing is evidence for these versions, not a guarantee.
 
+### Framework charge limit
+
+The Framework has two charge limits in its firmware: the standard one, which Linux controls, and its own, set in the BIOS.
+Configure delivers the driver option that exposes the standard one
+([ADR 0059](../adr/0059-battery-charge-limit-through-upower.md)). It works only after these steps, done once:
+
+1. In the BIOS, set the battery charge limit to 99%. At 100% the firmware ignores the Linux limit, although the system shows
+   it as active.
+2. In the BIOS, disable Battery Extender.
+3. Run configure and reboot.
+
+Then check that the driver loaded with the option and that the thresholds exist:
+
+```bash
+cat /sys/module/cros_charge_control/parameters/probe_with_fwk_charge_control
+cat /sys/class/power_supply/BAT*/charge_control_{start,end}_threshold
+```
+
+The first command must print `Y`. Do not set another limit with `framework_tool` or the BIOS while this is active. Check the
+BIOS settings again after a BIOS update. MirrorOS never writes them. The notification "Charge limit not working" means that
+the battery kept charging above the limit for 5 minutes: check that the BIOS limit is still 99%.
+
+Exploratory measurements of 2027-01-01, with BIOS 04.02, kernel `7.3.11-arch1-2` and the charger connected. The limits were
+written to the kernel directly, not through UPower:
+
+| Framework limit | Linux limit | Result |
+|---|---|---|
+| 100% | 70-80% | Ignored for 90 s: no discharge at 100% |
+| 99% | 70-80% | At 97%, went from charging to discharging within 5 s, and kept discharging for 90 s |
+| 99% | none | Charging resumed from 95% and reached 100% |
+
+The battery gauge lags: under load it stayed at 100% and then fell to 95% in one step. Not tested yet: UPower on this
+laptop, stopping when charging from below the limit, reboot, suspend, and charging while the laptop is off. The logs are
+local, in `evidence/hardware/f13-charge-limit-20270101/`.
+
 ### Hibernation swapfile
 
 After configure and a reboot, the swapfile is on only while hibernating

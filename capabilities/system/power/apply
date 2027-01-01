@@ -25,6 +25,9 @@ cfg_target_file hibernate_mode "$STEP_DIR/60-mirroros-hibernate-mode.conf" \
   db983c5dd6ad1a29c78ad28097e26d455762a9db9adfac454f460da4b656eaef
 cfg_target_file hibernation "$STEP_DIR/60-mirroros-hibernation.conf" \
   /usr/lib/systemd/sleep.conf.d/60-mirroros-hibernation.conf
+# The driver reads its options only when it loads, so this takes effect at the next boot (ADR 0059).
+cfg_target_file charge_control "$STEP_DIR/60-mirroros-charge-control.conf" \
+  /usr/lib/modprobe.d/60-mirroros-charge-control.conf
 # UPower cannot reload its configuration, so the action takes effect at the next boot.
 critical=/etc/UPower/UPower.conf.d/60-mirroros-critical-action.conf
 cfg_tracked_file "$STEP_DIR/60-mirroros-critical-action.conf" "$critical" 0644

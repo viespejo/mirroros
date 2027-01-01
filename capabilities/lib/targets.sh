@@ -42,6 +42,8 @@ cfg_target_settings_read() {
       hibernate_mode=*) cfg_problem "$shown has an invalid value for $key; the only accepted value is \"shutdown\"." ;;
       'hibernation="disabled"') ;;
       hibernation=*) cfg_problem "$shown has an invalid value for $key; the only accepted value is \"disabled\"." ;;
+      'charge_control="standard"') ;;
+      charge_control=*) cfg_problem "$shown has an invalid value for $key; the only accepted value is \"standard\"." ;;
       *) cfg_problem "$shown has an unknown key: $key." ;;
     esac
     settings_out["$key"]="$value"

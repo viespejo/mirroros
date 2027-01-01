@@ -1,3 +1,4 @@
 {
-  "hibernation": "disabled"
+  "hibernation": "disabled",
+  "charge_control": "standard"
 }

@@ -11,6 +11,7 @@ setup() {
   KERNEL="$HW_TEST_ROOT/sys/power/pm_async"
   SLEEP="$HW_TEST_ROOT/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf"
   BLOCK="$HW_TEST_ROOT/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernation.conf"
+  CHARGE="$HW_TEST_ROOT/usr/lib/modprobe.d/60-mirroros-charge-control.conf"
   SLEEP_RECORD="$HW_TEST_ROOT/var/lib/mirroros/configure/delivered/usr/lib/systemd/sleep.conf.d/60-mirroros-hibernate-mode.conf.sha256"
   mkdir -p "$HW_TEST_ROOT/sys/power" "$HW_TEST_ROOT/sys/class/dmi/id"
   printf '1\n' > "$KERNEL"
@@ -132,6 +133,15 @@ targets_installer_sleep() {
   for value in '"enabled"' disabled '""' false; do
     targets_settings example '{' "  \"hibernation\": $value" '}'
     targets_assert_rejected "hibernation-${value//\"/q}" 'has an invalid value for hibernation'
+  done
+}
+
+@test "charge_control accepts only standard" {
+  local value
+  for value in '"framework"' standard '""' 1; do
+    targets_settings example '{' "  \"charge_control\": $value" '}'
+    targets_assert_rejected "charge-${value//\"/q}" 'has an invalid value for charge_control'
+    [ ! -e "$CHARGE" ]
   done
 }
 
@@ -329,6 +339,42 @@ targets_installer_sleep() {
   rm "$TARGETS/example/configure.json"
   targets_run withdrawn
   [ ! -e "$BLOCK" ]
+}
+
+@test "the charge control option is delivered without activation and an unchanged rerun does nothing" {
+  targets_settings example '{' '  "hibernation": "disabled",' '  "charge_control": "standard"' '}'
+  targets_run first
+  cmp "$CFG_SOURCE_ROOT/capabilities/system/power/60-mirroros-charge-control.conf" "$CHARGE"
+  [ "$(stat -c %a "$CHARGE")" = 644 ]
+  [ -f "$BLOCK" ]
+  run grep -Ei '^systemctl .*upower|^(modprobe|rmmod|mkinitcpio) ' "$CFG_TEST_CALLS"
+  [ "$status" -eq 1 ]
+  targets_run rerun
+  [[ "$output" == *'system/power: unchanged'* ]]
+}
+
+@test "the charge control option is withdrawn when undeclared or on another machine" {
+  targets_settings example '{' '  "charge_control": "standard"' '}'
+  targets_run first
+  targets_machine Other Machine
+  targets_run moved
+  [ ! -e "$CHARGE" ]
+  targets_machine Acme 'Laptop 1 (Test)'
+  targets_run back
+  [ -f "$CHARGE" ]
+  rm "$TARGETS/example/configure.json"
+  targets_run withdrawn
+  [ ! -e "$CHARGE" ]
+}
+
+@test "the charge control option is delivered in target context" {
+  targets_settings example '{' '  "charge_control": "standard"' '}'
+  export MIRROROS_DISCOVERY_ROOT="$CFG_TEST_DIR/live"
+  mkdir -p "$MIRROROS_DISCOVERY_ROOT/sys/class/dmi"
+  mv "$HW_TEST_ROOT/sys/class/dmi/id" "$MIRROROS_DISCOVERY_ROOT/sys/class/dmi/id"
+  cfg_test_target_context
+  targets_run first
+  [ -f "$CHARGE" ]
 }
 
 @test "the hibernation block is delivered in target context" {

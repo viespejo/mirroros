@@ -91,6 +91,9 @@ screen defaults belong to the same mechanism?
 - **Amended 2026-12-30 (plan 01-10):** after two more failed hibernations on 2026-12-29, `framework-13-pro-amd` declares
   `hibernation: "disabled"` instead of `pm_async: 0`. The new key accepts only that value and delivers a sleep drop-in with
   `AllowHibernation=no`. The `pm_async` key and its asset stay, so that configure can withdraw the delivered file.
+- **Amended 2027-01-01 (plan 01-11):** `framework-13-pro-amd` also declares `charge_control: "standard"`. The new key accepts
+  only that value and delivers a `modprobe.d` file with `probe_with_fwk_charge_control=1`, effective at the next boot.
+  [ADR 0059](0059-battery-charge-limit-through-upower.md) records the reasons and the required BIOS setting.
 
 The Framework identity also matches other Laptop 13 machines with the Ryzen AI 300 Series. They receive the same
 workaround.
