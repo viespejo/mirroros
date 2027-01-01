@@ -872,6 +872,27 @@ No upstream copy belongs under vendor/archiso-releng.
 - No global USB autosuspend change and no targeted btusb setting: no supporting peripheral symptom was observed.
 - Lock timing passed exploration, so no `InhibitDelayMaxSec` or immediate lid-close lock was added. Any later
   failure requires maintainer review before crossing the plan's lock boundary.
+- CPU power (2027-01-01, `power-profiles-daemon 0.30-2`, `linux 7.3.11.arch1-2`): PPD keeps its default
+  `battery_aware=true`, with no panel switch and no extra CPU tool. These were short exploratory runs.
+  - **T14s:** BIOS 1.53 leaves CPPC disabled, so the driver is `acpi-cpufreq`, without EPP. PPD changes only
+    `platform_profile`, and `battery_aware` has no effect. `openssl speed` (SHA-256) with 16 threads for 40 s:
+
+    | Power source | Profile | Throughput | Chip power |
+    | --- | --- | --- | --- |
+    | Battery | `power-saver` | 18.4 and 18.5 GB/s | 10.5 and 10.6 W |
+    | Battery | `balanced` | 20.8 and 20.9 GB/s | 15.4 and 15.3 W |
+    | AC | `power-saver` | 18.1 GB/s | 10.7 W |
+    | AC | `balanced` | 20.7 GB/s | 14.6 W |
+    | AC | `performance` | 22.2 GB/s | 18.6 W |
+
+    With one thread, the profiles performed the same on each power source. An earlier battery run measured 14.7 W in
+    `power-saver`; it was not reproduced and its cause is not known. That run also gave the only `performance` result on
+    battery: 22.4 GB/s at 18.6 W.
+  - **Framework:** the driver is `amd-pstate-epp`. In `balanced` on battery, `battery_aware=false` changes EPP from
+    `balance_power` to `balance_performance` without changing the profile. In two alternating runs of 150 short tasks,
+    the median stayed at about 17 ms and the 95th percentile fell from about 28.5 to 22.5 ms, with no clear difference
+    in battery power. Longer loads and everyday use were not measured.
+  - Review this if `balanced` feels slow on the Framework on battery, or if a BIOS update enables CPPC on the T14s.
 
 ## Supervised delivery, diagnostics and rollback
 
