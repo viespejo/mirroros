@@ -290,7 +290,7 @@
   "power.lastHibernation": "Last hibernation",
   "power.lastSuspend": "Last suspend",
   "power.limitChargeHint": "Stops charging early to slow battery wear",
-  "power.limitReached": "Limit reached · %1%",
+  "power.limitReached": "Charging stopped · limit %1%",
   "power.overLimit": "Charging above the limit",
   "power.overLimitBios": "Set the battery charge limit to 99% in the BIOS.",
   "power.overLimitDetail": "The battery keeps charging above the %1% limit.",

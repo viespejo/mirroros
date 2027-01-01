@@ -12,22 +12,21 @@ power_watch_profile() { /usr/share/mirroros/hardware/power-profile set autodetec
 power_watch_limit_on() { /usr/share/mirroros/hardware/battery-limit on; }
 power_watch_battery_status() { /usr/share/mirroros/hardware/battery-status; }
 
-# Ends a one-time full charge (ADR 0059). battery-limit removes the request only on success, so a failure is retried on
+# Ends a one-time full charge (ADR 0059) when the charger is removed, not when the battery is full: the Framework would
+# discharge to the limit while plugged in. battery-limit removes the request only on success, so a failure is retried on
 # the next event. The request records that charging started, so that removing the charger also counts after a reboot.
 power_watch_full_once() {
   local state=$1 percentage=$2 request
   [[ -f "$full_once" ]] || return 0
   { request=$(< "$full_once"); } 2> /dev/null || return 0
   case "$state" in
-    'u 1')
-      # nocreat: a request cancelled in the meantime must not come back.
-      [[ "$request" == charging ]] ||
-        printf 'charging\n' | dd of="$full_once" conv=nocreat status=none || return 1
-      return 0 ;;
-    'u 4'|'u 5')
+    'u 1'|'u 4'|'u 5')
+      [[ "$request" != charging ]] || return 0
       # UPower can also report a battery resting at the limit as full, before the full charge starts.
-      [[ "$state" == 'u 4' && "$request" == charging ]] ||
-        awk -v value="$percentage" 'BEGIN { exit !(value >= 99) }' || return 0 ;;
+      [[ "$state" == 'u 1' ]] || awk -v value="$percentage" 'BEGIN { exit !(value >= 99) }' || return 0
+      # nocreat: a request cancelled in the meantime must not come back.
+      printf 'charging\n' | dd of="$full_once" conv=nocreat status=none || return 1
+      return 0 ;;
     'u 2')
       [[ "$request" == charging ]] || return 0
       # USB-C chargers negotiate, which looks like a short removal.

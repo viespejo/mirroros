@@ -65,10 +65,11 @@ reported unavailable. UPower monitor failure reaches systemd's restart policy. T
 The watcher also handles the charge limit, on the same events. A failure is reported, retried on the next event and never
 stops the profiles or the low-battery warning:
 
-- **One-time full charge:** while `full-once` exists, it runs `battery-limit on` when the battery is full, or when it
-  discharges after charging, confirmed by a second reading 5 seconds later. It writes `charging` in the file when charging
-  starts, so the removal also counts after a reboot. UPower can report a battery resting at the limit as full, so before
-  charging starts only 99% or more counts. A charger too weak for the load also ends the full charge.
+- **One-time full charge:** while `full-once` exists, it runs `battery-limit on` when the battery discharges after charging,
+  confirmed by a second reading 5 seconds later. A full battery keeps its charge until the charger is removed. It writes
+  `charging` in the file when charging starts, so the removal also counts after a reboot. A battery that is already full
+  counts as charged; UPower can report one resting at the limit as full, so only 99% or more counts. A charger too weak for
+  the load also ends the full charge.
 - **Limit without effect:** one notification per episode, with the default identity, when the battery has been charging for
   5 minutes at 3 points or more above an active limit. If the `cros_charge_control` module is loaded, the text points to
   the BIOS setting. The time is checked only on UPower events, so the notification can come later.
