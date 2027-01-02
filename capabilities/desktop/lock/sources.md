@@ -176,6 +176,11 @@ lock in place. Configure never starts, restarts or reloads hypridle.
   off, and the idle lock would not have run again before the next input. The dispatcher
   syntax is the one in the example configuration packaged with
   `hypridle 0.1.8-2` (`/usr/share/hypr/hypridle.conf`), read on the T14s on 2026-12-30.
+- Keyboard and pointer input also turn the screen on through Hyprland (`misc:key_press_enables_dpms` and
+  `misc:mouse_move_enables_dpms` in the compositor `defaults.lua`). hypridle `0.1.8` recreates its rules when its last
+  logind or D-Bus inhibitor ends while idle (`onInhibit` in `src/core/Hypridle.cpp`), which loses a pending
+  `on-resume`. On 2027-01-02, when the shell was killed with Stay Awake on, the session locked and the screen off, the
+  screen stayed off during input until the unlock.
 - After 900 seconds idle, hypridle runs `systemctl suspend` if `idle-suspend-allowed` succeeds, and checks again every
   60 seconds while the session stays idle (DEC-006). The condition needs a system battery that reports `Discharging`
   and no open remote logind session; a peripheral battery (`scope` `Device`) and a session in the `closing` state do

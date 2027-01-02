@@ -113,6 +113,10 @@ plain compositor background. The package's Git revision is unverified. These add
 reference VM; the chord and valid-background behavior received bounded attended checks. Missing/corrupt startup
 presentation and real multi-output lifecycle are not visually qualified by those checks.
 
+`defaults.lua` also sets `key_press_enables_dpms = true` and `mouse_move_enables_dpms = true`, as Omarchy
+`004bdadef:default/hypr/input.lua:102-103`, so input turns the screen on without depending on hypridle. The reason is
+in the [lock sources](../../../lock/sources.md).
+
 ## Story 4.4 hardware additions
 
 `hardware-bindings.lua` adapts the chords, descriptions and `locked`/`repeating` options from Omarchy

@@ -54,7 +54,11 @@ hl.config({
         },
     },
     -- As Omarchy looknfeel.lua: without a shell background the compositor shows a plain color.
-    misc = { disable_hyprland_logo = true, disable_splash_rendering = true, on_focus_under_fullscreen = 1 },
+    -- Input turns the screen on even when hypridle loses its pending on-resume (see the lock capability's sources.md).
+    misc = {
+        disable_hyprland_logo = true, disable_splash_rendering = true, on_focus_under_fullscreen = 1,
+        key_press_enables_dpms = true, mouse_move_enables_dpms = true,
+    },
     -- Clients can request HDR for SDR video, and each switch is a modeset that stalls the picture.
     render = { cm_auto_hdr = 0 },
 })
