@@ -68,7 +68,7 @@ timer() { printf '{"unit":"%s.timer","next":%s000000}' "$1" "$(( NOW + $2 ))"; }
   unit="$(jq -r '.[4] | sub("^--unit="; "")' <<< "$run")"
   [[ "$unit" =~ ^mirroros-reminder-5m-1700000000-[0-9]+$ ]]
   [ "$run" = "$(jq -cn --arg unit "$unit" '["--user","--quiet","--collect","--on-active=5m","--unit=\($unit)",
-    "/usr/share/mirroros/reminders/reminder","deliver",$unit]')" ]
+    "--timer-property=AccuracySec=1s","/usr/share/mirroros/reminders/reminder","deliver",$unit]')" ]
   [ "$(calls_of qs)" = '["ipc","-p","/usr/share/mirroros/shell","call","reminders","refresh"]' ]
   [ "$(calls_of mirroros-notification-send)" = \
     '["-u","low","-g","󰢌","--","Reminder set for 5 minutes","You'\''ll be reminded at 22:18"]' ]

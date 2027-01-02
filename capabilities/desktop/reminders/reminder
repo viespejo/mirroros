@@ -109,7 +109,9 @@ set_reminder() {
     printf '%s' "$message" > "$dir/$unit.message"
     title="$message in $minutes $(plural "$minutes" minute minutes)"
   fi
-  if ! systemd-run --user --quiet --collect --on-active="${minutes}m" --unit="$unit" "$self" deliver "$unit"; then
+  # The default timer accuracy would deliver up to a minute after the time shown.
+  if ! systemd-run --user --quiet --collect --on-active="${minutes}m" --unit="$unit" \
+    --timer-property=AccuracySec=1s "$self" deliver "$unit"; then
     rm -f -- "$dir/$unit.message"
     printf 'Reminder could not be scheduled.\n' >&2
     exit 1

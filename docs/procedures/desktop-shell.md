@@ -403,7 +403,7 @@ session. The owned command `/usr/share/mirroros/reminders/reminder` (capability 
   `SUPER+K` keybinding help lists "Set reminder", "Show reminders" and "Clear reminders".
 - **Delivery:** a Critical, non-transient "Reminder" notification through the shared sender. It stays until dismissed and
   remains in history, with the freedesktop `alarm-clock-elapsed` sound through `pw-play` (silenced only by
-  system mute; a sound failure does not block the notification).
+  system mute; a sound failure does not block the notification). The timer accuracy is one second.
 - **Do Not Disturb:** every reminder notice passes quiet mode, because the shared sender's default application name is
   `mirroros-action` (`Delivery.bypassesQuiet`). The confirmation, listing and clear notices are low urgency, close by
   themselves and enter history; the invalid-input notice is transient and does not.
@@ -423,7 +423,7 @@ played the alarm sound, also with Do Not Disturb on, where the confirmation was 
 The indicator, the click (listing, or the prompt at zero), the three bindings, `clear`, the invalid-input notice and
 the `SUPER+K` help passed. Executions were counted with an `inotifywait` open watch on the command: one
 `show --json` per set, delivery, clear or shell start, none while idle. Logout stopped the user manager with a
-reminder pending; the next login had no unit, no message directory and no delivery. Delivery may lag the shown
+reminder pending; the next login had no unit, no message directory and no delivery. Delivery could then lag the shown
 time by up to a minute (systemd's default timer accuracy). Logout only ends reminders when no other session of the
 user survives: in the guest, `inotifywait` processes leaked by the check scripts had kept old SSH sessions in
 `closing` and were removed first. Evidence: `evidence/reminders/lab-02-34/checkpoint.md` (ignored).

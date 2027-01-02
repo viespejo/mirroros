@@ -16,7 +16,8 @@ Notifications use the internal `/usr/share/mirroros/shell/notifications/mirroros
 `/usr/share/mirroros/reminders/licenses/omarchy-reminders`. Usage:
 
 - `reminder <minutes> [message]`: minutes are a positive whole number. A transient user timer
-  `mirroros-reminder-<minutes>m-<epoch>-<pid>` runs `reminder deliver <unit>` after that many minutes. A message is
+  `mirroros-reminder-<minutes>m-<epoch>-<pid>` runs `reminder deliver <unit>` after that many minutes, with
+  `AccuracySec=1s` instead of systemd's default of one minute. A message is
   written only to `$XDG_RUNTIME_DIR/mirroros/reminders/<unit>.message` (mode 0600), never to the unit's command
   line. A confirmation states the due time.
 - `reminder show|list [-j|--json]`: one "Upcoming reminders" notification, or the JSON
