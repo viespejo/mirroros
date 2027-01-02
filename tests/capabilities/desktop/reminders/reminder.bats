@@ -175,13 +175,13 @@ timer() { printf '{"unit":"%s.timer","next":%s000000}' "$1" "$(( NOW + $2 ))"; }
   [ "$status" -eq 0 ]
 }
 
-@test "deliver sends a low history-eligible notification with its message, plays the sound and cleans up" {
+@test "deliver sends a critical notification, which stays until dismissed, plays the sound and cleans up" {
   mkdir -p "$DIR"
   printf 'Tea\nnow' > "$DIR/mirroros-reminder-5m-1-1.message"
   run "$SCRIPT" deliver mirroros-reminder-5m-1-1
   [ "$status" -eq 0 ]
   [ "$(call_names | paste -sd ' ')" = 'mirroros-notification-send pw-play qs' ]
-  [ "$(calls_of mirroros-notification-send)" = '["-u","low","-g","󰢌","--","Reminder","Tea\nnow"]' ]
+  [ "$(calls_of mirroros-notification-send)" = '["-u","critical","-g","󰢌","--","Reminder","Tea\nnow"]' ]
   [ "$(calls_of pw-play)" = '["/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"]' ]
   [ "$(calls_of qs)" = '["ipc","-p","/usr/share/mirroros/shell","call","reminders","refresh"]' ]
   [ ! -e "$DIR/mirroros-reminder-5m-1-1.message" ]

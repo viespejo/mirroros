@@ -505,6 +505,10 @@ and [ADR 0025](../adr/0025-shell-panels.md).
   snoozes. On expiry the command also plays `/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga` with
   `pw-play`, also under Do Not Disturb, silenced only by system mute; `sound-theme-freedesktop` is declared. No
   shell sound support and no resident process are added.
+- **Amendment (2027-01-02)**: Since `8d4f45c` (plan 02-42) the delivery uses the shared sender, so it passes Do Not
+  Disturb as `mirroros-action` and `bypassesQuiet` has no `reminder` rule. That commit also made the delivery low
+  urgency, which closed it after 5 seconds; no recorded decision asked for that. The maintainer confirmed that a
+  delivered reminder stays until dismissed, so it is Critical again. The other notices stay low urgency.
 - **Status**: Accepted
 
 ## TODO-007

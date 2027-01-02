@@ -401,12 +401,12 @@ session. The owned command `/usr/share/mirroros/reminders/reminder` (capability 
 - **Bindings:** `SUPER+CTRL+R` opens the prompt (`reminders open`), `SUPER+CTRL+ALT+R` runs `reminder show` and
   `SUPER+SHIFT+CTRL+R` runs `reminder clear` (Omarchy `utilities.lua` 104-106). They are registry entries, so the
   `SUPER+K` keybinding help lists "Set reminder", "Show reminders" and "Clear reminders".
-- **Delivery:** a low-urgency, non-transient "Reminder" notification through the shared sender. It closes by itself and
+- **Delivery:** a Critical, non-transient "Reminder" notification through the shared sender. It stays until dismissed and
   remains in history, with the freedesktop `alarm-clock-elapsed` sound through `pw-play` (silenced only by
   system mute; a sound failure does not block the notification).
 - **Do Not Disturb:** every reminder notice passes quiet mode, because the shared sender's default application name is
-  `mirroros-action` (`Delivery.bypassesQuiet`). The confirmation, listing and clear notices are also low urgency and
-  enter history; the invalid-input notice is transient and does not.
+  `mirroros-action` (`Delivery.bypassesQuiet`). The confirmation, listing and clear notices are low urgency, close by
+  themselves and enter history; the invalid-input notice is transient and does not.
 - **Session end:** timers, their services and `$XDG_RUNTIME_DIR` go away with the user manager at logout; no
   reminder is delivered in a later session.
 

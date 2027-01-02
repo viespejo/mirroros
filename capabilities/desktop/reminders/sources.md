@@ -25,14 +25,14 @@ Notifications use the internal `/usr/share/mirroros/shell/notifications/mirroros
 - `reminder clear`: stops every `mirroros-reminder-*` timer and service, removes their message files and shows a
   notice.
 - `reminder -i|--interactive`: opens the shell prompt through `qs ipc … call reminders open`.
-- `reminder deliver <unit>` (internal): rejects names outside the reminder pattern, sends a "Reminder" notification
-  with the message (or "Your N minute(s) is/are up"), plays the sound (a failure is ignored), removes the message
-  file and refreshes the indicator.
+- `reminder deliver <unit>` (internal): rejects names outside the reminder pattern, sends a Critical "Reminder"
+  notification, which stays until dismissed, with the message (or "Your N minute(s) is/are up"), plays the sound (a
+  failure is ignored), removes the message file and refreshes the indicator.
 
 Every set, delivery and clear calls `qs ipc … call reminders refresh`, ignoring failures. Invalid argv prints usage to
-stderr and returns 2. Set, list, clear and due notices follow the reviewed Quattro behavior: low urgency, the `󰢌`
-reminder glyph, eligibility for history, and Do Not Disturb bypass through the sender's default `mirroros-action`
-identity. Sender failure does not affect the timer, expiry alarm, or cleanup.
+stderr and returns 2. Set, list and clear notices are low urgency and close by themselves; only the due notice is Critical.
+All have the `󰢌` reminder glyph, eligibility for history, and Do Not Disturb bypass through the sender's default
+`mirroros-action` identity. Sender failure does not affect the timer, expiry alarm, or cleanup.
 
 Reminders are relative and ephemeral: timers and the runtime directory end with the user session. The capability
 has no daemon, resident process, persistent state, privilege, network access or user configuration.
@@ -47,7 +47,8 @@ kept. Deliberate differences:
 - unit names `mirroros-reminder-<minutes>m-<epoch>-<pid>`, with the `-<pid>` suffix so two reminders set in the
   same second do not collide;
 - an internal `deliver` subcommand instead of an inline `bash -c` script, so the message never reaches the unit;
-- the freedesktop `alarm-clock-elapsed` sound;
+- the freedesktop `alarm-clock-elapsed` sound, and a due notice that stays until dismissed (DEC-029 of the
+  [bar modules interview log](../../../docs/technical-interviews/bar-modules-evaluation_log.md));
 - English literals from `default/i18n/en/cli.json` `reminder.*` with one/other plurals instead of `omarchy-i18n`;
 - the shared MirrorOS sender instead of `omarchy-notification-send`, and the shell's `reminders` IPC target instead of
   `omarchy-shell`.

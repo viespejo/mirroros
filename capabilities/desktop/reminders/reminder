@@ -125,7 +125,8 @@ deliver() {
   minutes="$(minutes_of "$unit")"
   message="$(message_of "$unit")"
   [[ -n "$message" ]] || message="Your $minutes $(plural "$minutes" 'minute is' 'minutes are') up"
-  notify_reminder 'Reminder' "$message"
+  # Critical stays on screen until dismissed; the other notices close by themselves.
+  "$sender" -u critical -g '󰢌' -- 'Reminder' "$message" > /dev/null 2>&1 || true
   pw-play /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga > /dev/null 2>&1 || true
   rm -f -- "$dir/$unit.message"
   refresh
