@@ -25,14 +25,21 @@ const stayAwakeIndicator = read('bar/indicators/StayAwake.qml');
 const indicators = read('bar/widgets/Indicators.qml');
 const shellQml = read('shell.qml');
 
-test('the Stay Awake service is one native idle inhibitor with runtime-only state', () => {
-  assert.match(stayAwakeService, /import Quickshell\.Wayland/);
-  assert.match(stayAwakeService, /IdleInhibitor\s*\{/);
+test('the Stay Awake service holds one logind idle inhibitor with runtime-only state', () => {
   assert.match(stayAwakeService, /property bool enabled: false/);
-  assert.match(stayAwakeService, /enabled: root\.enabled && !!root\.window/);
   assert.match(stayAwakeService, /function toggle\(\)/);
-  for (const forbidden of [/\bProcess\b/, /execDetached/, /\bFileView\b/, /setText/, /systemd-inhibit/, /hypridle\.conf/])
+  assert.match(stayAwakeService, /command: \["systemd-inhibit", "--what=idle", "--mode=block", [^\]]*"cat"\]/);
+  assert.match(stayAwakeService, /root\.inhibitor\.running = root\.enabled/);
+  assert.equal(code(stayAwakeService).match(/\bProcess \{/g).length, 1);
+  for (const forbidden of [/execDetached/, /\bFileView\b/, /setText/, /hypridle\.conf/])
     assert.doesNotMatch(stayAwakeService, forbidden);
+});
+
+test('the Stay Awake inhibitor ends with the shell, and an unexpected exit turns the toggle off', () => {
+  // cat ends when the shell's side of the pipe closes, also after a crash.
+  assert.match(stayAwakeService, /stdinEnabled: true/);
+  assert.match(stayAwakeService, /if \(!root\.enabled && root\.inhibitor\.running\) root\.stopping = true/);
+  assert.match(stayAwakeService, /if \(root\.stopping\) root\.stopping = false\s*else root\.enabled = false/);
 });
 
 test('the Stay Awake indicator uses the shell service and starts no process', () => {
@@ -49,11 +56,13 @@ test('the indicators widget maps StayAwake and lists it after Dnd by default', (
   assert.match(indicators, /defaultIndicatorEntries: \[ "Reminder", "Dnd", "StayAwake" \]/);
 });
 
-test('the shell resolves the Stay Awake service and binds it to a live bar window', () => {
+test('the shell resolves the Stay Awake service, which depends on no window', () => {
   assert.match(shellQml, /if \(id === "mirroros\.stay-awake"\) return stayAwakeService/);
   assert.match(shellQml, /return id === "omarchy\.notifications" \? notificationService : null/);
-  assert.match(shellQml, /property StayAwake stayAwakeService: StayAwake \{\s*window: desktopShell\.bar \? desktopShell\.bar\.liveWindow : null/);
-  assert.match(bar, /readonly property var liveWindow:/);
+  // Hyprland ignores a Wayland inhibitor while its window is hidden or transparent.
+  assert.match(shellQml, /property StayAwake stayAwakeService: StayAwake \{ \}/);
+  assert.doesNotMatch(code(stayAwakeService), /IdleInhibitor|Quickshell\.Wayland|\bwindow\b/);
+  assert.doesNotMatch(bar, /liveWindow/);
 });
 
 const capture = (name, muted = false) => ({ name, isStream: true, isSink: false, audio: { muted } });

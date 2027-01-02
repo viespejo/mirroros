@@ -213,11 +213,13 @@ placement and target-laptop use.
 
 ## Bar additions
 
-Plan 02-31 adds three bar pieces adapted from Omarchy `v4.5.0` (see `UPSTREAM.md`); none starts a process.
+Plan 02-31 adds three bar pieces adapted from Omarchy `v4.5.0` (see `UPSTREAM.md`); only Stay Awake
+starts a process, while it is on.
 
-- **Stay Awake** (indicator next to Dnd): a native Wayland idle inhibitor on a live bar window prevents the idle lock,
-  screen off and suspend while active. A session that is already locked still turns its screen off after 30 seconds, but
-  does not suspend for inactivity. It is runtime-only: off on every shell start, never written to disk. hypridle still
+- **Stay Awake** (indicator next to Dnd): a logind idle inhibitor, held by `systemd-inhibit`, prevents the idle lock,
+  screen off and suspend while active, also with a fullscreen window or a hidden bar. `systemd-inhibit --list` shows it
+  as "MirrorOS Stay Awake". If that process ends unexpectedly, the indicator turns off. A session that is already
+  locked still turns its screen off after 30 seconds, but does not suspend for inactivity. It is runtime-only: off on every shell start, never written to disk. hypridle still
   owns idle detection and locking; `loginctl lock-session` and lock before sleep are unchanged. Also without Stay Awake, the
   laptop does not suspend for inactivity while it drains to the charge limit with the charger connected.
 - **Microphone** (before audio): visible only while an application captures the default source or the source is

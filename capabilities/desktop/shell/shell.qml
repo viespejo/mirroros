@@ -37,9 +37,7 @@ ShellRoot {
     shell: desktopShell
   }
   property Osd osdService: Osd { }
-  property StayAwake stayAwakeService: StayAwake {
-    window: desktopShell.bar ? desktopShell.bar.liveWindow : null
-  }
+  property StayAwake stayAwakeService: StayAwake { }
   property Reminders remindersService: Reminders { }
   property Clipboard clipboardService: Clipboard { }
   property ClipboardPicker clipboardPicker: ClipboardPicker {

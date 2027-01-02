@@ -535,17 +535,7 @@ Item {
     onTriggered: if (!root.targetTooltipHovered(root.tooltipTarget)) root.hideTooltip(root.tooltipTarget)
   }
 
-  // A visible bar window for surface-bound shell clients (the Stay Awake
-  // idle inhibitor); re-evaluated when screens change or a window remaps.
-  readonly property var liveWindow: {
-    var windows = barPanels.instances
-    for (var i = 0; i < windows.length; i++)
-      if (windows[i] && windows[i].visible) return windows[i]
-    return null
-  }
-
   Variants {
-    id: barPanels
     model: Quickshell.screens
     BarPanel {
       required property var modelData

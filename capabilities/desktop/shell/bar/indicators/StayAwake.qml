@@ -5,7 +5,7 @@ import qs.Ui
 // Adapted from Omarchy shell/plugins/bar/indicators/StayAwake.qml at v4.5.0
 // (ac2690cd7be4f47e4a255f5e2e78d904d436b068) (MIT, Copyright (c) David Heinemeier
 // Hansson). Changes: reads the shell's runtime-only mirroros.stay-awake service
-// (a native idle inhibitor) instead of omarchy.idle; the active tooltip is the
+// (a logind idle inhibitor) instead of omarchy.idle; the active tooltip is the
 // literal "Allow Idle Lock" because MirrorOS has no screensaver.
 BarIndicator {
   id: root

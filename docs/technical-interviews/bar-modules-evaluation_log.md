@@ -38,6 +38,11 @@ and [ADR 0025](../adr/0025-shell-panels.md).
 - **User Response**: Approved the recommendation.
 - **Decision**: Adapt StayAwake as an indicator in `Indicators`, next to Dnd, using the native `IdleInhibitor`.
   Persistence, ADR need and verification are decided in follow-up questions.
+- **Amendment (2027-01-02)**: Stay Awake now holds a logind idle inhibitor through one `systemd-inhibit` process instead
+  of the native `IdleInhibitor`. Hyprland `0.57.2` ignores a Wayland inhibitor while its window is hidden or
+  transparent, and a fullscreen window makes the bar transparent. On the development host, inhibition was lost in 2 of
+  2 returns from a fullscreen workspace, and while the bar was hidden, although the toggle stayed on. hypridle
+  still owns idle detection and locking, so DEC-004 (no ADR) still applies.
 - **Status**: Accepted
 
 ## DEC-003

@@ -7,8 +7,8 @@ hypridle comes from the Arch `extra` repository. hyprlock was selected for Story
 [ADR 0031](../../../docs/adr/0031-patched-hyprlock-native-fingerprint.md). It renders the lock surface
 (`ext-session-lock-v1`), uses native fprintd outside PAM for fingerprints and keeps the byte-identical packaged
 `/etc/pam.d/hyprlock` service for passwords; hypridle owns idle detection, logind Lock/sleep requests and idle
-inhibition, and honours Wayland idle inhibitors. The shell's runtime-only Stay Awake indicator (plan 02-31) is one
-more idle-inhibit client: while it is on, a native idle inhibitor prevents only the idle steps (lock, screen off and
+inhibition, and honours Wayland and logind idle inhibitors. The shell's runtime-only Stay Awake indicator (plan 02-31)
+is one more idle-inhibit client: while it is on, a logind idle inhibitor prevents only the idle steps (lock, screen off and
 suspend), except the screen off of a session that is already locked; lock before sleep, on lid close and through
 `loginctl lock-session` is unchanged, and the shell never becomes the idle manager. MirrorOS code never
 handles credentials and the desktop shell has no lock or PAM code
