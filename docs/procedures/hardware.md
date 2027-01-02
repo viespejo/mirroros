@@ -295,9 +295,46 @@ written to the kernel directly, not through UPower:
 | 99% | 70-80% | At 97%, went from charging to discharging within 5 s, and kept discharging for 90 s |
 | 99% | none | Charging resumed from 95% and reached 100% |
 
-The battery gauge lags: under load it stayed at 100% and then fell to 95% in one step. Not tested yet: UPower on this
-laptop, stopping when charging from below the limit, reboot, suspend, and charging while the laptop is off. The logs are
-local, in `evidence/hardware/f13-charge-limit-20270101/`.
+The battery gauge lags: under load it stayed at 100% and then fell to 95% in one step. The logs are local, in
+`evidence/hardware/f13-charge-limit-20270101/`.
+
+#### Attended checks of the charge limit
+
+Done on 2027-01-01 and 2027-01-02 with the installed product, through UPower and the panel. They are not a qualification.
+Commits: `2143000` for the limit, `403fb69` and `35ed375` for the end of a full charge, `483a8c7` for the idle suspend.
+
+| Check | T14s | Framework (BIOS 04.02, limit 99%) |
+|---|---|---|
+| Switch off and on, without a password | 95-100, then 70-80 | On: 70-80. A full charge turns it off: 0-100 |
+| Charging stops at the limit | Turned on at 79%: stopped at 79.0% | From 68%: stopped at 80.0% |
+| Limit turned on above 80%, with the charger | Keeps its charge | Discharges to 81.0% and stops |
+| Idle on the charger while draining | Not applicable | No suspend in 37 minutes |
+| Full charge requested without a charger | Waits for it | Not run |
+| Full charge, left on the charger | Stays at 100% | Stays at 100%, about 7 minutes |
+| Unplugged for about a minute at 100% | The full charge stays active | Same |
+| Used on battery after a full charge | Limit back at 94%, in normal use | Limit back at 94%, under a CPU load |
+| Reboot during a full charge | Not run | The request is kept and charging goes on |
+| Suspend of 196 s at the limit, with the charger | Not run | Limit and charge unchanged |
+| Boot with the limit on | Not run | 70-80 |
+| Off and plugged in for 9 h 47 min, limit on | Not run | Did not charge: 93% before, 90% after |
+
+- In the three Framework boots the driver loaded 7 to 9 seconds before UPower, which reported the limit as supported.
+- The firmware decides where to stop, so the level can be one point away from 80%.
+- The Framework lost 124 mAh in the night off and plugged in, about 12 of them while booting. The rest is about 0.2 W.
+  Probably the firmware also uses the battery above the limit while off; this is a deduction from one night.
+- On the Framework, the firmware discharges to the limit by design, also with the charger. Only root can avoid it, which
+  ADR 0059 excludes.
+- On the T14s, charging without the limit starts only below 95%. After a short power cut it can rest at about 99%.
+- On the T14s, the pointer can freeze for a moment when the limit changes. The kernel lost the touchpad in two changes
+  (`psmouse: lost synchronization`), and in no other moment of 14 days. It recovers by itself. The cause is not proven.
+- The 196 s suspend recorded 0% in s0ix, with the charger. It is one sample, without a known cause.
+- The idle suspend fix of `483a8c7` is covered by tests. The moment when the battery becomes full was not repeated with it.
+- A panel change needs a restart of `mirroros-shell` or a new login, and a change of `power-watch` a restart of
+  `mirroros-power-watch`. Configure does neither.
+- Not tested: charging while off from below 70%, and hibernation on the Framework, which is blocked.
+- A second configure run changed nothing in 47 of 47 steps: Framework at `483a8c7`, T14s at `669316d`.
+
+The logs are local, in `evidence/hardware/charge-limit-20270102/`.
 
 ### Hibernation swapfile
 

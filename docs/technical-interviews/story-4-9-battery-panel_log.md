@@ -117,19 +117,23 @@ them together, with ADR 0059, when approving plan 01-11 on 2027-01-01.
 ## RISK-001
 - **Context/Nuances**: The firmware drops the standard limit when the laptop powers off. The Framework may charge up to 99%
   while it is off and plugged in.
-- **Status**: Accepted; to be measured
+- **Result (2027-01-02)**: With the limit on, it did not charge in 9 h 47 min off and plugged in: 93% before, 90% after.
+  Charging while off from below 70% was not tested.
+- **Status**: Closed; not observed in one night
 
 ## RISK-002
 - **Context/Nuances**: UPower reads whether the limit is supported when it first sees the battery. If the driver loads later
   in the boot, the switch would be missing until UPower restarts.
-- **Status**: Open; checked in the hardware validation
+- **Result (2027-01-02)**: In three boots the driver loaded 7 to 9 seconds before UPower, and the limit was supported.
+- **Status**: Closed; not observed in three boots
 
 ## TODO-001
 - **Question**: Is the Framework control proven through the whole chain?
 - **Context/Nuances**: The test of 2027-01-01 wrote to the kernel directly.
 - **Decision**: After delivery, test UPower, stopping when charging from below the limit, reboot, suspend, and charging while off.
   Hibernation is blocked on the Framework (ADR 0055), so it is not tested there.
-- **Status**: Pending
+- **Result (2027-01-02)**: Yes. See [Attended checks of the charge limit](../procedures/hardware.md#attended-checks-of-the-charge-limit).
+- **Status**: Closed
 
 ## TODO-002
 - **Question**: Does a full charge reach 100% with the BIOS limit at 99%?
